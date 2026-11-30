@@ -6085,7 +6085,7 @@ function tipsMergeMicros(people,split,byDay,opt){
   const prevRates={};Object.keys(tipsState.hours).forEach(nm=>{const h=tipsState.hours[nm];Object.keys(h).forEach(j=>{const c=h[j]||{};if(c.src==='rest'&&c.r!=null&&c.r!==''){prevRates[nm]=prevRates[nm]||{};prevRates[nm][j]=c.r;}});});
   Object.keys(tipsState.hours).forEach(nm=>{const h=tipsState.hours[nm];Object.keys(h).forEach(j=>{if((h[j]||{}).src==='rest')delete h[j];});if(!Object.keys(h).length)delete tipsState.hours[nm];});   // idempotent: drop old restaurant rows, keep weddings
   const map={};let n=0;
-  Object.keys(people).forEach(eid=>{const mname=people[eid].name;if(/private\s*party|\bpool\b/i.test(mname))return;   // "Private Party" is not a person
+  Object.keys(people).forEach(eid=>{const mname=people[eid].name;if(/\b(private|day)\s*party\b|\bpool\b/i.test(mname))return;   // "Private Party" / "Day Party" (the shared day-party login) are not people
     const fname=opt.exactNames?mname:tipCanon(mname);map[mname]=fname;n++;   // a POS pull's names are already settled (by emp_id) — never re-spelled
     if(!tipsState.hours[fname])tipsState.hours[fname]={};
     const jobs=people[eid].jobs;Object.keys(jobs).forEach(job=>{const d=jobs[job];
@@ -6301,7 +6301,7 @@ function tipOpenInStaff(rawName){
 }
 function tipsPaychexCsv(){
   const COMPANY='11048355';
-  const isPool=(n)=>/\bpool\b/i.test(n)||/private\s*party/i.test(n);
+  const isPool=(n)=>/\bpool\b/i.test(n)||/\b(private|day)\s*party\b/i.test(n);
   const set={};Object.keys(tipsState.hours||{}).forEach(n=>{if(!isPool(n))set[n]=1;});Object.keys(tipsState.cells||{}).forEach(n=>{if(isPool(n))return;const t=tipRowTotals(n);if(t.paid>0||t.upt>0)set[n]=1;});
   tipBusserSplitPeople().forEach(n=>{if(!isPool(n))set[n]=1;});   // a pool share is pay: it puts you on the export on its own
   const ids={};Object.keys(set).forEach(n=>ids[n]=tipPaychexId(n));
@@ -6569,7 +6569,7 @@ function tipBaseSection(name){
 // Without this the money fallback above put Busser Pool in NO DEPARTMENT YET too, and the
 // grand total counted the pool twice.
 function tipNotAPerson(name){
-  return /\bpool\b/i.test(name)||/private\s*party/i.test(name)||staffFlagIgnored(name);
+  return /\bpool\b/i.test(name)||/\b(private|day)\s*party\b/i.test(name)||staffFlagIgnored(name);
 }
 // Sanitize saved adds: canonicalize spellings, drop anyone a department already places
 // (so an add can never shadow the Staff-driven row for the same person), de-duplicate.
@@ -7179,7 +7179,7 @@ function hoursHTML(){
   };
   // ONE combined sheet: everyone, restaurant positions over wedding (💍), + Tips/Unpaid from the Tips tab.
   const secOrd=(all)=>Object.keys(all).filter(k=>!(all[k]&&all[k].x)).sort((a,b)=>{const sa=hoursSrc(all[a])==='rest'?0:1,sb=hoursSrc(all[b])==='rest'?0:1;return sa-sb||a.localeCompare(b);});
-  const isPoolRow=(n)=>/\bpool\b/i.test(n)||/private\s*party/i.test(n);   // "Busser Pool" / "Private Party" are tracking rows, not people
+  const isPoolRow=(n)=>/\bpool\b/i.test(n)||/\b(private|day)\s*party\b/i.test(n);   // "Busser Pool" / "Private Party" are tracking rows, not people
   const set={};Object.keys(tipsState.hours||{}).forEach(n=>{if(isPoolRow(n))return;const H=tipsState.hours[n]||{};if(!Object.keys(H).some(k=>!(H[k]&&H[k].x)))return;/* every row tombstoned = he took them all out; don't show an empty name */set[n]=1;});Object.keys(tipsState.cells||{}).forEach(n=>{if(isPoolRow(n))return;const t=tipRowTotals(n);if(t.paid>0||t.upt>0)set[n]=1;});
   tipBusserSplitPeople().forEach(n=>{if(!isPoolRow(n))set[n]=1;});   // same as the CSV — a pool share earns a row
   const filt=tipsState.hoursFilter||'all';   // 'all' | 'rest' | 'wed'

@@ -188,6 +188,17 @@ const LABOR = {
   ok('⛔ two same-named people neither of whom is on Staff still keep their own hours ("Sam Doe" 8h, "Sam Doe #61" 3h)', w.st().hours['Sam Doe'].Server.h === 8 && w.st().hours['Sam Doe #61'].Server.h === 3);
 }
 {
+  // Vinny 11/29: "Day Party" is the shared day-party register login — if anything is ever clocked
+  // under it, those hours belong to nobody's paycheck. A real name containing the words is a person.
+  const w = world({ labor: { people: [
+      { emp_id: 70, name: 'Day Party', jobs: [{ job: 'Server', regular: 6, ot: 0 }] },
+      { emp_id: 71, name: 'Faraday Partyka', jobs: [{ job: 'Server', regular: 4, ot: 0 }] }],
+    shifts: [], tip_name_collisions: [] } });
+  await w.pull();
+  ok('⛔ hours clocked under the "Day Party" login never become an hours row', !Object.keys(w.st().hours).some(n => /^day party\b/i.test(n)));
+  ok('…while "Faraday Partyka" (a real name) keeps her 4h', w.st().hours['Faraday Partyka'] && w.st().hours['Faraday Partyka'].Server.h === 4);
+}
+{
   const w = world({ labor: LABOR, state: { busserSplit: { 'Bo Busser': 30 }, busserSplitByDay: { '11/17': { 'Bo Busser': 30 } } }, log: [posNight('11/19/2026', [{ name: 'Ana B', emp_id: 31, share: 500 }], { practice: true })] });
   await w.pull();
   ok('⛔ a PRACTICE POS night changes no split in a pull', JSON.stringify(w.st().busserSplit) === JSON.stringify({ 'Bo Busser': 30 }));

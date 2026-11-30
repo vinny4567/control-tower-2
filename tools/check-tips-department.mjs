@@ -314,6 +314,17 @@ function TIP_SECTIONS_ALL(w) { return ['Server', 'Bartender', 'Busser', 'Food Ru
   ok('⛔ "Private Party" (a tracking row, same rule as the Hours sheet) stays out of NO DEPARTMENT YET', w.sectionPeople('NoDept').indexOf('Private Party') < 0);
 }
 {
+  // Vinny 11/29: "Day Party" is the shared day-party register login (like MICROS 4321) — a
+  // Staff row so servers can ring under it, never a person on payroll.
+  const w = world({ cells: { 'Day Party': { '11/3': { p: 200 } } } });
+  ok('⛔ "Day Party" (the shared day-party login) stays out of NO DEPARTMENT YET', w.sectionPeople('NoDept').indexOf('Day Party') < 0);
+}
+{
+  // …but only the whole phrase: a real name that merely contains "day party" inside a word is a person
+  const w = world({ cells: { 'Faraday Partyka': { '11/3': { p: 30 } } } });
+  ok('a real name like "Faraday Partyka" is not mistaken for the Day Party login (whole-word match only)', w.sectionPeople('NoDept').indexOf('Faraday Partyka') >= 0);
+}
+{
   const w = world({ hours: { 'Busser Pool': { '11/3': { h: 4 } } } });
   ok('⛔ a pool row with hours is not pulled in by the hours scan either', w.sectionPeople('NoDept').indexOf('Busser Pool') < 0);
 }

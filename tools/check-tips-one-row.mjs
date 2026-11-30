@@ -234,5 +234,24 @@ const deptSection = (html, label) => { const i = html.indexOf('>' + label + '<')
   ok('Staff\'s ID covers every spelling (one person, one Worker ID — the old 13 never appears)', out.people.length === 1 && lines.length > 0 && lines.every(l => l.split(',')[1] === '455'));
 }
 
+// ── "Day Party" is the shared day-party register login, never a payroll line (Vinny 11/29) ──
+{
+  // worst case: the login row has money, hours AND somebody typed a Paychex ID onto it
+  const w = world({
+    people: { ...P('day party', 'Day Party', { pid: 'p9', department: 'server', paychex_id: '999' }),
+              ...P('mike fornero', 'Mike Fornero', { pid: 'p2', department: 'server', paychex_id: '321' }),
+              ...P('faraday partyka', 'Faraday Partyka', { pid: 'p3', department: 'server', paychex_id: '654' }) },
+    cells: { 'Day Party': { '11/3': { p: 400, u: 50 } }, 'Mike Fornero': { '11/3': { p: 80 } }, 'Faraday Partyka': { '11/3': { p: 20 } } },
+    hours: { 'Day Party': { Server: { h: 6, r: 9 } }, 'Mike Fornero': { Server: { h: 5, r: 9 } }, 'Faraday Partyka': { Server: { h: 4, r: 9 } } },
+  });
+  const out = w.csv();
+  ok('⛔ "Day Party" never reaches the Paychex CSV — not even with an ID, tips and hours on it', !/,Day Party,|,999,/.test(out.csv) && !out.people.some(n => /^day party\b/i.test(String(n && n.name || n))));
+  ok('…nor is it listed as "left off for no ID" — it is not a person at all', !(out.skipped || []).some(n => /\bday party\b/i.test(JSON.stringify(n))));
+  ok('…while the real servers beside it still export (incl. "Faraday Partyka" — whole-word match only)', /,321,/.test(out.csv) && /Mike Fornero/.test(out.csv) && /,654,/.test(out.csv));
+  const hh = w.hours();
+  ok('⛔ the Hours sheet has no "Day Party" row', !/>Day Party</.test(hh) && rowsNamed(hh, 'Day Party') === 0);
+  ok('…but does have the real people beside it', rowsNamed(hh, 'Mike Fornero') === 1 && rowsNamed(hh, 'Faraday Partyka') === 1);
+}
+
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);
