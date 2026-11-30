@@ -11344,7 +11344,7 @@ function posRangeHonored(){
   if(!rep)return true;
   // Whichever payload this report actually loaded — only sales used to be checked, so
   // a menu-item report run for August against an old mini said nothing at all.
-  const b=['sales','items','voids','labor','payouts','nights','closed'].map(k=>rep[k]).find(x=>x&&(x.window||x.from!=null));
+  const b=['sales','items','voids','labor','payouts','nights','closed','balance'].map(k=>rep[k]).find(x=>x&&(x.window||x.from!=null));
   if(!b)return true;
   // The mini echoes the business days it actually used (`window`, or a string `from` on
   // the labor report). Comparing those is exact — no timezone guesswork, and no 36-hour
@@ -11379,7 +11379,8 @@ async function posLoadReports(){
               payouts:got.payouts!==undefined?got.payouts:null,nights:got.nights!==undefined?got.nights:null,
               labor:got.labor!==undefined?got.labor:null,
               discounts:got.discounts!==undefined?got.discounts:null,
-              closed:got.closed!==undefined?got.closed:null};
+              closed:got.closed!==undefined?got.closed:null,
+              balance:got.balance!==undefined?got.balance:null};
   }catch(e){posS.rep=null;posS.repErr=String(e&&e.message||e)}
   posS.repBusy=false;posRedraw();
 }
@@ -11400,6 +11401,7 @@ const POS_REPORTS = [
   { k:'closed',  name:'Closed by hand' },
   { k:'payouts', name:'Pay outs' },
   { k:'nights',  name:'Nightly cash count' },
+  { k:'balancing', name:'Balancing' },
   { k:'checks',  name:'Every check' },
   { k:'discounts', name:'Discounts & offers' },
 ];
@@ -11408,12 +11410,13 @@ const POS_REPORTS = [
 const POS_REPORT_NEEDS = {
   sales:['sales'], menu:['items'], labor:['labor','sales'], voids:['voids'],
   payouts:['payouts'], nights:['nights'], checks:['nights'], discounts:['discounts'],
-  closed:['closed'],
+  closed:['closed'], balancing:['balance'],
 };
 const POS_REPORT_PATHS = {
   sales:'/api/reports/sales', items:'/api/reports/items', voids:'/api/reports/voids',
   payouts:'/api/reports/payouts', nights:'/api/reports/nights', labor:'/api/reports/labor',
   discounts:'/api/reports/discounts', closed:'/api/reports/closed-by-hand',
+  balance:'/api/balance/nights',
 };
 function posRepOpen(k){posS.repShow=k;posLoadReports()}
 function posRepBack(){posS.repShow=null;posS.rep=null;posS.repErr='';posRedraw()}
@@ -11758,9 +11761,124 @@ function posRepClosedByHand(r){
   </div>`;
 }
 
+// BALANCING — every night's Cashier Report balance, as saved on the register (Vinny 11/29:
+// a back-office report "called Balancing" listing the saved nights). Mini GET
+// /api/balance/nights, contract from Jarvis 11/29: EVERY day in the range comes back, a night
+// with no save as {date, saved:false}; money is INTEGER CENTS or null.
+//
+// THE RULES, carried over from the tip-out calculator's Balance tab, where each was learned the
+// hard way (project_scheduler_tipout):
+//  · The verdict is NOT over/short. The money left over after the register's expected drawer is
+//    the tip-out the servers handed in, so it must equal busser + bar + runner pools TO THE CENT.
+//    SHORT (red) = the drawer holds less than is owed out; OVER (amber, never green — a gap either
+//    way); BALANCED (green) only on an exact match.
+//  · Judged against the pools STORED WITH THAT NIGHT, never today's numbers.
+//  · null is not 0. A blank line, or no pools, is "not checked yet" — zeroes against a blank sheet
+//    sum to BALANCED, an unrun check that looks passed.
+//  · Every Equals line is recomputed here from the raw lines; the mini's own verdict is only shown
+//    beside it when the two disagree.
+//  · A night with no count is a row too. A missing count must be as visible as a bad one.
+const BAL_LINES=[['start_bar_cents','Starting bar bank'],['start_dine_cents','Starting dine bank'],['cash_cents','Cash'],
+  ['tips_paid_cents','Tips paid'],['pay_out_cents','Pay out'],['end_bar_cents','Ending bar bank'],['end_dine_cents','Ending dine bank']];
+function posBalNight(n){
+  if(!n||n.saved!==true)return {saved:false,verdict:'none'};
+  const v=(k)=>(typeof n[k]==='number'&&isFinite(n[k]))?n[k]:null;
+  const missing=BAL_LINES.filter(([k])=>v(k)===null).map(([,label])=>label);
+  const adds=(Array.isArray(n.bank_adds)?n.bank_adds:[]).filter(a=>a&&a.removed_at==null);
+  const blankAdd=adds.some(a=>!(typeof a.cents==='number'&&isFinite(a.cents)));
+  if(blankAdd)missing.push('a bank add with no amount');
+  const addSum=adds.reduce((s,a)=>s+((typeof a.cents==='number'&&isFinite(a.cents))?a.cents:0),0);
+  const out={saved:true,missing,addSum,eq1:null,eq2:null,eq3:null,eq4:null,overShort:null,owed:null,gap:null,verdict:'fill'};
+  if(missing.length)return out;
+  out.eq1=v('start_bar_cents')+v('start_dine_cents')+addSum;
+  out.eq2=out.eq1+v('cash_cents');
+  out.eq3=out.eq2-v('tips_paid_cents')-v('pay_out_cents');
+  out.eq4=v('end_bar_cents')+v('end_dine_cents');
+  out.overShort=out.eq4-out.eq3;
+  const P=n.pools,pv=(k)=>(P&&typeof P[k]==='number'&&isFinite(P[k]))?P[k]:null;
+  if(!P||pv('busser_cents')===null||pv('bar_cents')===null||pv('runner_cents')===null){out.verdict='unchecked';return out;}
+  out.owed=pv('busser_cents')+pv('bar_cents')+pv('runner_cents');
+  out.gap=out.overShort-out.owed;
+  out.verdict=out.gap===0?'balanced':(out.gap<0?'short':'over');
+  return out;
+}
+// Integer cents → "$1,234.56" / "−$12.00"; null → "—". Never prints -$0.00.
+function posBalMoney(c){
+  if(typeof c!=='number'||!isFinite(c))return '—';
+  const a=Math.abs(Math.round(c));
+  return (c<0&&a!==0?'−':'')+'$'+(a/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+const BAL_VERDICT={balanced:['BALANCED','#4ade80'],short:['SHORT','#f87171'],over:['OVER','#fbbf24'],
+  unchecked:['not checked yet','var(--text-muted)'],fill:['not filled in','var(--text-muted)'],none:['no balance saved','var(--text-muted)']};
+function posRepBalancing(r){
+  const b=r.balance;
+  if(b===null)return posRepMissing('the Balancing sheets','Each night’s count, saved from the register’s Cashier Report, appears here once it does.');
+  const nights=((b&&b.nights)||[]).slice().sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')));
+  if(!nights.length)return posRepEmpty('No nights in this range.');
+  const cnt={};nights.forEach(n=>{const k=posBalNight(n).verdict;cnt[k]=(cnt[k]||0)+1;});
+  const tally=['balanced','short','over','unchecked','fill','none'].filter(k=>cnt[k]).map(k=>
+    `<span style="color:${BAL_VERDICT[k][1]};font-weight:700">${cnt[k]} ${esc(BAL_VERDICT[k][0])}</span>`).join(' · ');
+  const pill=(k)=>`<span style="display:inline-block;min-width:96px;font-size:11px;font-weight:800;letter-spacing:.5px;color:${BAL_VERDICT[k][1]}">${esc(BAL_VERDICT[k][0])}</span>`;
+  const line=(label,val,strong)=>`<div style="display:flex;gap:10px;padding:2px 0;${strong?'font-weight:800;border-top:1px solid var(--border);margin-top:2px;padding-top:4px':''}">
+    <span style="flex:1;color:${strong?'var(--text)':'var(--text-dim)'}">${esc(label)}</span><span style="font-variant-numeric:tabular-nums">${val}</span></div>`;
+  const row=(n)=>{
+    const c=posBalNight(n),date=esc(String(n.date||''));
+    if(!c.saved)return `<div style="display:flex;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--border);font-size:14px">
+      <span style="width:104px;font-weight:700">${date}</span>${pill('none')}</div>`;
+    const theirs=typeof n.verdict==='string'?n.verdict:'';
+    const disagree=theirs&&theirs!==c.verdict&&!(theirs==='nostart'&&c.verdict==='fill');
+    const mism=Array.isArray(n.mismatch)?n.mismatch.filter(x=>x!=null).map(x=>String(x)):[];
+    const adds=Array.isArray(n.bank_adds)?n.bank_adds.filter(Boolean):[];
+    const when=typeof n.at==='number'?new Date(n.at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+    const P=n.pools||{};
+    return `<details style="border-top:1px solid var(--border)">
+      <summary style="display:flex;gap:10px;align-items:baseline;padding:7px 0;font-size:14px;cursor:pointer;list-style:none;flex-wrap:wrap">
+        <span style="width:104px;font-weight:700">${date}</span>${pill(c.verdict)}
+        <span style="width:110px;text-align:right;font-variant-numeric:tabular-nums" title="counted minus should be">${posBalMoney(c.overShort)}</span>
+        <span style="width:110px;text-align:right;font-variant-numeric:tabular-nums;color:var(--text-dim)" title="tip-out owed (busser + bar + runner)">${posBalMoney(c.owed)}</span>
+        <span style="flex:1;text-align:right;font-weight:800;font-variant-numeric:tabular-nums;color:${BAL_VERDICT[c.verdict][1]}">${c.gap===null?'':(c.gap===0?'✓':posBalMoney(c.gap))}</span>
+        ${mism.length?'<span title="the register showed different numbers than the mini had when this was saved" style="color:#fbbf24">⚠</span>':''}
+      </summary>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;padding:4px 0 12px;font-size:13px">
+        <div style="flex:1;min-width:250px">
+          ${line('Starting bar bank',posBalMoney(n.start_bar_cents))}${line('Starting dine bank',posBalMoney(n.start_dine_cents))}
+          ${adds.map(a=>{const gone=a.removed_at!=null;return `<div style="display:flex;gap:10px;padding:2px 0;${gone?'text-decoration:line-through;opacity:.55':''}">
+            <span style="flex:1;color:var(--text-dim)">+ added to ${esc(String(a.bank||''))} bank${a.by?' by '+esc(String(a.by)):''}${a.note?' — '+esc(String(a.note)):''}${gone?' (taken back'+(a.removed_by?' by '+esc(String(a.removed_by)):'')+')':''}</span>
+            <span style="font-variant-numeric:tabular-nums">${posBalMoney(a.cents)}</span></div>`;}).join('')}
+          ${line('Equals',posBalMoney(c.eq1),true)}
+          ${line('+ Cash',posBalMoney(n.cash_cents))}${line('Equals',posBalMoney(c.eq2),true)}
+          ${line('− Tips paid',posBalMoney(n.tips_paid_cents))}${line('− Pay out',posBalMoney(n.pay_out_cents))}
+          ${line('Equals — should be in the drawer',posBalMoney(c.eq3),true)}
+          ${line('Ending bar bank',posBalMoney(n.end_bar_cents))}${line('Ending dine bank',posBalMoney(n.end_dine_cents))}
+          ${line('Equals — counted',posBalMoney(c.eq4),true)}
+        </div>
+        <div style="flex:1;min-width:220px">
+          ${line('Counted − should be',posBalMoney(c.overShort),true)}
+          ${line('Busser pool',posBalMoney(P.busser_cents))}${line('Bar pool',posBalMoney(P.bar_cents))}${line('Runner pool',posBalMoney(P.runner_cents))}
+          ${line('Tip-out owed',posBalMoney(c.owed),true)}
+          <div style="margin-top:8px;font-weight:800;color:${BAL_VERDICT[c.verdict][1]}">${esc(BAL_VERDICT[c.verdict][0])}${c.gap?' by '+posBalMoney(Math.abs(c.gap)):''}</div>
+          ${c.missing.length?`<div style="color:var(--text-dim);margin-top:4px">Missing: ${esc(c.missing.join(', '))}</div>`:''}
+          ${c.verdict==='unchecked'?'<div style="color:var(--text-dim);margin-top:4px">No tip-out pools were saved with this night, so there is nothing to check the leftover against.</div>':''}
+          ${disagree?`<div style="color:#fbbf24;margin-top:4px">The register called this night “${esc(theirs)}”.</div>`:''}
+          ${mism.length?`<div style="color:#fbbf24;margin-top:4px">⚠ The register showed different numbers than the mini had when this was saved: ${esc(mism.join(', '))}</div>`:''}
+          <div style="color:var(--text-muted);margin-top:8px">Saved${n.saved_by?' by '+esc(String(n.saved_by)):''}${when?' · '+esc(when):''}${(typeof n.saves==='number'&&n.saves>1)?' · counted '+esc(String(n.saves))+' times':''}</div>
+        </div>
+      </div>
+    </details>`;
+  };
+  return `<div style="${posCardCss}">
+    <div style="color:var(--text-dim);font-size:13px;margin-bottom:8px">each night’s leftover cash against the tip-out it should cover — tap a night for the sheet · ${tally}</div>
+    <div style="display:flex;gap:10px;font-size:11px;color:var(--text-muted);letter-spacing:.5px;padding-bottom:3px;flex-wrap:wrap">
+      <span style="width:104px">NIGHT</span><span style="width:96px"></span>
+      <span style="width:110px;text-align:right">OVER / SHORT</span><span style="width:110px;text-align:right">TIP-OUT OWED</span>
+      <span style="flex:1;text-align:right">DIFFERENCE</span></div>
+    ${nights.map(row).join('')}
+  </div>`;
+}
+
 const POS_REPORT_RENDER={sales:posRepSales,menu:posRepMenuItems,labor:posRepLabor,
   voids:posRepVoids,payouts:posRepPayouts,nights:posRepNights,checks:posRepChecks,
-  discounts:posRepDiscounts,closed:posRepClosedByHand};
+  discounts:posRepDiscounts,closed:posRepClosedByHand,balancing:posRepBalancing};
 
 const posRepEmpty=(msg)=>`<div style="${posCardCss};max-width:620px;color:var(--text-dim);font-size:13px;line-height:1.6">${esc(msg)}</div>`;
 // An endpoint the mini has not learned yet is NOT an empty report, and must never look
