@@ -6857,8 +6857,13 @@ function tipsReload(){tipsGen++;tipsState.loaded=false;tipsState.loading=false;t
   // last fortnight's shares sat on the new one until the load finished overwriting them.
   tipsState.hours={};tipsState.busserSplit={};tipsState.busserSplitByDay={};tipsState.punches=[];tipsState.checks=null;tipsState.hoursOut={};
   tipsRedraw();tipsInit();}
-function tipsSetStart(ds){const d=tipParseISO(ds);if(!d)return;tipsState.start=d;tipsState.end=new Date(d.getFullYear(),d.getMonth(),d.getDate()+13);tipRangeRemember();tipsReload();} // snap to a 14-day period; adjust the end for a custom length
-function tipsSetEnd(ds){const d=tipParseISO(ds);if(!d)return;tipsState.end=d;if(tipsState.start>d)tipsState.start=new Date(d.getFullYear(),d.getMonth(),d.getDate()-13);tipRangeRemember();tipsReload();}
+// FREE DATES — Vinny 12/01: "for the tips date picker, let me freely select dates instead of it
+// jumping to a 2 week period". A picked From or To is kept exactly; the other end is left alone.
+// Only a backwards range is corrected, and only to the one day picked (never stretched to 14
+// days). "This period" is still the one tap back to the pay fortnight.
+// The saves are keyed exactly as before (ct_tips_/ct_hours_ + the START date) — see tipPeriodKey.
+function tipsSetStart(ds){const d=tipParseISO(ds);if(!d)return;tipsState.start=d;if(!tipsState.end||tipsState.end<d)tipsState.end=d;tipRangeRemember();tipsReload();}
+function tipsSetEnd(ds){const d=tipParseISO(ds);if(!d)return;tipsState.end=d;if(!tipsState.start||tipsState.start>d)tipsState.start=d;tipRangeRemember();tipsReload();}
 function tipsThisPeriod(){tipRangeForget();const p=tipCurrentPeriod();tipsState.start=p.start;tipsState.end=p.end;tipsReload();}
 
 // Manual entry: click a day cell → a small editor with Paid / Unpaid / Wedding
