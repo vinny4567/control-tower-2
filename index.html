@@ -11508,6 +11508,13 @@ function posRepMenuItems(r){
   </div>`;
 }
 
+// Labor cells. Vinny 12/01: "job, rate, hrs, ot hrs pay" left to right. A figure the mini did
+// not send prints "—", never 0: a bold 0 under HRS read as "worked nothing", and a $0.00 rate or
+// pay reads as "this shift was free".
+function posLabHrs(h){return(h==null||h===''||!isFinite(+h))?'<span style="color:var(--text-muted)">—</span>':(+h).toFixed(2);}
+function posLabOt(h){return(h!=null&&h!==''&&isFinite(+h)&&+h>0)?(+h).toFixed(2):'';}
+function posLabPay(c){return(typeof c==='number'&&isFinite(c))?posRepMoney(c):'<span style="color:var(--text-muted)" title="no pay rate on file">—</span>';}
+
 // WHAT THE SHIFT COST. Hours are half the question; the half a restaurant runs on is
 // labor against sales. A rate the register does not know prints blank, never zero — a
 // zero reads as "this shift was free" and flatters the very percentage this is for.
@@ -11521,35 +11528,37 @@ function posRepLabor(r){
   if(!(lb.people||[]).length)return posRepEmpty('Nobody punched in over this range.');
   return `<div style="${posCardCss}">
     <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:8px;flex-wrap:wrap">
-      <span style="font-size:13px;color:var(--text-dim)">${(+t.hours||0).toFixed(2)} hrs${t.ot?(' · '+t.ot+' OT'):''}</span>
+      <span style="font-size:13px;color:var(--text-dim)">${(+t.hours||0).toFixed(2)} hrs${posLabOt(t.ot)?(' · '+posLabOt(t.ot)+' OT'):''}</span>
       <span style="margin-left:auto;display:flex;gap:16px;align-items:baseline">
         ${t.pay?`<span style="font-size:20px;font-weight:800;font-variant-numeric:tabular-nums">${posRepMoney(t.pay)}${t.payComplete===false?'<span title="some rates are not known — this is a floor, not the cost" style="color:#fbbf24">*</span>':''}</span>`:''}
         ${pct!=null?`<span style="font-size:20px;font-weight:800;color:${pct>35?'#f87171':(pct>28?'#fbbf24':'#34d399')}">${pct}% of sales</span>`:''}
       </span>
     </div>
     ${t.openShifts?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ ${t.openShifts} shift${t.openShifts>1?'s':''} never punched out. Those hours are counted up to now, so they are not final — fix the punch before this period is run.</div>`:''}
+    <div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><div style="min-width:600px">
     <div style="display:flex;gap:10px;font-size:11px;color:var(--text-muted);letter-spacing:.5px;padding-bottom:3px">
       <span style="flex:1;min-width:140px">WHO</span><span style="width:120px">JOB</span>
-      <span style="width:64px;text-align:right">REG</span><span style="width:54px;text-align:right">OT</span>
-      <span style="width:74px;text-align:right">RATE</span><span style="width:88px;text-align:right">PAY</span></div>
+      <span style="width:74px;text-align:right">RATE</span><span style="width:64px;text-align:right">HRS</span>
+      <span style="width:60px;text-align:right">OT HRS</span><span style="width:88px;text-align:right">PAY</span></div>
     ${(lb.people||[]).map(pp=>{const jobs=pp.jobs||[];
       return `<div style="border-top:1px solid var(--border);padding:4px 0">
         <div style="display:flex;gap:10px;align-items:baseline;font-size:13px;font-weight:700">
-          <span style="flex:1;min-width:140px">${esc(pp.name||('#'+pp.emp_id))}${pp.open_shifts?'<span title="a shift never punched out" style="color:#fbbf24"> ⚠</span>':''}</span>
+          <span style="flex:1;min-width:140px">${esc(String(pp.name||('#'+pp.emp_id)))}${pp.open_shifts?'<span title="a shift never punched out" style="color:#fbbf24"> ⚠</span>':''}</span>
           <span style="width:120px;color:var(--text-muted);font-size:12px">${jobs.length>1?(jobs.length+' jobs'):''}</span>
-          <span style="width:64px;text-align:right;font-variant-numeric:tabular-nums">${(+pp.regular||0)}</span>
-          <span style="width:54px;text-align:right;font-variant-numeric:tabular-nums;color:${pp.ot?'#fbbf24':'var(--text-muted)'}">${pp.ot||''}</span>
           <span style="width:74px"></span>
-          <span style="width:88px;text-align:right;font-variant-numeric:tabular-nums">${pp.pay_cents!=null?posRepMoney(pp.pay_cents):'<span style="color:var(--text-muted)" title="no pay rate on file">—</span>'}</span>
+          <span style="width:64px;text-align:right;font-variant-numeric:tabular-nums">${posLabHrs(pp.regular)}</span>
+          <span style="width:60px;text-align:right;font-variant-numeric:tabular-nums;color:#fbbf24">${posLabOt(pp.ot)}</span>
+          <span style="width:88px;text-align:right;font-variant-numeric:tabular-nums">${posLabPay(pp.pay_cents)}</span>
         </div>
         ${jobs.map(j=>`<div style="display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--text-dim);padding-left:10px">
           <span style="flex:1;min-width:140px">↳</span>
-          <span style="width:120px">${esc(j.job||j.name||'')}</span>
-          <span style="width:64px;text-align:right;font-variant-numeric:tabular-nums">${(+j.regular||0)}</span>
-          <span style="width:54px;text-align:right;font-variant-numeric:tabular-nums">${j.ot||''}</span>
-          <span style="width:74px;text-align:right;font-variant-numeric:tabular-nums">${j.rate_cents!=null?posRepMoney(j.rate_cents):'—'}</span>
-          <span style="width:88px"></span></div>`).join('')}
+          <span style="width:120px">${esc(String(j.job||j.name||''))}</span>
+          <span style="width:74px;text-align:right;font-variant-numeric:tabular-nums">${posLabPay(j.rate_cents)}</span>
+          <span style="width:64px;text-align:right;font-variant-numeric:tabular-nums">${posLabHrs(j.regular)}</span>
+          <span style="width:60px;text-align:right;font-variant-numeric:tabular-nums">${posLabOt(j.ot)}</span>
+          <span style="width:88px;text-align:right;font-variant-numeric:tabular-nums">${posLabPay(j.pay_cents)}</span></div>`).join('')}
       </div>`}).join('')}
+    </div></div>
     ${t.payComplete===false?`<div style="margin-top:10px;font-size:12px;color:#fbbf24">* Pay rates are not on the register for everyone, so that total is a floor rather than the cost. The rates typed into the Tips tab are the only copy — payroll reads those.</div>`:''}
   </div>`;
 }
