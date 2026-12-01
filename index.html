@@ -11541,25 +11541,22 @@ function posRepLabor(r){
       <span style="width:74px;text-align:right">RATE</span><span style="width:64px;text-align:right">HRS</span>
       <span style="width:60px;text-align:right">OT HRS</span><span style="width:88px;text-align:right">PAY</span></div>
     ${(lb.people||[]).map(pp=>{const jobs=pp.jobs||[];
-      // Vinny 12/01, "why are these numbers listed twice": ONE job = ONE line (the job sits on the
-      // name's line). Only someone who worked 2+ jobs gets a total line plus a ↳ line per job.
-      const one=jobs.length===1?jobs[0]:null, or=(a,b)=>a!=null?a:(one?b:a);
       return `<div style="border-top:1px solid var(--border);padding:4px 0">
         <div style="display:flex;gap:10px;align-items:baseline;font-size:13px;font-weight:700">
           <span style="flex:1;min-width:140px">${esc(String(pp.name||('#'+pp.emp_id)))}${pp.open_shifts?'<span title="a shift never punched out" style="color:#fbbf24"> ⚠</span>':''}</span>
-          <span style="width:120px;${one?'font-weight:400':'color:var(--text-muted);font-size:12px'}">${one?esc(String(one.job||one.name||'')):(jobs.length>1?(jobs.length+' jobs'):'')}</span>
-          <span style="width:74px;text-align:right;font-weight:400;font-variant-numeric:tabular-nums">${one?posLabPay(one.rate_cents):''}</span>
-          <span style="width:64px;text-align:right;font-variant-numeric:tabular-nums">${posLabHrs(or(pp.regular,one&&one.regular))}</span>
-          <span style="width:60px;text-align:right;font-variant-numeric:tabular-nums;color:#fbbf24">${posLabOt(or(pp.ot,one&&one.ot))}</span>
-          <span style="width:88px;text-align:right;font-variant-numeric:tabular-nums">${posLabPay(or(pp.pay_cents,one&&one.pay_cents))}</span>
+          <span style="width:120px;color:var(--text-muted);font-size:12px">${jobs.length>1?(jobs.length+' jobs'):''}</span>
+          <span style="width:74px"></span>
+          <span style="width:64px;text-align:right;font-variant-numeric:tabular-nums">${posLabHrs(pp.regular)}</span>
+          <span style="width:60px;text-align:right;font-variant-numeric:tabular-nums;color:#fbbf24">${posLabOt(pp.ot)}</span>
+          <span style="width:88px;text-align:right;font-variant-numeric:tabular-nums">${posLabPay(pp.pay_cents)}</span>
         </div>
-        ${jobs.length>1?jobs.map(j=>`<div style="display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--text-dim);padding-left:10px">
+        ${jobs.map(j=>`<div style="display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--text-dim);padding-left:10px">
           <span style="flex:1;min-width:140px">↳</span>
           <span style="width:120px">${esc(String(j.job||j.name||''))}</span>
           <span style="width:74px;text-align:right;font-variant-numeric:tabular-nums">${posLabPay(j.rate_cents)}</span>
           <span style="width:64px;text-align:right;font-variant-numeric:tabular-nums">${posLabHrs(j.regular)}</span>
           <span style="width:60px;text-align:right;font-variant-numeric:tabular-nums">${posLabOt(j.ot)}</span>
-          <span style="width:88px;text-align:right;font-variant-numeric:tabular-nums">${posLabPay(j.pay_cents)}</span></div>`).join(''):''}
+          <span style="width:88px;text-align:right;font-variant-numeric:tabular-nums">${posLabPay(j.pay_cents)}</span></div>`).join('')}
       </div>`}).join('')}
     </div></div>
     ${t.payComplete===false?`<div style="margin-top:10px;font-size:12px;color:#fbbf24">* Pay rates are not on the register for everyone, so that total is a floor rather than the cost. The rates typed into the Tips tab are the only copy — payroll reads those.</div>`:''}
