@@ -1,5 +1,5 @@
 // 🎄 XMAS EVE TAB — Vinny 12/02: "throw the xmas eve tab in the watch tower also". Ported from
-// control-tower cefcaca; both towers show ONE sheet (server: angelis-app xmas-sheet.js).
+// control-tower 5f40a3b; both towers show ONE sheet (server: angelis-app xmas-sheet.js).
 //
 //     node tools/check-xmas.mjs
 //
@@ -14,8 +14,8 @@ const block = src.slice(a, b), Y = new Date().getFullYear();
 
 function page({ key = 'k', orders = [], marks = {}, status = 200, confirm = true } = {}) {
   const posts = [], alerts = [], draws = [];
-  // a redraw makes a NEW grid, back at the left — exactly what a browser does
-  const el = { _h: '', grid: null, scrollTop: 0, get innerHTML() { return this._h; }, set innerHTML(v) { this._h = v; draws.push(v); this.grid = /class="xm-grid"/.test(v) ? { scrollLeft: 0 } : null; }, querySelector() { return this.grid; } };
+  // a redraw makes a NEW grid, back at the top — exactly what a browser does
+  const el = { _h: '', scrollTop: 0, get innerHTML() { return this._h; }, set innerHTML(v) { this._h = v; draws.push(v); this.all = (v.match(/class="xm-(grid|list)"/g) || []).map((c) => ({ c, scrollTop: 0 })); }, all: [], querySelectorAll(q) { return this.all.filter((x) => q.split(',').some((c) => x.c.includes(`"${c.trim().slice(1)}"`))); } };
   const els = { 'xm-body': el };
   const J = (d, s = 200) => ({ ok: s < 300, status: s, json: async () => JSON.parse(JSON.stringify(d)) });
   const fetch = async (u, o = {}) => {
@@ -54,8 +54,8 @@ const row = (p, id) => p.w.xmRows().find((r) => r.id === id);
   const heads = [...el.innerHTML.matchAll(/<h3>([^<]+)<small class="([^"]*)">([^<]*)/g)].map((m) => m.slice(1).join('|'));
   ok('9:30 to 3:00 every 15 minutes, used or not', heads.length === 23 && heads[0] === '9:30||0 / 14' && heads[22] === '3:00||0 / 14');
   ok('a slot over 14 is flagged, and everyone in it is still listed', heads[2] === '10:00|over|15 / 14' && (el.innerHTML.match(/Sample f/g) || []).length === 15);
-  const n = p.draws.length; el.grid.scrollLeft = 500; await p.w.load(); ok('a check that finds nothing new does not redraw', p.draws.length === n);
-  await p.w.xmTemp('a', 'hot'); ok('a redraw keeps the swipe where it was', p.draws.length > n && el.grid.scrollLeft === 500); }
+  const n = p.draws.length; el.all[0].scrollTop = 500; el.all[3].scrollTop = 40; await p.w.load(); ok('a check that finds nothing new does not redraw', p.draws.length === n);
+  await p.w.xmTemp('a', 'hot'); ok('a redraw keeps the sheet AND a full slot scrolled where they were', p.draws.length > n && el.all.length === 24 && /grid/.test(el.all[0].c) && el.all.map((x) => x.scrollTop).filter(Boolean).join() === '500,40' && el.all[0].scrollTop === 500 && el.all[3].scrollTop === 40); }
 { const p = page({ orders: [O('a')], marks: { a: { temp: 'hot', paper: 'cold' } }, confirm: false }); await p.w.load(); await p.w.xmTicket('a'); ok('⛔ no kitchen print without a yes', p.posts.length === 0); }
 for (const [t, opt, re] of [['no key', { key: '' }, /needs the sync key.*NOT showing/s], ['wrong key', { status: 401 }, /was rejected.*NOT showing/s], ['server down', { status: 500 }, /They are NOT showing/]]) {
   const p = page({ orders: [O('a')], ...opt }); await p.w.load(); ok(t + ': says the marks are not showing, and the Hot/Cold buttons are off', re.test(p.els['xm-body'].innerHTML) && /<button disabled class="" onclick="xmTemp/.test(p.els['xm-body'].innerHTML)); }
