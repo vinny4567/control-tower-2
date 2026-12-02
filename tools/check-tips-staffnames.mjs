@@ -110,7 +110,9 @@ ok('⛔ the ID badge is handed the RAW name (Staff resolves it through the alias
 ok('⛔ …and the lookup resolves that RAW name through Staff, never the old map',
    /staffResolveForTips\(name\)/.test(idFn) && !/empIds/.test(idFn));
 ok('⛔ tipHoursInput/tipHoursDelPos/tipHoursRenamePos/tipHoursAddRow/tipHoursDelPerson are all still called with the RAW name',
-   /oninput="tipHoursInput\('\$\{esc\(name\)/.test(hoursHTMLFn) &&
+   // 12/01: the same input now calls tipHoursInputHand on the empty hours line — both handlers,
+   // one call site, still the RAW name.
+   /oninput="\$\{src\?'tipHoursInputHand':'tipHoursInput'\}\('\$\{esc\(name\)/.test(hoursHTMLFn) &&
    /onclick="tipHoursDelPerson\('\$\{esc\(name\)/.test(hoursHTMLFn));
 ok('the "taken out" chip also resolves to a display name, while the undo button still targets the raw name',
    /tipHoursUndoOut\('\$\{esc\(n\)\.replace/.test(hoursHTMLFn) && /staffDisplayName\(n\)\.name/.test(hoursHTMLFn));
