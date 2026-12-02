@@ -718,11 +718,94 @@
   .pos-rail > div:last-child{margin-top:0 !important;padding:0 !important}
   .pos-railbtn{width:auto !important}
 }
+    /* ── PHONE LAYOUT (⚙ → 📱 Phone layout; per device, off by default) ──────────
+       Vinny 12/02, the same phone view the old Control Tower got (control-tower 70a655d).
+       Every rule here hangs off body.phone, so iPads and computers are untouched. */
+    #phone-bar,#phone-more,.phone-only{display:none}
+    body.phone{--header-h:44px;--phone-bar-h:56px}
+    body.phone .brand,body.phone #tab-list,body.phone .tab-nav{display:none!important}
+    body.phone #phone-title{display:block;flex:1;min-width:0;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    body.phone #app-header .icon-btn{width:38px;height:36px;font-size:16px}
+    body.phone #viewport{top:calc(var(--header-h) + env(safe-area-inset-top));right:0!important;bottom:calc(var(--phone-bar-h) + env(safe-area-inset-bottom))}
+    body.phone #viewport2,body.phone #split-grip{display:none!important}   /* sideways, a phone is wider than the 820px split cut-off */
+    body.phone #phone-bar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--phone-bar-h) + env(safe-area-inset-bottom));padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--surface);border-top:1px solid var(--border);z-index:95}
+    .pb-btn{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:none;border:none;color:var(--text-dim);font-family:inherit;font-size:10.5px;font-weight:600;cursor:pointer;position:relative}
+    .pb-btn .pb-ico{font-size:20px;line-height:1.1}
+    .pb-btn.active{color:var(--accent)}
+    .pb-btn.active::before{content:'';position:absolute;top:0;left:20%;right:20%;height:3px;border-radius:0 0 3px 3px;background:var(--accent)}
+    body.phone #phone-more.open{display:flex;position:fixed;inset:0;z-index:94;background:rgba(0,0,0,.55);align-items:flex-end;padding-bottom:calc(var(--phone-bar-h) + env(safe-area-inset-bottom))}
+    .pm-sheet{width:100%;max-height:100%;overflow-y:auto;background:var(--surface);border-radius:16px 16px 0 0;border-top:1px solid var(--border);padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    .pm-btn{min-height:78px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:12px;color:var(--text);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:6px}
+    .pm-btn span:first-child{font-size:24px;line-height:1}
+    .pm-btn.active{border-color:var(--accent);color:var(--accent)}
+    /* iOS zooms the whole page in when a field under 16px is tapped */
+    body.phone input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),body.phone select,body.phone textarea{font-size:16px!important}
+    body.phone #modal{width:100vw;max-width:none;max-height:100%;height:100%;border-radius:0;border:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+    .phone-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;margin-bottom:16px}
+    .phone-row b{font-size:14px}.phone-row small{display:block;font-size:12px;color:var(--text-dim);margin-top:2px}
+    .sw{flex-shrink:0;width:52px;height:30px;border-radius:15px;border:none;background:var(--border);position:relative;cursor:pointer;transition:background .15s}
+    .sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+    .sw[aria-checked=true]{background:var(--accent2)}.sw[aria-checked=true]::after{left:25px}
+    /* the 16px fields need room whichever way the phone is held, or a typed pay rate shows cut off */
+    body.phone #pos-body select{max-width:100%;min-width:0}
+    body.phone .pos-btnrow{flex-wrap:wrap}
+    body.phone .pos-btnrow>span:nth-child(2){flex:1 1 calc(100% - 30px)!important}
+    body.phone .pos-btnrow>select{flex:1 1 0}
+    body.phone #pos-body [data-keep-x=hours-grid] input[oninput^=tipHoursInput]{width:64px!important}
+    body.phone #pos-body [data-keep-x=hours-grid] input[id^=hn-]{width:118px!important}
+    /* phone: per-tab fixes — upright phone only; sideways there is room for the normal screens */
+    @media(max-width:720px){
+      body.phone .dashboard{padding:10px 10px 24px}
+      body.phone .dash-grid{grid-template-columns:minmax(0,1fr)}
+      body.phone .ag-body{grid-template-columns:minmax(0,1fr)}
+      body.phone .rq-row{flex-wrap:wrap}
+      body.phone .rq-main{flex:1 1 60%}
+      body.phone .rq-row .rq-chips{flex-direction:row;margin-left:auto}
+      body.phone .liq-grid{grid-template-columns:minmax(0,1fr)}
+      body.phone .edit-row{flex-wrap:wrap}
+      body.phone .edit-row .e-name{flex:1 1 0;width:auto;min-width:0}
+      body.phone .edit-row .e-url{flex:1 1 100%}
+      /* side lists go on top instead of eating half the width */
+      body.phone .docs-wrap{flex-direction:column}
+      body.phone .docs-side{width:auto;max-height:32%;border-right:none;border-bottom:1px solid var(--border)}
+      body.phone .docs-editor-wrap{padding:10px}
+      body.phone .wed-event{flex-direction:column}
+      body.phone .wed-side{width:auto;flex:none;flex-direction:row;overflow-x:auto;padding:8px;border-right:none;border-bottom:1px solid var(--border)}
+      body.phone .wed-side-hint,body.phone .wed-side-btn .sub{display:none}
+      body.phone .wed-side-btn{width:auto;flex:none;padding:9px 12px;white-space:nowrap}
+      body.phone .wed-main{min-height:0}
+      body.phone .wed-row{flex-wrap:wrap}
+      body.phone .wed-row .info{flex:1 1 60%}
+      /* POS back office */
+      body.phone .pos-shell{display:flex!important;flex-direction:column}
+      body.phone .pos-shell>div:last-child{min-height:0}
+      body.phone .pos-shell>div:last-child>div{padding:4px 10px 40px!important}
+      body.phone #pos-body div:has(>span>select):not([data-row]),body.phone #pos-body div:has(>input[type=date]){flex-wrap:wrap}
+      body.phone #pos-body [data-row]{flex-wrap:wrap;max-width:none!important}
+      body.phone #pos-body [data-row]>span:nth-child(2){flex:1 1 calc(100% - 30px);width:auto!important}
+      body.phone #pos-body [data-row]>span:nth-child(4){flex:1 1 0;width:auto!important;min-width:0;padding-left:0!important}
+      body.phone #pos-body nav{flex:1 1 100%!important;width:auto!important;min-width:0;flex-direction:row!important;overflow-x:auto;padding:0 0 8px!important;border-right:none!important;border-bottom:1px solid var(--border)}
+      body.phone #pos-body nav button{width:auto!important;flex:none}
+      /* reports with many columns swipe sideways inside their own card, so the figures stay in line */
+      body.phone .rep-menu>div,body.phone .rep-nights>div,body.phone .rep-checks>div,body.phone .rep-closed>div{overflow-x:auto;-webkit-overflow-scrolling:touch}
+      body.phone .rep-menu>div>div{min-width:500px}
+      body.phone .rep-nights>div>div{min-width:540px}
+      body.phone .rep-checks>div>div{min-width:660px}
+      body.phone .rep-closed>div>div{min-width:780px}
+      /* Tips + Hours: looks only. The name stays pinned; Paid and Unpaid scroll with the days (pinned, they left no room for the days) */
+      body.phone #pos-body [data-keep-x=tips-grid] [style*="sticky;right:"]{position:static!important;box-shadow:none!important}
+      body.phone #pos-body [data-keep-x] td:first-child{padding-left:8px!important;padding-right:6px!important}
+      body.phone #pos-body [data-keep-x=tips-grid] th:first-child{white-space:normal!important}
+      body.phone #pos-body [data-keep-x=tips-grid] td:first-child>span{flex-wrap:wrap;width:128px;white-space:normal}
+      body.phone #pos-body [data-keep-x=hours-grid] th:first-child,body.phone #pos-body [data-keep-x=hours-grid] td:first-child{width:auto!important}
+      body.phone #pos-body [data-keep-x=hours-grid] td:first-child>div{flex-wrap:wrap;width:164px!important}
+    }
 </style>
 </head>
 <body>
 <header id="app-header">
   <div class="brand"><span>The Watch Tower</span><div class="live-dot"></div></div>
+  <div id="phone-title" class="phone-only"></div>
   <button class="tab-nav" id="tab-nav-l" onclick="tabScroll(-1)" title="Scroll tabs left">‹</button>
   <div class="tab-list" id="tab-list"></div>
   <button class="tab-nav" id="tab-nav-r" onclick="tabScroll(1)" title="Scroll tabs right">›</button>
@@ -737,6 +820,8 @@
 <div id="viewport"></div>
 <div id="split-grip" title="Drag to resize"></div>
 <div id="viewport2"></div>
+<div id="phone-more" onclick="if(event.target===this)togglePhoneMore(false)"></div>
+<nav id="phone-bar"></nav>
 <div id="overlay" onclick="backdropClose(event)">
   <div id="modal">
     <div class="modal-head">
@@ -750,6 +835,8 @@
       <button class="icon-btn" onclick="closeSettings()">✕</button>
     </div>
     <div class="modal-body">
+      <div class="section-label">This device</div>
+      <div class="phone-row"><div><b>📱 Phone layout</b><small>Tabs along the bottom, sized for a phone. Only changes this device.</small></div><button class="sw" id="phone-sw" role="switch" aria-checked="false" aria-label="Phone layout" onclick="togglePhone()"></button></div>
       <div class="section-label">Gmail</div>
       <div id="gmail-status" style="margin-bottom:16px"></div>
       <div class="section-label">Panels — check ↗ for apps that block embedding</div>
@@ -5822,8 +5909,37 @@ function renderTabs(){const list=document.getElementById('tab-list');
   // yanks the bar to the far left and hides the tab you are actually on. That was
   // free while this lived at the end, and it is the only thing the move broke.
   list.innerHTML=`<div class="tab tab-split ${splitState().on?'active':''}" onclick="splitToggle()" title="Split screen — keep a second tab open beside this one">▥</div>`+`<div class="tab ${activeTab===DASH?'active':''}" onclick="switchTab('${DASH}')">📊 Dashboard</div>`+`<div class="tab ${activeTab===MAIL?'active':''}" onclick="switchTab('${MAIL}')">📧 Email</div>`+`<div class="tab ${activeTab===DOCS?'active':''}" onclick="switchTab('${DOCS}')">📝 Docs</div>`+cfg.panels.map(p=>{const t=`<div class="tab ${activeTab===p.id?'active':''}" onclick="switchTab(${p.id})">${esc(p.name)}</div>`;return p.id===4?t+`<div class="tab ${activeTab===WED?'active':''}" onclick="switchTab('${WED}')">💍 Weddings</div>`:t;}).join('')+`<div class="tab ${activeTab===LIQ?'active':''}" onclick="switchTab('${LIQ}')">🥃 Liquor</div>`+`<div class="tab ${activeTab===BANK?'active':''}" onclick="switchTab('${BANK}')">🏦 Banking</div>`+`<div class="tab ${activeTab===POS?'active':''}" onclick="switchTab('${POS}')">🍽️ POS</div>`+`<div class="tab ${activeTab===ONLINE?'active':''}" onclick="switchTab('${ONLINE}')">🤖 Jarvis</div>`+`<div class="tab tab-add" onclick="openSettings()" title="Add panel">＋</div>`;tabBarInit();
+  renderPhoneBar();
   // keep the active tab in view for wheel-only mice
   setTimeout(()=>{const a=document.querySelector('#tab-list .tab.active:not(.tab-split)');if(a&&a.scrollIntoView)a.scrollIntoView({block:'nearest',inline:'nearest'});tabNavSync()},30);}
+// ── PHONE LAYOUT ──────────────────────────────────────────────────
+// The bar holds the four most-used tabs; everything else is behind More. Drawn with the normal
+// tabs so the two can never disagree; CSS (body.phone) decides which one shows.
+// The switch has its OWN localStorage key: the old Control Tower is on the same origin
+// (angeli_tower_phone) and one switch must not flip the other.
+const PHONE_LS='watch_tower_phone';
+const PHONE_PINS=[DASH,MAIL,1,'pos'];   // 1 = the Schedule panel; change these four to change the bar
+function phoneTabs(){
+  const out=[{id:DASH,emoji:'📊',name:'Dashboard'},{id:MAIL,emoji:'📧',name:'Email'},{id:DOCS,emoji:'📝',name:'Docs'}];
+  cfg.panels.forEach(p=>{out.push({id:p.id,emoji:p.emoji||'🔗',name:p.name||'Panel'});if(p.id===4)out.push({id:WED,emoji:'💍',name:'Weddings'});});
+  return out.concat([{id:LIQ,emoji:'🥃',name:'Liquor'},{id:BANK,emoji:'🏦',name:'Banking'},{id:POS,emoji:'🍽️',name:'POS'},{id:ONLINE,emoji:'🤖',name:'Jarvis'}]);
+}
+function renderPhoneBar(){
+  const bar=document.getElementById('phone-bar'),more=document.getElementById('phone-more'),title=document.getElementById('phone-title');
+  if(!bar||!more||!title)return;
+  const all=phoneTabs(),pins=PHONE_PINS.map(id=>all.find(t=>t.id===id)).filter(Boolean),rest=all.filter(t=>!pins.includes(t));
+  const arg=id=>typeof id==='number'?id:`'${id}'`;
+  const go=t=>`togglePhoneMore(false);if(activeTab!==${arg(t.id)})switchTab(${arg(t.id)})`;
+  bar.innerHTML=pins.map(t=>`<button class="pb-btn ${t.id===activeTab?'active':''}" onclick="${go(t)}"><span class="pb-ico">${esc(String(t.emoji))}</span><span>${esc(String(t.name))}</span></button>`).join('')
+    +`<button class="pb-btn ${rest.some(t=>t.id===activeTab)?'active':''}" onclick="togglePhoneMore()"><span class="pb-ico">☰</span><span>More</span></button>`;
+  more.innerHTML=`<div class="pm-sheet">${rest.map(t=>`<button class="pm-btn ${t.id===activeTab?'active':''}" onclick="${go(t)}"><span>${esc(String(t.emoji))}</span><span>${esc(String(t.name))}</span></button>`).join('')}</div>`;
+  const cur=all.find(t=>t.id===activeTab);
+  title.textContent=cur?cur.name:'The Watch Tower';
+}
+function togglePhoneMore(open){document.getElementById('phone-more').classList.toggle('open',open)}
+function applyPhone(on){document.body.classList.toggle('phone',on);document.getElementById('phone-sw').setAttribute('aria-checked',on?'true':'false');if(!on)togglePhoneMore(false)}
+// Applies at once and never re-renders, so nothing half-typed in the open tab is lost.
+function togglePhone(){const on=!document.body.classList.contains('phone');try{localStorage.setItem(PHONE_LS,on?'1':'0')}catch(e){}applyPhone(on)}
 // ═══ TIPS TAB — private per-period restaurant tip sheet ════════════════
 // Rows = full tipped roster grouped by role + a Busser Pool row; columns =
 // the 14 days of the pay period, then Paid and UPT totals. THE RULE: a plain
@@ -11971,7 +12087,7 @@ function posReportsHTML(){
   // wrong fortnight, and saying nothing about it is how a manager ends up arguing with
   // a number that was never for those dates.
   const warn=posRangeHonored()?'':`<div style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ This mini still reports by <b>days back from tonight</b>, not the range above. These numbers are for the window it chose.</div>`;
-  return nav+head+warn+(POS_REPORT_RENDER[show]||(()=>''))(r);
+  return nav+head+warn+`<div class="rep-${esc(String(show))}">${(POS_REPORT_RENDER[show]||(()=>''))(r)}</div>`;
 }
 
 
@@ -17965,7 +18081,7 @@ function posRegButtonsHTML(){
     // page reads the export unfiltered — so hiding it here would have the two screens in one
     // tab quietly disagreeing, with no way to tell which one was lying.
     const why=posBtnWhyNot(e&&e.cat);
-    return `<div style="display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid ${why?'#b45309':'var(--border)'};border-radius:9px;margin-bottom:6px;background:var(--bg)">
+    return `<div class="pos-btnrow" style="display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid ${why?'#b45309':'var(--border)'};border-radius:9px;margin-bottom:6px;background:var(--bg)">
       <span style="width:16px;height:30px;border-radius:5px;flex:0 0 16px;background:${esc(e.color||(posButtons&&posButtons.defaultColor)||'#7C86A8')}"></span>
       <span style="flex:1;min-width:0">
         <input value="${esc(lab)}" maxlength="24" onchange="posBtnRename('${enc}',this.value)"
@@ -19245,6 +19361,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(document.getElem
 function applyTheme(light){document.body.classList.toggle('light',light);document.getElementById('theme-btn').textContent=light?'🌙':'☀️';document.querySelector('meta[name="theme-color"]').setAttribute('content',light?'#f5f6fa':'#0b0e14')}
 function toggleTheme(){const light=!document.body.classList.contains('light');localStorage.setItem('angeli_tower_theme',light?'light':'dark');applyTheme(light)}
 applyTheme(localStorage.getItem('angeli_tower_theme')==='light');
+applyPhone((()=>{try{return localStorage.getItem(PHONE_LS)==='1'}catch(e){return false}})());
 renderAll();
 // The restored tab needs its data too — see loadTabData.
 loadTabData(activeTab);
