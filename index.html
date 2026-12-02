@@ -718,6 +718,64 @@
   .pos-rail > div:last-child{margin-top:0 !important;padding:0 !important}
   .pos-railbtn{width:auto !important}
 }
+    /* ── XMAS EVE SHEET ── */
+    .xm{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 16px 12px;display:flex;flex-direction:column}
+    .xm>*{flex-shrink:0}
+    .xm-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+    .xm-head h2{font-size:20px;font-weight:800}
+    .xm-btn{min-height:42px;padding:0 16px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+    .xm-btn.go{background:var(--accent);border-color:var(--accent);color:#fff}
+    .xm-counts{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+    .xm-count{padding:5px 10px;border-radius:9px;border:1px solid var(--border);background:var(--surface);font-size:13px;font-weight:700;white-space:nowrap}
+    .xm-count b{font-size:16px;margin-right:4px}
+    .xm-count.hot b{color:#ef4444}.xm-count.cold b{color:#3b82f6}.xm-count.ask b{color:#f59e0b}
+    .xm-warn{border:2px solid #f59e0b;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px;line-height:1.45;background:var(--surface)}
+    .xm-warn input{font-size:16px;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);min-width:0;flex:1 1 180px}
+    /* One column per time, swiped sideways. 14 rows share the height, so a full slot shows without scrolling. */
+    .xm-grid{flex:1 0 488px;display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding-bottom:6px}
+    .xm-slot{height:100%;flex:0 0 min(340px,88vw);scroll-snap-align:start;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+    .xm-slot h3{display:flex;justify-content:space-between;align-items:baseline;background:var(--surface2);padding:5px 12px;font-size:17px;font-weight:800}
+    .xm-slot h3 small{font-size:13px;font-weight:700;color:var(--text-dim)}.xm-slot h3 small.over{color:#f59e0b}
+    .xm-list{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto}.xm-list>*{flex-shrink:0}
+    .xm-row{flex:1 0 calc(100% / 14);min-height:32px;display:flex;align-items:center;gap:8px;padding:1px 6px 1px 12px;border-top:1px solid var(--border)}
+    .xm-who{flex:1;min-width:0;cursor:pointer}
+    .xm-who b,.xm-sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .xm-who b{font-size:14px;line-height:17px}.xm-sub{line-height:13px}
+    .xm-who small{font-size:11px;color:var(--text-dim)}.xm-who small.xm-bad{display:block;line-height:14px}
+    .xm-who .xm-bad{color:#f59e0b;font-weight:700}
+    .xm-t{display:flex;flex-shrink:0;border:1px solid var(--border);border-radius:9px;overflow:hidden}
+    .xm-t button{width:46px;height:28px;border:none;background:var(--bg);color:var(--text-dim);font-family:inherit;font-size:13px;font-weight:800;cursor:pointer}
+    .xm-t button+button{border-left:1px solid var(--border)}
+    .xm-t .h{background:#dc2626;color:#fff}.xm-t .c{background:#2563eb;color:#fff}
+    .xm-print{display:none}
+    .xm-fix{display:flex;gap:8px;padding:2px 6px 6px 12px}.xm-fix .xm-btn{flex:1;min-height:36px;padding:0 8px;font-size:13px}
+    #xm-form{display:none;position:fixed;inset:0;z-index:210;background:rgba(0,0,0,.6);align-items:center;justify-content:center;padding:16px}
+    #xm-form.open{display:flex}
+    .xm-card{width:min(420px,100%);max-height:100%;overflow-y:auto;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px}
+    .xm-card label{display:block;font-size:12px;font-weight:700;color:var(--text-dim);margin:12px 0 5px}
+    .xm-card input,.xm-card select{width:100%;font-size:16px;font-family:inherit;padding:11px 12px;border-radius:9px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+    .xm-card .xm-err{color:#f87171;font-size:13px;min-height:18px;margin-top:10px}
+    .xm-acts{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+    @media print{
+      body.xmas-on,html:has(body.xmas-on){height:auto!important;overflow:visible!important;background:#fff!important;color:#000!important}
+      body.xmas-on>*:not(#viewport){display:none!important}
+      body.xmas-on::after{display:none!important}   /* the scanline overlay */
+      body.xmas-on #viewport{position:static!important;overflow:visible!important;background:#fff!important}
+      body.xmas-on .xm{display:block;height:auto;overflow:visible;padding:0;color:#000}
+      body.xmas-on .xm-blank,body.xmas-on .xm-none{display:none!important}
+      body.xmas-on .xm-head .xm-btn,body.xmas-on .xm-t,body.xmas-on .xm-who small.ph,body.xmas-on .xm-nokey,body.xmas-on .xm-fix{display:none!important}
+      body.xmas-on .xm-grid{display:block;overflow:visible;padding:0;columns:5;column-gap:8px}
+      body.xmas-on .xm-slot,body.xmas-on .xm-slot h3,body.xmas-on .xm-count,body.xmas-on .xm-warn{background:#fff;color:#000;border-color:#999}
+      body.xmas-on .xm-list{display:block;overflow:visible}body.xmas-on .xm-slot{display:block;height:auto;break-inside:avoid;border-radius:0;margin-bottom:8px}
+      body.xmas-on .xm-sub{display:inline;white-space:normal;line-height:inherit}body.xmas-on .xm-who b{white-space:normal;line-height:inherit}
+      body.xmas-on .xm-slot h3{background:#ccc;padding:2px 6px;font-size:13px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body.xmas-on .xm-row{min-height:0;padding:1px 6px;border-color:#ddd}
+      body.xmas-on .xm-who{font-size:11px;line-height:1.2}
+      body.xmas-on .xm-head{margin-bottom:4px}body.xmas-on .xm-counts{margin-bottom:6px}body.xmas-on .xm-count{padding:1px 8px;font-size:12px}body.xmas-on .xm-count b{font-size:13px}
+      body.xmas-on .xm-who b{font-size:11px;font-weight:500;display:inline}body.xmas-on .xm-who small{display:inline;font-size:10px;color:#000}
+      body.xmas-on .xm-print{display:inline;font-size:11px;font-weight:800}
+      body.xmas-on .xm-count b{color:#000!important}
+    }
     /* ── PHONE LAYOUT (⚙ → 📱 Phone layout; per device, off by default) ──────────
        Vinny 12/02, the same phone view the old Control Tower got (control-tower 70a655d).
        Every rule here hangs off body.phone, so iPads and computers are untouched. */
@@ -746,6 +804,9 @@
     .sw{flex-shrink:0;width:52px;height:30px;border-radius:15px;border:none;background:var(--border);position:relative;cursor:pointer;transition:background .15s}
     .sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
     .sw[aria-checked=true]{background:var(--accent2)}.sw[aria-checked=true]::after{left:25px}
+    body.phone .xm{padding:8px 10px 6px}body.phone .xm-head{margin-bottom:8px}body.phone .xm-head h2{display:none}
+    body.phone .xm-counts{flex:1 1 100%;order:-1;justify-content:space-between;gap:4px}body.phone .xm-count{padding:3px 6px;font-size:11px}body.phone .xm-count b{font-size:13px;margin-right:3px}
+    body.phone .xm-head .xm-btn{flex:1;min-height:36px}
     /* the 16px fields need room whichever way the phone is held, or a typed pay rate shows cut off */
     body.phone #pos-body select{max-width:100%;min-width:0}
     body.phone .pos-btnrow{flex-wrap:wrap}
@@ -822,6 +883,8 @@
 <div id="viewport2"></div>
 <div id="phone-more" onclick="if(event.target===this)togglePhoneMore(false)"></div>
 <nav id="phone-bar"></nav>
+<div id="xm-form"></div>
+<style id="xm-page"></style>
 <div id="overlay" onclick="backdropClose(event)">
   <div id="modal">
     <div class="modal-head">
@@ -909,6 +972,7 @@ function loadCfg(){try{const r=localStorage.getItem(KEY);if(r){const c=JSON.pars
 function saveCfg(){localStorage.setItem(KEY,JSON.stringify(cfg))}
 const DASH='dashboard';
 const ONLINE='online';
+const XMAS='xmas';
 const MAIL='mailbox';
 const DOCS='docs';
 const WED='weddings';
@@ -5908,7 +5972,7 @@ function renderTabs(){const list=document.getElementById('tab-list');
   // FIRST in the DOM. The scroll-into-view below has to skip it, or opening split
   // yanks the bar to the far left and hides the tab you are actually on. That was
   // free while this lived at the end, and it is the only thing the move broke.
-  list.innerHTML=`<div class="tab tab-split ${splitState().on?'active':''}" onclick="splitToggle()" title="Split screen — keep a second tab open beside this one">▥</div>`+`<div class="tab ${activeTab===DASH?'active':''}" onclick="switchTab('${DASH}')">📊 Dashboard</div>`+`<div class="tab ${activeTab===MAIL?'active':''}" onclick="switchTab('${MAIL}')">📧 Email</div>`+`<div class="tab ${activeTab===DOCS?'active':''}" onclick="switchTab('${DOCS}')">📝 Docs</div>`+cfg.panels.map(p=>{const t=`<div class="tab ${activeTab===p.id?'active':''}" onclick="switchTab(${p.id})">${esc(p.name)}</div>`;return p.id===4?t+`<div class="tab ${activeTab===WED?'active':''}" onclick="switchTab('${WED}')">💍 Weddings</div>`:t;}).join('')+`<div class="tab ${activeTab===LIQ?'active':''}" onclick="switchTab('${LIQ}')">🥃 Liquor</div>`+`<div class="tab ${activeTab===BANK?'active':''}" onclick="switchTab('${BANK}')">🏦 Banking</div>`+`<div class="tab ${activeTab===POS?'active':''}" onclick="switchTab('${POS}')">🍽️ POS</div>`+`<div class="tab ${activeTab===ONLINE?'active':''}" onclick="switchTab('${ONLINE}')">🤖 Jarvis</div>`+`<div class="tab tab-add" onclick="openSettings()" title="Add panel">＋</div>`;tabBarInit();
+  list.innerHTML=`<div class="tab tab-split ${splitState().on?'active':''}" onclick="splitToggle()" title="Split screen — keep a second tab open beside this one">▥</div>`+`<div class="tab ${activeTab===DASH?'active':''}" onclick="switchTab('${DASH}')">📊 Dashboard</div>`+`<div class="tab ${activeTab===MAIL?'active':''}" onclick="switchTab('${MAIL}')">📧 Email</div>`+`<div class="tab ${activeTab===DOCS?'active':''}" onclick="switchTab('${DOCS}')">📝 Docs</div>`+cfg.panels.map(p=>{const t=`<div class="tab ${activeTab===p.id?'active':''}" onclick="switchTab(${p.id})">${esc(p.name)}</div>`;return p.id===4?t+`<div class="tab ${activeTab===WED?'active':''}" onclick="switchTab('${WED}')">💍 Weddings</div>`:t;}).join('')+`<div class="tab ${activeTab===LIQ?'active':''}" onclick="switchTab('${LIQ}')">🥃 Liquor</div>`+`<div class="tab ${activeTab===BANK?'active':''}" onclick="switchTab('${BANK}')">🏦 Banking</div>`+`<div class="tab ${activeTab===POS?'active':''}" onclick="switchTab('${POS}')">🍽️ POS</div>`+`<div class="tab ${activeTab===XMAS?'active':''}" onclick="switchTab('${XMAS}')">🎄 Xmas Eve</div>`+`<div class="tab ${activeTab===ONLINE?'active':''}" onclick="switchTab('${ONLINE}')">🤖 Jarvis</div>`+`<div class="tab tab-add" onclick="openSettings()" title="Add panel">＋</div>`;tabBarInit();
   renderPhoneBar();
   // keep the active tab in view for wheel-only mice
   setTimeout(()=>{const a=document.querySelector('#tab-list .tab.active:not(.tab-split)');if(a&&a.scrollIntoView)a.scrollIntoView({block:'nearest',inline:'nearest'});tabNavSync()},30);}
@@ -5922,7 +5986,7 @@ const PHONE_PINS=[DASH,MAIL,1,'pos'];   // 1 = the Schedule panel; change these 
 function phoneTabs(){
   const out=[{id:DASH,emoji:'📊',name:'Dashboard'},{id:MAIL,emoji:'📧',name:'Email'},{id:DOCS,emoji:'📝',name:'Docs'}];
   cfg.panels.forEach(p=>{out.push({id:p.id,emoji:p.emoji||'🔗',name:p.name||'Panel'});if(p.id===4)out.push({id:WED,emoji:'💍',name:'Weddings'});});
-  return out.concat([{id:LIQ,emoji:'🥃',name:'Liquor'},{id:BANK,emoji:'🏦',name:'Banking'},{id:POS,emoji:'🍽️',name:'POS'},{id:ONLINE,emoji:'🤖',name:'Jarvis'}]);
+  return out.concat([{id:LIQ,emoji:'🥃',name:'Liquor'},{id:BANK,emoji:'🏦',name:'Banking'},{id:POS,emoji:'🍽️',name:'POS'},{id:XMAS,emoji:'🎄',name:'Xmas Eve'},{id:ONLINE,emoji:'🤖',name:'Jarvis'}]);
 }
 function renderPhoneBar(){
   const bar=document.getElementById('phone-bar'),more=document.getElementById('phone-more'),title=document.getElementById('phone-title');
@@ -7548,7 +7612,11 @@ Picking a date range automatically pulls the nightly <b>tip-out log</b> (restaur
   </div>`+staffFlagHTML();
 }
 
-function renderViewport(){if(activeTab===WED){document.getElementById('viewport').innerHTML=wedHTML();wedInit();return}if(activeTab===DOCS){docsSetNS('ct_docs');docsPullSync();document.getElementById('viewport').innerHTML=docsHTML();return}if(activeTab===MAIL){document.getElementById('viewport').innerHTML=mailHTML();restoreGmailListScroll();mailAcctsRestore();return}if(activeTab===LIQ){document.getElementById('viewport').innerHTML=liqHTML();return}if(activeTab===BANK){document.getElementById('viewport').innerHTML=bankHTML();return}
+function renderViewport(){
+  // Cmd+P prints the Xmas Eve sheet only while its tab is open, and only then sideways.
+  document.body.classList.toggle('xmas-on',activeTab===XMAS);document.getElementById('xm-page').textContent=activeTab===XMAS?'@page{size:landscape;margin:8mm}':'';
+  if(activeTab===XMAS){document.getElementById('viewport').innerHTML='<div class="xm" id="xm-body"></div>';xmPaint();return}
+  if(activeTab===WED){document.getElementById('viewport').innerHTML=wedHTML();wedInit();return}if(activeTab===DOCS){docsSetNS('ct_docs');docsPullSync();document.getElementById('viewport').innerHTML=docsHTML();return}if(activeTab===MAIL){document.getElementById('viewport').innerHTML=mailHTML();restoreGmailListScroll();mailAcctsRestore();return}if(activeTab===LIQ){document.getElementById('viewport').innerHTML=liqHTML();return}if(activeTab===BANK){document.getElementById('viewport').innerHTML=bankHTML();return}
    if(activeTab===POS){document.getElementById('viewport').innerHTML=posHTML();posDriftCheck();return}if(activeTab===ONLINE){document.getElementById('viewport').innerHTML=onlineHTML();renderChat();if(ordersKey())loadCmdConsole();return}if(activeTab===DASH){const vp=document.getElementById('viewport');
    // EVERY scroller on the dash must be listed here. This rebuilds the whole tab, and the Gmail
    // poll fires it every few seconds, so anything not restored snaps back to the top WHILE VINNY
@@ -18244,6 +18312,186 @@ function posHTML(){
     </div></div>`;
 }
 
+// ── XMAS EVE: pickup time sheet ───────────────────────────────────
+// Fills itself from the catering orders for Dec 24. Hot/cold marks, notes and hand-added pickups live
+// on the server behind the sync key (`ct_kv_key`, the Sync key). Ported from control-tower cefcaca; both towers
+// show ONE sheet, so a change to either copy belongs in both. ⚠️ PUBLIC REPO: no names and no key in this file, ever.
+// Tapping Hot/Cold on a catering pickup ALSO changes that order, so its ticket says PICKUP COLD or stops
+// saying it. It never prints by itself: if the ticket was already on paper the row says so (`paper` =
+// what the paper says, kept by the server) and offers "Print new ticket" or "Already fixed".
+const XM_FIT=14;   // orders a time slot holds
+const XM_API='https://order.angeliscatering.com/api/xmas/';
+const xmYear=()=>new Date().getFullYear();
+const xmKey=()=>{try{return localStorage.getItem('ct_kv_key')||''}catch(e){return ''}};
+let xmOrders=null,xmOrdersErr='',xmMarks=null,xmMarksErr='',xmWriting=0,xmSeq=0;
+function xmLoad(){xmLoadOrders();xmLoadMarks()}
+async function xmLoadOrders(){
+  try{
+    const r=await fetch(CATERING_ORDERS_API+'?_='+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw new Error('the server answered '+r.status);
+    const d=await r.json();if(!Array.isArray(d))throw new Error('unexpected answer');
+    xmOrders=d.filter(xmIsEve);xmOrdersErr='';
+  }catch(e){xmOrdersErr=e.message||'no connection'}
+  xmPaint();
+}
+async function xmLoadMarks(){
+  if(!xmKey()){xmMarksErr='nokey';xmPaint();return}
+  if(xmWriting)return;
+  const seq=xmSeq;
+  try{
+    const r=await fetch(XM_API+xmYear()+'?_='+Date.now(),{cache:'no-store',headers:{'x-sync-token':xmKey()}});
+    if(r.status===401){xmMarksErr='badkey';xmPaint();return}
+    if(!r.ok)throw new Error('the server answered '+r.status);
+    const d=await r.json();
+    if(seq!==xmSeq)return;               // something was saved while this was in the air: it is older
+    xmMarks=d.entries||{};xmMarksErr='';
+  }catch(e){xmMarksErr=e.message||'no connection'}
+  xmPaint();
+}
+function xmIsEve(o){
+  if(o.type==='party-booking'||/^party-/.test(String(o.id)))return false;
+  const want=xmYear()+'-12-24';
+  if(o.eventDateRaw){const d=new Date(o.eventDateRaw);return !isNaN(d)&&d.toLocaleDateString('en-CA',{timeZone:'America/Chicago'})===want}
+  // An online order rebuilt from its payment has no raw date, only "December 24"
+  return /\b(dec(ember)?\.? 24|12\/24)\b/i.test(o.dateFormatted||'')&&String(o.createdAt||'').slice(0,4)===String(xmYear());
+}
+function xmTime(o){
+  if(/^\d\d:\d\d$/.test(o.eventTimeValue||''))return o.eventTimeValue;
+  const m=String(o.eventTime||'').match(/(\d{1,2}):(\d\d)\s*([ap])/i);
+  return m?String(+m[1]%12+(/p/i.test(m[3])?12:0)).padStart(2,'0')+':'+m[2]:'';
+}
+const xm12=t=>t?((+t.slice(0,2)%12)||12)+t.slice(2):'No time';
+function xmRows(){
+  const M=xmMarks||{},rows=[];
+  (xmOrders||[]).forEach(o=>{
+    const id=String(o.id),m=M[id]||{},cold=!!o.pickupCold||/PICKUP COLD/.test(o.orderDesc||'');
+    const del=!!(o.isDelivery||o.isRoundTrip||/deliver|round/i.test(o.serviceType||''));
+    rows.push({id,name:o.name||'(no name)',phone:o.phone||'',time:xmTime(o),kind:del?'Delivery':'Pickup',temp:m.temp||(cold?'cold':''),note:m.note||'',
+      old:!del&&m.paper&&m.paper!==(cold?'cold':'hot')?m.paper:'',
+      bad:!del&&m.temp==='hot'&&cold?'the order says COLD. Tap Hot to fix it':!del&&m.temp==='cold'&&!cold?'the order doesn’t say cold. Tap Cold to fix it':''});
+  });
+  Object.keys(M).filter(k=>k[0]==='x').forEach(k=>rows.push({id:k,extra:true,phone:'',bad:'',...M[k]}));
+  return rows.sort((a,b)=>(a.time||'99').localeCompare(b.time||'99')||a.name.localeCompare(b.name));
+}
+function xmRowHTML(r,showTime){
+  const t=r.temp,lock=xmMarks===null?'disabled':'';
+  return `<div class="xm-row"><div class="xm-who" onclick="xmOpen('${esc(r.id)}')"><b>${showTime?esc(xm12(r.time))+' ':''}${esc(r.name)}</b>${r.kind==='Pickup'?` <span class="xm-print">${t?t.toUpperCase():'HOT/COLD?'}</span>`:''}${r.note||r.phone?` <span class="xm-sub">${r.note?`<small>(${esc(r.note)}) </small>`:''}${r.phone?`<small class="ph">${esc(r.phone)}</small>`:''}</span>`:''}${r.bad?`<small class="xm-bad">⚠ ${esc(r.bad)}</small>`:''}${r.old?`<small class="xm-bad">⚠ The printed ticket ${r.old==='cold'?'still says COLD':'doesn’t say cold'}</small>`:''}</div>${r.kind==='Pickup'?`<div class="xm-t"><button ${lock} class="${t==='hot'?'h':''}" onclick="xmTemp('${esc(r.id)}','hot')">Hot</button><button ${lock} class="${t==='cold'?'c':''}" onclick="xmTemp('${esc(r.id)}','cold')">Cold</button></div>`:''}</div>${r.old?`<div class="xm-fix"><button class="xm-btn go" ${lock||(xmBusy[r.id]?'disabled':'')} onclick="xmTicket('${esc(r.id)}')">${xmBusy[r.id]?'Working…':'Print new ticket'}</button><button class="xm-btn" ${lock||(xmBusy[r.id]?'disabled':'')} onclick="xmTicket('${esc(r.id)}',true)">Already fixed</button></div>`:''}`;
+}
+function xmHTML(){
+  const rows=xmRows(),pk=rows.filter(r=>r.kind==='Pickup'),dl=rows.filter(r=>r.kind==='Delivery'),dn=rows.filter(r=>r.kind==='Dinner');
+  const n=t=>pk.filter(r=>r.temp===t).length,slots={};
+  // Every 15 minutes of the Christmas Eve pickup window (9:30–3:00, same as the online form), used or not, plus any other time an
+  // order has. Only once the orders are in: empty slots before that would read as "no orders".
+  if(xmOrders)for(let m=570;m<=900;m+=15)slots[String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')]=[];
+  pk.forEach(r=>(slots[r.time]=slots[r.time]||[]).push(r));
+  const box=(h,list,st)=>`<div class="xm-slot${list.length?'':' xm-none'}"><h3>${h}<small class="${!st&&list.length>XM_FIT?'over':''}">${list.length}${st?'':' / '+XM_FIT}</small></h3><div class="xm-list">${list.map(r=>xmRowHTML(r,st)).join('')}${'<div class="xm-row xm-blank"></div>'.repeat(Math.max(0,XM_FIT-list.length))}</div></div>`;
+  let warn='';
+  if(xmOrdersErr)warn+=`<div class="xm-warn">⚠ Couldn’t load the catering orders (${esc(xmOrdersErr)}). ${xmOrders?'Showing the last list.':'Nothing to show yet.'} Trying again every minute.</div>`;
+  if(xmMarksErr==='nokey'||xmMarksErr==='badkey')warn+=`<div class="xm-warn"><b>${xmMarksErr==='nokey'?'This device needs the sync key.':'The sync key on this device was rejected.'}</b> Hot/cold marks, notes and added pickups are NOT showing until it has the right one. It’s the Sync key, the same one everything else here uses.<div class="xm-nokey" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input id="xm-key" type="text" placeholder="Sync key" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="xm-btn go" onclick="xmSaveKey()">Connect</button></div><div id="xm-key-msg" style="margin-top:6px"></div></div>`;
+  else if(xmMarksErr)warn+=`<div class="xm-warn">⚠ Couldn’t load the hot/cold marks (${esc(xmMarksErr)}). ${xmMarks?'Showing the last ones.':'They are NOT showing.'} Trying again.</div>`;
+  return `<div class="xm-head"><h2>🎄 Xmas Eve ${xmYear()}</h2><div class="xm-counts"><span class="xm-count hot"><b>${n('hot')}</b>Hot</span><span class="xm-count cold"><b>${n('cold')}</b>Cold</span><span class="xm-count ask"><b>${n('')}</b>Hot or cold?</span><span class="xm-count"><b>${pk.length}</b>Pickups</span><span class="xm-count"><b>${dl.length}</b>Deliveries</span></div><button class="xm-btn" onclick="window.print()">🖨 Print</button><button class="xm-btn go" ${xmMarks===null?'disabled style="opacity:.5"':''} onclick="xmOpen()">＋ Add</button></div>${warn}
+    ${xmOrders===null&&!xmOrdersErr?'<div class="co-empty">Loading orders…</div>':!rows.length&&!xmOrdersErr?'<div class="co-empty">No Christmas Eve orders yet.</div>':''}
+    <div class="xm-grid">${Object.keys(slots).sort((a,b)=>(a||'99').localeCompare(b||'99')).map(t=>box(xm12(t),slots[t])).join('')}${dl.length?box('Deliveries',dl,true):''}${dn.length?box('Pick Ups – Dinner',dn,true):''}</div>`;
+}
+function xmPaint(){
+  const el=document.getElementById('xm-body');if(!el)return;
+  if(document.activeElement&&document.activeElement.id==='xm-key')return;   // never wipe a key being typed
+  // Nothing new → leave it alone: redrawing on every check would stop a swipe halfway.
+  const h=xmHTML();if(el._xm===h)return;el._xm=h;
+  const y=el.scrollTop,g=el.querySelector('.xm-grid'),x=g?g.scrollLeft:0;el.innerHTML=h;el.scrollTop=y;
+  if(x)el.querySelector('.xm-grid').scrollLeft=x;
+}
+async function xmSaveKey(){
+  const v=(document.getElementById('xm-key').value||'').trim(),msg=t=>{const m=document.getElementById('xm-key-msg');if(m)m.textContent=t};
+  if(!v)return msg('Paste the key first.');
+  msg('Checking…');
+  try{
+    const r=await fetch(XM_API+xmYear()+'?_='+Date.now(),{cache:'no-store',headers:{'x-sync-token':v}});
+    if(r.status===401)return msg('The server rejected that key. Nothing was saved.');
+    if(!r.ok)return msg('The server answered '+r.status+'. Try again.');
+    xmMarks=(await r.json()).entries||{};localStorage.setItem('ct_kv_key',v);xmMarksErr='';
+    if(document.activeElement)document.activeElement.blur();xmPaint();
+  }catch(e){msg('No connection. Try again.')}
+}
+// Save one entry; the server merges it and answers with the whole sheet, which is what gets drawn.
+async function xmSave(id,entry,ticket){
+  xmWriting++;xmSeq++;
+  try{
+    const r=await fetch(XM_API+xmYear(),{method:'POST',headers:{'Content-Type':'application/json','x-sync-token':xmKey()},body:JSON.stringify({id,entry,ticket:!!ticket})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.error||'the server answered '+r.status);
+    xmMarks=d.entries;xmMarksErr='';
+    if(d.order)(xmOrders||[]).forEach(o=>{if(String(o.id)===String(d.order.id))Object.assign(o,d.order)});
+    return '';
+  }catch(e){return e.message||'no connection'}
+  finally{xmWriting--;xmPaint()}
+}
+const xmBusy={};
+async function xmTemp(id,t){
+  const cur=xmRows().find(r=>r.id===id);if(!cur||xmBusy[id])return;
+  const m=(xmMarks||{})[id]||{},again=m.temp===t&&!cur.bad;
+  // A second tap clears a mark. Not on a cold order: its ticket says cold, so "not sure" would be a lie. Tap Hot.
+  if(again&&t==='cold'&&!cur.extra)return;
+  xmBusy[id]=1;
+  const err=await xmSave(id,{...m,temp:again?'':t},!cur.extra&&!again);
+  delete xmBusy[id];xmPaint();
+  if(err){alert('Not saved: '+err);xmLoad()}
+}
+// The paper in the kitchen is out of date: print fresh copies, or record that someone already fixed it.
+async function xmTicket(id,fixed){
+  const cur=xmRows().find(r=>r.id===id);if(!cur||xmBusy[id])return;
+  const say=cur.old==='cold'?'HOT':'COLD';
+  if(!confirm(fixed?'Has the paper ticket for '+cur.name+' already been changed to '+say+'?':'Print new kitchen tickets for '+cur.name+' ('+say+')? Throw away the old ones.'))return;
+  xmBusy[id]=1;xmWriting++;xmSeq++;xmPaint();let err='';
+  try{
+    const r=await fetch(XM_API+xmYear()+'/ticket',{method:'POST',headers:{'Content-Type':'application/json','x-sync-token':xmKey()},body:JSON.stringify({id,printed:!!fixed})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.error||'the server answered '+r.status);
+    xmMarks=d.entries;
+  }catch(e){err=e.message||'no connection'}
+  delete xmBusy[id];xmWriting--;xmPaint();
+  if(err){alert((fixed?'Not saved: ':'Check the printer before trying again: ')+err);xmLoad()}
+}
+let xmEditing=null;
+function xmOpen(id){
+  if(xmMarks===null)return;
+  const r=id?xmRows().find(x=>x.id===id):{extra:true,name:'',time:'',kind:'Pickup',temp:'',note:''};if(!r)return;
+  xmEditing=id||null;
+  const opts=[];for(let m=9*60;m<=21*60;m+=5){const t=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');opts.push(`<option value="${t}" ${t===r.time?'selected':''}>${xm12(t)} ${m<720?'AM':'PM'}</option>`)}
+  const sel=(i,list,v)=>`<select id="${i}">${list.map(([a,b])=>`<option value="${a}" ${a===v?'selected':''}>${b}</option>`).join('')}</select>`;
+  document.getElementById('xm-form').innerHTML=`<div class="xm-card"><h3 style="font-size:18px">${id?esc(r.name):'Add a pickup'}</h3>${r.extra?`
+    <label>Name</label><input id="xf-name" value="${esc(r.name)}" autocomplete="off">
+    <label>Time</label><select id="xf-time"><option value="">Select a time</option>${opts.join('')}</select>
+    <label>Type</label>${sel('xf-kind',[['Pickup','Catering pickup'],['Delivery','Delivery'],['Dinner','Pick up – dinner']],r.kind)}
+    <label>Hot or cold</label>${sel('xf-temp',[['','Not sure yet'],['hot','Hot'],['cold','Cold']],r.temp)}`:`<div style="font-size:14px;color:var(--text-dim);margin-top:6px">${esc(xm12(r.time))} · ${esc(r.kind)}${r.phone?` · <a style="color:var(--accent)" href="tel:${esc(r.phone.replace(/[^\d+]/g,''))}">${esc(r.phone)}</a>`:''}<br>Name and time come from the catering order. Change them there.</div>`}
+    <label>Note</label><input id="xf-note" value="${esc(r.note)}" maxlength="120" placeholder="called to change, ezCater…" autocomplete="off">
+    <div class="xm-err" id="xf-err"></div>
+    <div class="xm-acts">${id&&r.extra?'<button class="xm-btn" style="margin-right:auto;color:#f87171" onclick="xmRemove()">Remove</button>':''}<button class="xm-btn" onclick="xmClose()">Cancel</button><button class="xm-btn go" id="xf-save" onclick="xmSubmit()">Save</button></div></div>`;
+  document.getElementById('xm-form').classList.add('open');
+}
+function xmClose(){const f=document.getElementById('xm-form');f.classList.remove('open');f.innerHTML='';xmEditing=null}
+async function xmSubmit(){
+  const v=i=>(document.getElementById(i)||{}).value||'',err=t=>{document.getElementById('xf-err').textContent=t};
+  const extra=!!document.getElementById('xf-name');
+  const id=xmEditing||'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  let e;
+  if(extra){
+    if(!v('xf-name').trim())return err('Enter a name.');
+    if(!v('xf-time'))return err('Pick a time.');
+    e={name:v('xf-name').trim(),time:v('xf-time'),kind:v('xf-kind'),temp:v('xf-temp'),note:v('xf-note').trim()};
+  }else e={...((xmMarks||{})[id]||{}),note:v('xf-note').trim()};
+  const b=document.getElementById('xf-save');b.disabled=true;b.textContent='Saving…';
+  const bad=await xmSave(id,e);
+  if(bad){b.disabled=false;b.textContent='Save';return err('Not saved: '+bad)}
+  xmClose();
+}
+async function xmRemove(){
+  if(!confirm('Remove this one from the sheet?'))return;
+  const bad=await xmSave(xmEditing,null);
+  if(bad){document.getElementById('xf-err').textContent='Not removed: '+bad;return}
+  xmClose();
+}
+
 // ── ONLINE TAB: Otter command bridge ───────────────────────────────
 // Queue actions to the reader userscript on the always-on Mac's Otter tab; it runs them there
 // and reports back via the backend. The reliable path that does NOT use the Chrome extension.
@@ -19076,6 +19324,7 @@ function loadTabData(id){
   if(id===LIQ){liqPull();}
   if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();}
   if(id===BANK){bankPull();}
+  if(id===XMAS)xmLoad();
   if(id===MAIL){if(mailx.accts===null||mailx.accts==='error')loadMailAccounts();else if(mailx.acct)loadMailList();}
   if(gmailValid()){
     if(id===3&&!gmailTab.selectedEmail&&!gmailTab.loading)loadGmailTab();
@@ -19400,6 +19649,8 @@ setInterval(()=>{
   mailSilentRefresh();
   mailx.accts.forEach(a=>{if(a.id!==mailx.acct)mailPrefetch(a.id);});
 },25000);
+setInterval(()=>{if(activeTab===XMAS&&!document.hidden)xmLoadMarks()},15000);
+setInterval(()=>{if(activeTab===XMAS&&!document.hidden)xmLoadOrders()},60000);
 // Keep catering orders fresh while the dashboard is open
 setInterval(()=>{if(activeTab===DASH)loadCateringOrders()},60000);
 // Keep live online orders fresh (faster cadence) while the dashboard is open

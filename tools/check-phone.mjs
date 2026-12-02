@@ -23,7 +23,7 @@ function page({ stored, active = 'dashboard', panels } = {}) {
   const store = { ...(stored || {}) }, calls = { render: 0, sw: [] };
   const boot = line('applyPhone((()=>');
   const w = new Function('document', 'localStorage', 'calls', 'cfg', 'start', `
-    const DASH='dashboard',MAIL='mailbox',DOCS='docs',WED='weddings',LIQ='liquor',BANK='banking',POS='pos',ONLINE='online';
+    const DASH='dashboard',MAIL='mailbox',DOCS='docs',WED='weddings',LIQ='liquor',BANK='banking',POS='pos',ONLINE='online',XMAS='xmas';
     let activeTab=start;
     function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
     function renderViewport(){calls.render++} function renderAll(){calls.render++} function renderTabs(){calls.render++}
@@ -55,7 +55,7 @@ const target = (b) => { const m = b.go.match(/switchTab\((?:'([^']+)'|(\d+))\)/)
   ok('the bar is four tabs and More', bar.length === 5 && bar.slice(0, 4).every((b) => target(b) !== null) && target(bar[4]) === null && /More/.test(p.els['phone-bar'].innerHTML));
   ok('Dashboard, Email, Schedule, POS', JSON.stringify(bar.slice(0, 4).map(target)) === '["dashboard","mailbox",1,"pos"]');
   const reach = [...bar.slice(0, 4), ...more].map(target);
-  const want = ['dashboard', 'mailbox', 'docs', 1, 2, 5, 4, 'weddings', 7, 8, 99, 'liquor', 'banking', 'pos', 'online'];
+  const want = ['dashboard', 'mailbox', 'docs', 1, 2, 5, 4, 'weddings', 7, 8, 99, 'liquor', 'banking', 'pos', 'xmas', 'online'];
   ok('⛔ bar + More = every tab, once each', reach.length === want.length && want.every((t) => reach.filter((r) => r === t).length === 1));
   // the desktop tab bar is the truth: whatever it can open, the phone must too
   const desk = [...grab('renderTabs').matchAll(/switchTab\('\$\{([A-Z]+)\}'\)/g)].map((m) => m[1]);
