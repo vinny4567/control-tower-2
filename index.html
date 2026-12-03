@@ -11608,7 +11608,8 @@ async function posLoadReports(){
               labor:got.labor!==undefined?got.labor:null,
               discounts:got.discounts!==undefined?got.discounts:null,
               closed:got.closed!==undefined?got.closed:null,
-              balance:got.balance!==undefined?got.balance:null};
+              balance:got.balance!==undefined?got.balance:null,
+              takeout:got.takeout!==undefined?got.takeout:null};
   }catch(e){posS.rep=null;posS.repErr=String(e&&e.message||e)}
   posS.repBusy=false;posRedraw();
 }
@@ -11628,6 +11629,7 @@ const POS_REPORTS = [
   { k:'voids',   name:'Voids' },
   { k:'closed',  name:'Closed by hand' },
   { k:'payouts', name:'Pay outs' },
+  { k:'takeout', name:'Takeout tips' },
   { k:'nights',  name:'Nightly cash count' },
   { k:'balancing', name:'Balancing' },
   { k:'checks',  name:'Every check' },
@@ -11638,13 +11640,13 @@ const POS_REPORTS = [
 const POS_REPORT_NEEDS = {
   sales:['sales'], menu:['items'], labor:['labor','sales'], voids:['voids'],
   payouts:['payouts'], nights:['nights'], checks:['nights'], discounts:['discounts'],
-  closed:['closed'], balancing:['balance'],
+  closed:['closed'], balancing:['balance'], takeout:['takeout'],
 };
 const POS_REPORT_PATHS = {
   sales:'/api/reports/sales', items:'/api/reports/items', voids:'/api/reports/voids',
   payouts:'/api/reports/payouts', nights:'/api/reports/nights', labor:'/api/reports/labor',
   discounts:'/api/reports/discounts', closed:'/api/reports/closed-by-hand',
-  balance:'/api/balance/nights',
+  balance:'/api/balance/nights', takeout:'/api/reports/takeout',
 };
 function posRepOpen(k){posS.repShow=k;posLoadReports()}
 function posRepBack(){posS.repShow=null;posS.rep=null;posS.repErr='';posRedraw()}
@@ -11904,6 +11906,36 @@ function posRepPayouts(r){
   </div>`;
 }
 
+// TAKEOUT TIPS (Vinny 12/03). Hosts ring to-gos under their own number now, and the tips on
+// those checks are put to the side: nobody's tips. So this is a REPORT, never a payroll input;
+// nothing here feeds the Tips/Hours sheet. Mini: GET /api/reports/takeout?from&to (92 nights at most)
+// → {nights:[{day,sales_cents,tips_cents,checks}], totals:{sales_cents,tips_cents,checks}}.
+function posRepTakeout(r){
+  const tk=r.takeout;
+  if(tk===null)return posRepMissing('takeout tips','It appears here once the mini is updated.');
+  const nights=(tk&&tk.nights)||[],t=(tk&&tk.totals)||{};
+  if(!nights.length)return posRepEmpty('No takeout checks in this range.');
+  const day=(d)=>{const[y,m,dd]=String(d||'').split('-');const x=new Date(+y,+m-1,+dd);
+    return isNaN(x)?String(d||''):x.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})};
+  const row=(l,c,sa,ti,b)=>`<div style="display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border);font-size:14px;font-variant-numeric:tabular-nums${b?';font-weight:800':''}">
+      <span style="flex:1;min-width:100px${b?'':';font-weight:700'}">${esc(l)}</span>
+      <span style="width:64px;text-align:right">${esc(String(c||0))}</span>
+      <span style="width:96px;text-align:right">${posRepMoney(sa)}</span>
+      <span style="width:96px;text-align:right;font-weight:800">${posRepMoney(ti)}</span></div>`;
+  return `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+    ${posStat('Takeout tips',posMoney(t.tips_cents||0),'put to the side · nobody’s tips')}
+    ${posStat('Takeout sales',posMoney(t.sales_cents||0),'')}
+    ${posStat('Checks',esc(String(t.checks||0)),nights.length+(nights.length===1?' night':' nights'))}
+  </div>
+  <div style="${posCardCss}">
+    <div style="display:flex;gap:10px;font-size:11px;color:var(--text-muted);letter-spacing:.5px;padding-bottom:3px">
+      <span style="flex:1;min-width:100px">NIGHT</span><span style="width:64px;text-align:right">CHECKS</span>
+      <span style="width:96px;text-align:right">SALES</span><span style="width:96px;text-align:right">TIPS</span></div>
+    ${nights.map(n=>row(day(n.day),n.checks,n.sales_cents,n.tips_cents)).join('')}
+    ${row('Total',t.checks,t.sales_cents,t.tips_cents,true)}
+  </div>`;
+}
+
 function posRepNights(r){
   const ni=r.nights;
   if(ni===null)return posRepMissing('saved nights','The registers are saving them and they will appear here once it does.');
@@ -12118,7 +12150,7 @@ function posRepBalancing(r){
 
 const POS_REPORT_RENDER={sales:posRepSales,menu:posRepMenuItems,labor:posRepLabor,
   voids:posRepVoids,payouts:posRepPayouts,nights:posRepNights,checks:posRepChecks,
-  discounts:posRepDiscounts,closed:posRepClosedByHand,balancing:posRepBalancing};
+  discounts:posRepDiscounts,closed:posRepClosedByHand,balancing:posRepBalancing,takeout:posRepTakeout};
 
 const posRepEmpty=(msg)=>`<div style="${posCardCss};max-width:620px;color:var(--text-dim);font-size:13px;line-height:1.6">${esc(msg)}</div>`;
 // An endpoint the mini has not learned yet is NOT an empty report, and must never look
