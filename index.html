@@ -11909,20 +11909,26 @@ function posRepPayouts(r){
 // TAKEOUT TIPS (Vinny 12/03). Hosts ring to-gos under their own number now, and the tips on
 // those checks are put to the side: nobody's tips. So this is a REPORT, never a payroll input;
 // nothing here feeds the Tips/Hours sheet. Mini: GET /api/reports/takeout?from&to (92 nights at most)
-// → {nights:[{day,sales_cents,tips_cents,checks}], totals:{sales_cents,tips_cents,checks}}.
+// → {from,to,nights:[{day,sales_cents,tips_cents,checks}], totals:{sales_cents,tips_cents,checks}}.
+// Over 92 nights the mini does NOT refuse: it silently stops, and `to` comes back earlier than asked.
 function posRepTakeout(r){
   const tk=r.takeout;
   if(tk===null)return posRepMissing('takeout tips','It appears here once the mini is updated.');
   const nights=(tk&&tk.nights)||[],t=(tk&&tk.totals)||{};
-  if(!nights.length)return posRepEmpty('No takeout checks in this range.');
   const day=(d)=>{const[y,m,dd]=String(d||'').split('-');const x=new Date(+y,+m-1,+dd);
     return isNaN(x)?String(d||''):x.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})};
+  // Cut short? Only possible when MORE than 92 nights were asked for, so a range whose last
+  // nights simply had no takeout can never trip it, whichever night the mini echoes as `to`.
+  const rg=posRange(),span=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5)+1;
+  const cut=tk&&typeof tk.to==='string'&&tk.to<rg.to&&span(rg.from,rg.to)>92;
+  const warn=cut?`<div style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ Only the first 92 nights: ${esc(day(rg.from))} – ${esc(day(tk.to))}. Pick a shorter range to see the rest.</div>`:'';
+  if(!nights.length)return warn+posRepEmpty('No takeout checks in this range.');
   const row=(l,c,sa,ti,b)=>`<div style="display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border);font-size:14px;font-variant-numeric:tabular-nums${b?';font-weight:800':''}">
       <span style="flex:1;min-width:100px${b?'':';font-weight:700'}">${esc(l)}</span>
       <span style="width:64px;text-align:right">${esc(String(c||0))}</span>
       <span style="width:96px;text-align:right">${posRepMoney(sa)}</span>
       <span style="width:96px;text-align:right;font-weight:800">${posRepMoney(ti)}</span></div>`;
-  return `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+  return warn+`<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">
     ${posStat('Takeout tips',posMoney(t.tips_cents||0),'put to the side · nobody’s tips')}
     ${posStat('Takeout sales',posMoney(t.sales_cents||0),'')}
     ${posStat('Checks',esc(String(t.checks||0)),nights.length+(nights.length===1?' night':' nights'))}
