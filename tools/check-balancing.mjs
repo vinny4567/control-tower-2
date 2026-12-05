@@ -108,6 +108,59 @@ ok('⛔ negative reads −$12.00, and zero never reads −$0.00', B.posBalMoney(
 ok('a fraction of a cent below zero still never reads −$0.00', B.posBalMoney(-0.4) === '$0.00');
 ok('null → —', B.posBalMoney(null) === '—' && B.posBalMoney(undefined) === '—');
 
+// ── TIPS RULE per night (mini 2da7829; Vinny 12/04: "What they walk out with at the end of the
+//    night is what should be counted in the cashier report") ────────────────────────────────
+// 'gross' (and missing) = balanced when Over/Short = pools; 'net' = balanced when Over/Short = 0.
+const ruleChecks = (Bx) => {
+  const r = {};
+  r.missing = Bx.posBalNight(night());                                   // over/short 673.73 = pools
+  r.gross = Bx.posBalNight(night({ tips_rule: 'gross' }));
+  r.netAtPools = Bx.posBalNight(night({ tips_rule: 'net' }));            // 673.73 over under net
+  r.netZero = Bx.posBalNight(night({ tips_rule: 'net', end_dine_cents: 228583 - 67373 }));
+  r.netShort = Bx.posBalNight(night({ tips_rule: 'net', end_dine_cents: 228583 - 67373 - 10 }));
+  r.netNoPools = Bx.posBalNight(night({ tips_rule: 'net', pools: null, end_dine_cents: 228583 - 67373 }));
+  r.netBlank = Bx.posBalNight(night({ tips_rule: 'net', cash_cents: null }));
+  r.odd = Bx.posBalNight(night({ tips_rule: 'half' }));
+  r.html = Bx.posRepBalancing({ balance: { nights: [night({ date: '2026-12-05', tips_rule: 'net', end_dine_cents: 228583 - 67373 }), night({ date: '2026-12-04', tips_rule: 'half' })] } });
+  return r;
+};
+const ruleOk = (r) => [
+  ['missing tips_rule = gross: Over/Short $673.73 = pools → BALANCED', r.missing.verdict === 'balanced' && r.missing.owed === 67373],
+  ["'gross' → same as today: BALANCED at the pools", r.gross.verdict === 'balanced' && r.gross.gap === 0],
+  ["⛔ 'net' with Over/Short $673.73 → OVER by $673.73 (nothing is owed out of the drawer)", r.netAtPools.verdict === 'over' && r.netAtPools.gap === 67373 && r.netAtPools.owed === 0],
+  ["⛔ 'net' with Over/Short $0 → BALANCED", r.netZero.verdict === 'balanced' && r.netZero.gap === 0],
+  ["'net' 10¢ under → SHORT", r.netShort.verdict === 'short' && r.netShort.gap === -10],
+  ["'net' needs no pools — none saved is still judged (BALANCED)", r.netNoPools.verdict === 'balanced'],
+  ["'net' with a blank line is still 'not filled in', never BALANCED", r.netBlank.verdict === 'fill'],
+  ['⛔ an unknown tips_rule is NOT judged (not checked yet), never guessed', r.odd.verdict === 'unchecked' && r.odd.gap === null],
+  ["the net night's sheet says the drawer owes nothing, and shows no pool lines", (() => { const h = r.html.slice(r.html.indexOf('2026-12-05'), r.html.indexOf('2026-12-04')); return /drawer owes nothing/.test(h) && !/Busser pool/.test(h); })()],
+  ['the unknown-rule night says why it is not judged, rule name escaped', /tips rule this page doesn’t know \(“half”\)/.test(r.html)],
+];
+for (const [name, c] of ruleOk(ruleChecks(B))) ok(name, c);
+{
+  const mk = (code) => new Function(`
+    function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+    const posCardCss='card';const posRepEmpty=(m)=>'EMPTY:'+m;const posRepMissing=(w,t)=>'MISSING:'+w;
+    ${grabConst('BAL_LINES')}${grabConst('BAL_VERDICT')}${code}
+    return {posBalNight,posBalMoney,posRepBalancing};`)();
+  const base = grab('posBalNight') + grab('posBalMoney') + grab('posRepBalancing');
+  const MUT = [
+    ['net judged like gross', "if(out.rule==='net'){", "if(false){"],
+    ['every night judged as net', "if(out.rule==='net'){", "if(true){"],
+    ['missing rule = net', "out.rule=(tr==null)?'gross':tr;", "out.rule=(tr==null)?'net':tr;"],
+    ['unknown rule guessed as gross', "if(tr!=null&&tr!=='gross'&&tr!=='net'){", "if(false){"],
+    ['net still owes the pools', "out.owed=0;out.gap=out.overShort;", "out.owed=67373;out.gap=out.overShort-67373;"],
+  ];
+  let killed = 0;
+  for (const [name, a, b] of MUT) {
+    if (!base.includes(a)) { bad++; console.log('  FAIL  mutant anchor missing: ' + name); continue; }
+    let red; try { red = ruleOk(ruleChecks(mk(base.replace(a, b)))).some(([, c]) => !c); } catch (e) { red = null; }
+    if (red === true) killed++; else bad++;
+    console.log((red === true ? '  ok  ' : '  FAIL') + '  tips-rule mutant killed: ' + name + (red === null ? ' (crashed — not counted)' : ''));
+  }
+  console.log(`  ${killed}/${MUT.length} tips-rule mutants killed`);
+}
+
 // ── the report ──────────────────────────────────────────────────────────────────────────────
 ok('a mini without the endpoint (404 → null) says "not served yet", never "empty"', /^MISSING:/.test(B.posRepBalancing({ balance: null })));
 {

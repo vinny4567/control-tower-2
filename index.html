@@ -12130,6 +12130,20 @@ function posBalNight(n){
   out.eq3=out.eq2-v('tips_paid_cents')-v('pay_out_cents');
   out.eq4=v('end_bar_cents')+v('end_dine_cents');
   out.overShort=out.eq4-out.eq3;
+  // TIPS RULE, per night (mini 2da7829; Vinny 12/04: "What they walk out with at the end of the
+  // night is what should be counted in the cashier report"). 'gross' = Tips paid counted the
+  // servers' whole tips, so the drawer still holds the tip-out → balanced when Over/Short = pools.
+  // 'net' = servers walked out with their tips AFTER the runner tip-out and the 20%, so nothing is
+  // owed from the drawer → balanced when Over/Short = 0. Missing = gross (every night saved before
+  // it existed). Any OTHER value is a rule this page doesn't know → not checked, never guessed.
+  const tr=n.tips_rule;
+  out.rule=(tr==null)?'gross':tr;
+  if(tr!=null&&tr!=='gross'&&tr!=='net'){out.verdict='unchecked';out.ruleUnknown=true;return out;}
+  if(out.rule==='net'){
+    out.owed=0;out.gap=out.overShort;
+    out.verdict=out.gap===0?'balanced':(out.gap<0?'short':'over');
+    return out;
+  }
   const P=n.pools,pv=(k)=>(P&&typeof P[k]==='number'&&isFinite(P[k]))?P[k]:null;
   if(!P||pv('busser_cents')===null||pv('bar_cents')===null||pv('runner_cents')===null){out.verdict='unchecked';return out;}
   out.owed=pv('busser_cents')+pv('bar_cents')+pv('runner_cents');
@@ -12189,11 +12203,11 @@ function posRepBalancing(r){
         </div>
         <div style="flex:1;min-width:220px">
           ${line('Counted − should be',posBalMoney(c.overShort),true)}
-          ${line('Busser pool',posBalMoney(P.busser_cents))}${line('Bar pool',posBalMoney(P.bar_cents))}${line('Runner pool',posBalMoney(P.runner_cents))}
+          ${c.rule==='net'?`<div style="color:var(--text-dim);padding:2px 0">Servers walked out with their tips after the tip-out, so the drawer owes nothing.</div>`:`${line('Busser pool',posBalMoney(P.busser_cents))}${line('Bar pool',posBalMoney(P.bar_cents))}${line('Runner pool',posBalMoney(P.runner_cents))}`}
           ${line('Tip-out owed',posBalMoney(c.owed),true)}
           <div style="margin-top:8px;font-weight:800;color:${BAL_VERDICT[c.verdict][1]}">${esc(BAL_VERDICT[c.verdict][0])}${c.gap?' by '+posBalMoney(Math.abs(c.gap)):''}</div>
           ${c.missing.length?`<div style="color:var(--text-dim);margin-top:4px">Missing: ${esc(c.missing.join(', '))}</div>`:''}
-          ${c.verdict==='unchecked'?'<div style="color:var(--text-dim);margin-top:4px">No tip-out pools were saved with this night, so there is nothing to check the leftover against.</div>':''}
+          ${c.verdict==='unchecked'?(c.ruleUnknown?`<div style="color:var(--text-dim);margin-top:4px">This night was saved under a tips rule this page doesn’t know (“${esc(String(n.tips_rule))}”), so it isn’t judged.</div>`:'<div style="color:var(--text-dim);margin-top:4px">No tip-out pools were saved with this night, so there is nothing to check the leftover against.</div>'):''}
           ${disagree?`<div style="color:#fbbf24;margin-top:4px">The register called this night “${esc(theirs)}”.</div>`:''}
           ${mism.length?`<div style="color:#fbbf24;margin-top:4px">⚠ The register showed different numbers than the mini had when this was saved: ${esc(mism.join(', '))}</div>`:''}
           <div style="color:var(--text-muted);margin-top:8px">Saved${n.saved_by?' by '+esc(String(n.saved_by)):''}${when?' · '+esc(when):''}${(typeof n.saves==='number'&&n.saves>1)?' · counted '+esc(String(n.saves))+' times':''}</div>
