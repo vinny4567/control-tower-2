@@ -13169,10 +13169,8 @@ function posOffersHTML(){
 // disagree with itself. The live offer LIST is managed on the Offers & campaigns page; what
 // is written here is the policy, and the two are linked rather than duplicated.
 //
-// ⚠️ ONE WORDING CHANGE FROM THE PORTAL'S COPY: the 70% Costco gift-card rule is Vinny's
-// policy but the register does not apply it yet — there is no way to flag a discounted card
-// at payment. Stating it flatly on a rules screen would have staff believing the till is
-// doing something it isn't, so it is marked as hand-applied until that lands.
+// The 70% Costco gift-card rule is enforced by the mini since 11/19 (1b9f0f0), so it is stated
+// flatly — the "done by hand for now" caveat came off 12/04, same as the portal's copy.
 function posRulesHTML(){
   const card=(title,inner)=>`<div style="${posCardCss};margin-bottom:14px">
     <div style="font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">${title}</div>
@@ -13196,13 +13194,13 @@ function posRulesHTML(){
     p(`${big('10 points = $1 off')} — points turn into a ${big('$10 reward at 100 points')}.`)
     + dim(`That is the <b>only</b> points reward — there is no $25 or $50 one. 100 points is about
        $200 spent, or half that on a Double Points Tuesday.`)
-    + dim(`A reward is either bought with points or given by a campaign — birthday, anniversary, win-back.`))}
+    + dim(`A reward is either bought with points or given by a campaign — birthday, anniversary, win-back.`)
+    + p(`${big('One offer per visit.')} Offers and rewards don’t combine: a member uses one per visit (e.g. not $10 off and a free dessert), even if the table splits the check. Voiding the one used frees the visit for another.`))}
 
   ${card('What earns and what doesn’t', ul([
     `${big('Rewards and promotions don’t combine.')} A check carrying a half-price item (Wine Wednesday, say) can’t <i>redeem</i> a reward — but it still <i>earns</i> points on what was bought.`,
     `${big('Private parties &amp; catering')} — no earning and no redeeming.`,
-    `${big('Discounted gift cards (Costco)')} — the part of a bill paid with one earns on <b>70%</b> of that amount; the rest of the bill earns normally.
-      <div style="margin-top:4px;font-size:12px;color:#fbbf24">Done by hand for now — the register can’t tell a discounted card from a normal one yet, so it will earn full points unless somebody adjusts it.</div>`,
+    `${big('Discounted gift cards (Costco)')} — the part of a bill paid with one earns on <b>70%</b> of that amount; the rest of the bill earns normally.`,
   ]))}
 
   ${card('Live offers &amp; campaigns', ul([
