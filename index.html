@@ -7163,8 +7163,18 @@ async function tipsPull(auto){
   // add to a section only if this person isn't already on the grid in ANY section
   const ensure=(name,sec)=>{if(!name)return;if(TIP_SECTIONS.some(s=>tipSectionPeople(s).indexOf(name)>=0))return;if(!tipsState.adds[sec])tipsState.adds[sec]=[];tipsState.adds[sec].push(name);};
   const ROLE_SEC={Server:'Server',Bartender:'Bartender',Busser:'Busser',Runner:'Food Runner','Food Runner':'Food Runner'};
+  const notes=[];   // day-party gaps / refusals on LIVE register nights — shown, never paid
   Object.keys(byDate).forEach(lb=>{
     const e=byDate[lb];
+    // ⛔ CUTOVER GATE (Vinny 11/29: direct + day-party tips → UPT "at cutover"; "right now dont
+    // change anything"). Per ENTRY, never a date: only a LIVE register night — source 'pos' and not
+    // practice (live mode omits practice; a practice entry always carries practice:true) — takes
+    // the new rule. Every calculator night and every practice night keeps the 8/24 rule below.
+    if(e.source==='pos'&&e.practice!==true){
+      if(e.pools&&e.pools.busser){const bc=tipCell('Busser Pool',lb);if(!bc||bc.u!==e.pools.busser){tipSetComp('Busser Pool',lb,'u',e.pools.busser);filled++;}}
+      tipsPullLiveNight(e,lb,putC,ensure,ROLE_SEC,notes);
+      return;
+    }
     // day-party DIRECT tips are the person's OWN tip (Paid), for ANY position
     const direct={};
     (e.direct||[]).forEach(x=>{const nm=tipCanon(x.name);if(!nm)return;const cur=direct[nm]||{amt:0,role:x.role};cur.amt+=(+x.tips||0);direct[nm]=cur;});
@@ -7180,7 +7190,48 @@ async function tipsPull(auto){
   tipsState.loaded=true;
   if(filled&&tipsActive())tipsRedraw();
   if(filled&&!auto)tipsSaveSoon();   // UNDO auto-save: an auto pull (on load) only DISPLAYS the calculator's numbers now — it no longer freezes them into saved data (that's what stuck the early/partial busser pool). Only a manual pull or a hand edit saves.
-  tipsSetStatus(filled?('Pulled '+filled+' from calculator ✓'):(auto?'✓ in sync with calculator':'Nothing new to pull'),'var(--text-dim)');
+  const nt=notes.length?(' · ⚠ '+notes.join(' · ')):'';
+  tipsSetStatus((filled?('Pulled '+filled+' from calculator ✓'):(auto?'✓ in sync with calculator':'Nothing new to pull'))+nt,notes.length?'#fbbf24':'var(--text-dim)');
+}
+// ── A LIVE REGISTER NIGHT, AFTER CUTOVER (board cut-direct-tips-upt, Vinny 11/29) ─────────
+// Only reached through tipsPull's gate (source 'pos', not practice). Differences from the
+// calculator rule: every direct[] tip goes to UNPAID (UPT) for every position — a server's
+// comes OFF their Paid — and the day party's party[] shares go to Unpaid, per person.
+// party[] is the ONLY field carrying day-party money (the mini holds it out of servers/direct/
+// pools), so nothing is paid twice. Its shares must add up to at most partyTotal: the floor
+// cents left over are SHOWN as a gap, never paid to anyone; shares adding up to MORE than the
+// total refuse that night's party entirely (shown) rather than pay money that isn't there.
+// A party row is joined on its register number (emp_id) first; null or unknown → its name,
+// exactly as every other row is. One person's Unpaid on a night is ONE sum (runner/bar
+// tip-out + direct + party), written once, so no part is dropped by "fill only if empty".
+function tipsPullLiveNight(e,lb,putC,ensure,ROLE_SEC,notes){
+  const r2=v=>Math.round(v*100)/100,money=v=>'$'+r2(v).toFixed(2);
+  const U={},sec={};
+  const addU=(nm,v,s)=>{v=+v||0;if(!nm||!(v>0))return;U[nm]=r2((U[nm]||0)+v);if(!sec[nm]&&s)sec[nm]=s;};
+  (e.servers||[]).forEach(s=>{const n=tipCanon(s.name);if(n){ensure(n,'Server');putC(n,lb,'p',(s.remaining!=null?s.remaining:s.tips)||0);}});
+  (e.runners||[]).forEach(r=>{const n=tipCanon(r.name);if(n){ensure(n,'Food Runner');addU(n,r.tipReceived);}});
+  (e.bartenders||[]).forEach(b=>{const n=tipCanon(b.name);if(n){ensure(n,'Bartender');addU(n,b.tipReceived);}});
+  (e.direct||[]).forEach(x=>{addU(tipCanon(x.name),x.tips,ROLE_SEC[x.role]);});
+  const party=(e.party||[]).filter(x=>x&&(+x.tips||0)>0);
+  if(party.length){
+    const total=+e.partyTotal||0,sum=r2(party.reduce((a,x)=>a+r2(+x.tips),0));
+    if(sum>total+0.004)notes.push(lb+' day party NOT pulled: shares '+money(sum)+' are more than the total '+money(total)+' — check the register');
+    else{
+      party.forEach(x=>addU(tipsPartyName(x),x.tips,ROLE_SEC[x.role]));
+      const gap=r2(total-sum);if(gap>0)notes.push(lb+' day party '+money(gap)+' not split (paid to nobody)');
+    }
+  }
+  Object.keys(U).forEach(n=>{ensure(n,sec[n]||tipBaseSection(n)||'Weddings');putC(n,lb,'u',U[n]);});
+}
+// emp_id first (the Staff person carrying that register number); no emp_id, or nobody carries
+// it → the name, through tipCanon as today. A name that belongs to SOMEONE ELSE on the register
+// stays apart as "Name #eid" (tipsPosPersonName) — never paid to the wrong person.
+function tipsPartyName(x){
+  const eid=x.emp_id,raw=String(x.name||'').trim();
+  if(eid==null||eid==='')return tipCanon(raw);
+  if(tipsStaffByEmpId(eid))return tipsPosPersonName(eid,raw);
+  const nm=tipsPosPersonName(eid,raw);
+  return nm===raw?tipCanon(raw):nm;
 }
 
 
