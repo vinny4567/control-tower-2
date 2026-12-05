@@ -7195,8 +7195,8 @@ async function tipsPull(auto){
 }
 // ── A LIVE REGISTER NIGHT, AFTER CUTOVER (board cut-direct-tips-upt, Vinny 11/29) ─────────
 // Only reached through tipsPull's gate (source 'pos', not practice). Differences from the
-// calculator rule: every direct[] tip goes to UNPAID (UPT) for every position — a server's
-// comes OFF their Paid — and the day party's party[] shares go to Unpaid, per person.
+// calculator rule: every TYPED direct[] tip goes to UNPAID (UPT) for every position — a server's
+// comes OFF their Paid (own:true rows = own card tips paid from the drawer, stay Paid) — and the day party's party[] shares go to Unpaid, per person.
 // party[] is the ONLY field carrying day-party money (the mini holds it out of servers/direct/
 // pools), so nothing is paid twice. Its shares must add up to at most partyTotal: the floor
 // cents left over are SHOWN as a gap, never paid to anyone; shares adding up to MORE than the
@@ -7206,12 +7206,16 @@ async function tipsPull(auto){
 // tip-out + direct + party), written once, so no part is dropped by "fill only if empty".
 function tipsPullLiveNight(e,lb,putC,ensure,ROLE_SEC,notes){
   const r2=v=>Math.round(v*100)/100,money=v=>'$'+r2(v).toFixed(2);
-  const U={},sec={};
-  const addU=(nm,v,s)=>{v=+v||0;if(!nm||!(v>0))return;U[nm]=r2((U[nm]||0)+v);if(!sec[nm]&&s)sec[nm]=s;};
-  (e.servers||[]).forEach(s=>{const n=tipCanon(s.name);if(n){ensure(n,'Server');putC(n,lb,'p',(s.remaining!=null?s.remaining:s.tips)||0);}});
+  const U={},P={},sec={};
+  const add=(B,nm,v,s)=>{v=+v||0;if(!nm||!(v>0))return;B[nm]=r2((B[nm]||0)+v);if(!sec[nm]&&s)sec[nm]=s;};
+  const addU=(nm,v,s)=>add(U,nm,v,s);
+  (e.servers||[]).forEach(s=>{const n=tipCanon(s.name);if(n){ensure(n,'Server');add(P,n,(s.remaining!=null?s.remaining:s.tips)||0,'Server');}});
   (e.runners||[]).forEach(r=>{const n=tipCanon(r.name);if(n){ensure(n,'Food Runner');addU(n,r.tipReceived);}});
   (e.bartenders||[]).forEach(b=>{const n=tipCanon(b.name);if(n){ensure(n,'Bartender');addU(n,b.tipReceived);}});
-  (e.direct||[]).forEach(x=>{addU(tipCanon(x.name),x.tips,ROLE_SEC[x.role]);});
+  // ⚠️ own:true rows (mini f96e6ac) are a bartender's/busser's/runner's OWN card tips — already paid in
+  // cash from the drawer that night (balance sheet tips_paid), so they stay PAID. Booking them as UPT
+  // would pay them twice (Jarvis 12/04). Only TYPED direct tips (no own flag) move to Unpaid.
+  (e.direct||[]).forEach(x=>{if(x&&x.own===true)add(P,tipCanon(x.name),x.tips,ROLE_SEC[x.role]);else if(x)addU(tipCanon(x.name),x.tips,ROLE_SEC[x.role]);});
   const party=(e.party||[]).filter(x=>x&&(+x.tips||0)>0);
   if(party.length){
     const total=+e.partyTotal||0,sum=r2(party.reduce((a,x)=>a+r2(+x.tips),0));
@@ -7221,6 +7225,8 @@ function tipsPullLiveNight(e,lb,putC,ensure,ROLE_SEC,notes){
       const gap=r2(total-sum);if(gap>0)notes.push(lb+' day party '+money(gap)+' not split (paid to nobody)');
     }
   }
+  // one Paid sum and one Unpaid sum per person per night, so fill-only-if-empty can't drop a part
+  Object.keys(P).forEach(n=>{ensure(n,sec[n]||tipBaseSection(n)||'Weddings');putC(n,lb,'p',P[n]);});
   Object.keys(U).forEach(n=>{ensure(n,sec[n]||tipBaseSection(n)||'Weddings');putC(n,lb,'u',U[n]);});
 }
 // emp_id first (the Staff person carrying that register number); no emp_id, or nobody carries

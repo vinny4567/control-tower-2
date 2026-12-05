@@ -171,7 +171,23 @@ async function suite(code, label) {
     r.empAnn = C(ctx, 'Ann Alpha', '11/3');
     r.empStatus = ctx.status;
   }
-  // ── 6. a hand-typed Unpaid is never clobbered ────────────────────────────────────────────
+  // ── 6. own:true rows (own card tips, paid from the drawer) stay PAID (Jarvis 12/04, mini f96e6ac).
+  //       Same bartender, same night: an own row AND a typed row → p = own, u = typed + tip-out.
+  {
+    const ctx = await run([night({
+      source: 'pos', party: [], partyTotal: 0,
+      direct: [
+        { name: 'Bea Bar', role: 'Bartender', tips: 12, own: true },
+        { name: 'Bea Bar', role: 'Bartender', tips: 10 },
+        { name: 'Rob Runner', role: 'Runner', tips: 4, own: true },
+        { name: 'Rob Runner', role: 'Runner', tips: 3, own: true },
+        { name: 'Ann Alpha', role: 'Server', tips: 25 },
+      ],
+    })], code);
+    r.ownBar = C(ctx, 'Bea Bar', '11/3');
+    r.ownRunner = C(ctx, 'Rob Runner', '11/3');
+    r.ownServer = C(ctx, 'Ann Alpha', '11/3');
+  }
   return r;
 }
 
@@ -200,6 +216,11 @@ ok('busser pool still reflects the log ($30)', r.livePool.u === 30, r.livePool);
 ok('the floor-cents gap ($130.35 − $130.33 = $0.02) is SHOWN, paid to nobody', /11\/3 day party \$0\.02 not split/.test(r.liveStatus), r.liveStatus);
 ok('a busser with only a party share gets a row (Busser section)', (r.liveAdds.Busser || []).includes('Bo Busser'), r.liveAdds);
 
+console.log('— own card tips (own:true) stay Paid');
+ok('bartender own $12 → Paid; typed $10 + tip-out $20 → Unpaid $30', r.ownBar.p === 12 && r.ownBar.u === 30, r.ownBar);
+ok('runner: two own rows sum to Paid $7 (neither dropped); tip-out $15 → Unpaid', r.ownRunner.p === 7 && r.ownRunner.u === 15, r.ownRunner);
+ok('server typed direct still → Unpaid $25, Paid = remaining $120', r.ownServer.p === 120 && r.ownServer.u === 25, r.ownServer);
+
 console.log('— party shares over the total');
 ok('shares $130.33 > total $100 → NO party pulled (busser gets nothing)', !r.overBusser.u, r.overBusser);
 ok('…the server still gets the direct tip as Unpaid ($25), not the refused party share', r.overServer.u === 25 && r.overServer.p === 120, r.overServer);
@@ -220,14 +241,17 @@ const MUT = [
   ['gate ignores practice (any pos entry is live)', "if(e.source==='pos'&&e.practice!==true){", "if(e.source==='pos'){"],
   ['gate fires on every entry (calculator nights too)', "if(e.source==='pos'&&e.practice!==true){", "if(true){"],
   ['gate never fires', "if(e.source==='pos'&&e.practice!==true){", "if(false){"],
-  ['live direct → Paid (old rule)', "(e.direct||[]).forEach(x=>{addU(tipCanon(x.name),x.tips,ROLE_SEC[x.role]);});", "(e.direct||[]).forEach(x=>{const n=tipCanon(x.name);if(n)putC(n,lb,'p',x.tips);});"],
-  ['live server Paid keeps the direct tip', "putC(n,lb,'p',(s.remaining!=null?s.remaining:s.tips)||0);}});\n  (e.runners", "putC(n,lb,'p',((s.remaining!=null?s.remaining:s.tips)||0)+((e.direct||[]).filter(x=>tipCanon(x.name)===n).reduce((a,x)=>a+x.tips,0)));}});\n  (e.runners"],
+  ['live direct → Paid (old rule)', "else if(x)addU(tipCanon(x.name),x.tips,ROLE_SEC[x.role]);", "else if(x)add(P,tipCanon(x.name),x.tips,ROLE_SEC[x.role]);"],
+  ['live server Paid keeps the direct tip', "add(P,n,(s.remaining!=null?s.remaining:s.tips)||0,'Server');", "add(P,n,((s.remaining!=null?s.remaining:s.tips)||0)+((e.direct||[]).filter(x=>!x.own&&tipCanon(x.name)===n).reduce((a,x)=>a+x.tips,0)),'Server');"],
   ['party not read', "party.forEach(x=>addU(tipsPartyName(x),x.tips,ROLE_SEC[x.role]));", ""],
   ['no over-total check', "if(sum>total+0.004)", "if(false)"],
   ['gap not shown', "if(gap>0)notes.push(", "if(false)notes.push("],
   ['party joined by name only', "party.forEach(x=>addU(tipsPartyName(x),", "party.forEach(x=>addU(tipCanon(x.name),"],
   ['emp_id with no Staff match trusts the name', "  const nm=tipsPosPersonName(eid,raw);\n  return nm===raw?tipCanon(raw):nm;", "  return tipCanon(raw);"],
-  ['Unpaid written per part (fill-if-empty drops later parts)', "const addU=(nm,v,s)=>{v=+v||0;if(!nm||!(v>0))return;U[nm]=r2((U[nm]||0)+v);", "const addU=(nm,v,s)=>{v=+v||0;if(!nm||!(v>0))return;putC(nm,lb,'u',v);"],
+  ['Unpaid written per part (fill-if-empty drops later parts)', "const addU=(nm,v,s)=>add(U,nm,v,s);", "const addU=(nm,v,s)=>{v=+v||0;if(nm&&v>0)putC(nm,lb,'u',v);};"],
+  ['own:true → Unpaid (would pay own card tips twice)', "if(x&&x.own===true)add(P,", "if(false)add(P,"],
+  ['own flag ignored the other way (every direct → Paid)', "if(x&&x.own===true)add(P,", "if(x)add(P,"],
+  ['Paid written per part (fill-if-empty drops later parts)', "const add=(B,nm,v,s)=>{v=+v||0;if(!nm||!(v>0))return;B[nm]=r2((B[nm]||0)+v);", "const add=(B,nm,v,s)=>{v=+v||0;if(!nm||!(v>0))return;if(B===P){putC(nm,lb,'p',v);return;}B[nm]=r2((B[nm]||0)+v);"],
 ];
 let killed = 0;
 for (const [name, a, b] of MUT) {
@@ -239,7 +263,8 @@ for (const [name, a, b] of MUT) {
     m.calcServer.p !== 145 || m.calcServer.u || m.calcBar.p !== 10 || m.calcBusser.u || m.pracCells !== 0 || m.mixServer.p !== 145 || m.gateServer.p !== 145 || m.gateServer.u || m.gateBusser.u ||
     m.liveServer.p !== 120 || m.liveServer.u !== 95 || m.liveBar.u !== 50 || m.liveRunner.u !== 20 || m.liveBusser.u !== 40.33 ||
     !/\$0\.02 not split/.test(m.liveStatus) || m.overBusser.u || !/NOT pulled/.test(m.overStatus) ||
-    m.empBen.u !== 50 || m.empCy.u || m.empCy99.u !== 10 || m.empDee.u !== 5 || m.empAnn.u !== 6;
+    m.empBen.u !== 50 || m.empCy.u || m.empCy99.u !== 10 || m.empDee.u !== 5 || m.empAnn.u !== 6 ||
+    m.ownBar.p !== 12 || m.ownBar.u !== 30 || m.ownRunner.p !== 7 || m.ownRunner.u !== 15 || m.ownServer.u !== 25;
   if (red) killed++; else bad++;
   console.log((red ? '  ok  ' : '  FAIL') + '  mutant killed: ' + name);
 }
