@@ -13040,8 +13040,6 @@ function posCampEditorHTML(){
   if(!E)return '';
   const ed=(posS.campaigns&&posS.campaigns.editor)||{};
   const types=ed.trigger_types&&ed.trigger_types.length?ed.trigger_types:['before_birthday','before_anniversary','after_signup','lapsed'];
-  const merges=ed.merge_fields&&ed.merge_fields.length?ed.merge_fields
-    :[{key:'{{first}}',label:'First name'},{key:'{{last}}',label:'Last name'},{key:'{{offer}}',label:'The offer'},{key:'{{expires}}',label:'Expires'}];
   const all=(posS.offers&&posS.offers.offers)||[];
   // Active offers, plus whatever this campaign already points at — a retired offer must not
   // vanish out of the dropdown and silently become "no offer" on the next save.
@@ -13080,10 +13078,6 @@ function posCampEditorHTML(){
     <div style="border-top:1px solid var(--border);padding-top:12px">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <div style="font-weight:800;font-size:14px">The email</div>
-        <span style="color:var(--text-muted);font-size:11.5px">Press one of these to drop it in where the cursor is</span>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-        ${merges.map(m=>`<button onclick="posMergeIns('${esc(m.key)}')" style="${posMiniBtn()}" title="${esc(m.sample?('e.g. '+m.sample):m.key)}">${esc(m.label||m.key)}</button>`).join('')}
       </div>
       ${lbl('Subject')}
       <input id="pos-camp-subject" value="${esc(E.subject)}" placeholder="A little something for your birthday"
@@ -13418,21 +13412,6 @@ async function posPrevNow(){
 function posPrevPaint(){
   const el=document.getElementById('pos-prev');
   if(el)el.innerHTML=posPrevHTML();
-}
-
-// Merge fields go in at the cursor, so they land mid-sentence where you want them rather
-// than tacked on the end.
-function posMergeIns(tok){
-  const id=posS.lastField==='subject'?'pos-camp-subject':'pos-camp-body';
-  const el=document.getElementById(id);
-  if(!el||!posS.campEd)return;
-  const a=el.selectionStart==null?el.value.length:el.selectionStart;
-  const b=el.selectionEnd==null?a:el.selectionEnd;
-  el.value=el.value.slice(0,a)+tok+el.value.slice(b);
-  posCampField(posS.lastField==='subject'?'subject':'body',el.value);
-  el.focus();
-  const c=a+tok.length;
-  try{el.setSelectionRange(c,c)}catch(e){}
 }
 
 // ⚠️ THIS SENDS A REAL EMAIL. It is a test copy with sample data to an address typed here,
