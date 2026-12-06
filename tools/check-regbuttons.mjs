@@ -423,6 +423,8 @@ const mkSend = (enabled, draft, exp) => {
     const posBtnMinPage=(d)=>Math.min(((d&&d.food)||[]).length,((d&&d.bar)||[]).length);
     const posBtnWrite=async(make)=>{ calls.wrote=make({v:1,draft:DRAFT,live:null}); return true; };
     const posBuildLive=()=>({v:1,at:1});
+    // The send reads the Specials stores fresh first (control-tower-2 04a1afb); a failed read throws.
+    const posSpFreshOrThrow=async()=>({failed:[]});
     const posPublishSend=async()=>{ calls.published++; };
     const miniPoke=()=>{ calls.poked++; };
     const posBtnReceipt=async(at)=>{ calls.receipt++; return 'On the registers.'; };
