@@ -18857,11 +18857,11 @@ async function spToRegister(rid,by,rotObj){by=by||'hand';
 // that starts later is SCHEDULED, not put on now — tonight's specials stay on the register.
 // ⏳ The switch on its first day (part 3, the runner) is not built yet: until it is, the message says so.
 function spAfterSave(rid){const r=spS.db&&spS.db.rotations[rid];if(!spLive(r))return;
-  if(spIsFuture(r)){spS.regMsg={t:'Scheduled — goes on the register '+spDateLong(r.from)+'. Tonight’s specials stay on until then.'+SP_SWITCH_NOTE};spRender();return;}
+  if(spIsFuture(r)){spS.regMsg={t:'Scheduled — goes on the register '+spDateLong(r.from)+'. Tonight’s specials stay on until then.'+spSwitchNote(r)};spRender();return;}
   spToRegister(rid,'hand');}
 // The mini's 04:00 job is live (angelis-pos-server-live 678447a, server/specialsswitch.js); the pages
 // back it up from 04:15.
-const SP_SWITCH_NOTE=' It switches automatically at 4am that day.';
+const spSwitchNote=r=>' Switches automatically at 4am on '+spDateLong(r.from).split(' ')[0]+' (the register server does it; any open Watch Tower page is the backup from 4:15).';
 
 // ── THE START-DATE SWITCH (part 3) ──────────────────────────────────────────────────────────
 // One marker, kv ct_specials_applied = {rid, at, by:'wt'|'mini'|'hand', names}. A rotation is put up

@@ -315,7 +315,7 @@ ok('⛔ …but soup RECORDS stay for the template\'s soup picks (datalist + quic
   const AS = fn('spAutoSwitch');
   ok('⛔ the page runner: gated at 04:15, skips on any failed read, goes through spToRegister as \'wt\'', /if\(clock\.hm<SP_GATE\)return;/.test(AS) && /if\(kvFailed\(sp\)\|\|kvFailed\(mk\)\)return;/.test(AS) && /await spToRegister\(r\.id,'wt',r\);/.test(AS) && /const SP_APPLIED='ct_specials_applied';\nconst SP_GATE='04:15';/.test(SRC));
   ok('…runs on every page, at load and every 10 minutes', /setTimeout\(\(\)=>\{try\{spAutoSwitch\(\);\}catch\(e\)\{\}\},8000\);/.test(SRC) && /setInterval\(\(\)=>\{try\{spAutoSwitch\(\);\}catch\(e\)\{\}\},600000\);/.test(SRC));
-  ok('the scheduled message promises 4am (the mini\'s job is live, 678447a)', /const SP_SWITCH_NOTE=' It switches automatically at 4am that day\.';/.test(SRC));
+  ok('the scheduled message promises 4am (the mini\'s job is live, 678447a)', /const spSwitchNote=r=>' Switches automatically at 4am on '\+spDateLong\(r\.from\)\.split\(' '\)\[0\]\+' \(the register server does it; any open Watch Tower page is the backup from 4:15\)\.';/.test(SRC) && /\+spSwitchNote\(r\)\};/.test(SRC));
   ok('the hand paths say so (by \'hand\')', /spToRegister\(rid,'hand'\);\}/.test(SRC) && (SRC.match(/onclick="spToRegister\('\$\{esc\([a-z.]+\)\}','hand'\)"/g) || []).length === 3);
   ok('the tab shows what the register has (read only)', /On the register<\/b> \(Specials button\)/.test(SRC) && /async function spRegLoad\(\)/.test(SRC));
 }
