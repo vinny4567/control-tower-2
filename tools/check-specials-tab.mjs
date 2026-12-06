@@ -300,7 +300,8 @@ ok('⛔ the Specials body sits in its OWN overflow-y:auto scroller (#viewport is
 ok('⛔ a re-render keeps #sp-scroll\'s place (not the viewport\'s, which is always 0)', /const sc=document\.getElementById\('sp-scroll'\),y=\(sc&&spS\.shownView===spS\.view\)\?sc\.scrollTop:0;/.test(SRC) && /const sc2=document\.getElementById\('sp-scroll'\);if\(sc2\)sc2\.scrollTop=y;/.test(SRC));
 ok('no Soups filter on the Database screen, and soups are not listed (under All too)', !/fb\('soup','Soups'\)/.test(SRC) && /const list=Object\.values\(db\.items\)\.filter\(i=>i&&i\.type!=='soup'&&/.test(SRC));
 ok('…the Database badge counts no soups', /n=db\?Object\.values\(db\.items\)\.filter\(i=>!i\.retired&&i\.type!=='soup'\)\.length:0/.test(SRC));
-ok('⛔ …but soup RECORDS stay for the template\'s soup picks (datalist + quick picks still read type soup)', /const by=\{app:\[\],entree:\[\],soup:\[\]\}/.test(SRC) && /filter\(i=>i&&i\.type==='soup'&&!i\.retired\)/.test(SRC));
+ok('⛔ …but soup RECORDS stay for the template\'s soup dropdown (sp-dl-soup reads type soup)', /const by=\{app:\[\],entree:\[\],soup:\[\]\}/.test(SRC) && /<input id="sp-add-\$\{sec\}" list="sp-dl-\$\{type\}"/.test(SRC));
+ok('Vinny 12/05 "get rid of all these": no soup quick-pick buttons on Make (default chowder included)', !/soupQuick|spAddSoupOpt|soupOpts/.test(SRC));
 
 ok('"Clear all" sits right after the Upcoming rotations tab, only on Make, plain style', /\$\{tab\('past','Upcoming rotations'\+\(db\?' \('\+nr\+'\)':''\)\)\}\$\{db&&spS\.view==='make'\?`<button onclick="spFresh\(\)" style="\$\{spBtn\(\)\}">Clear all<\/button>`:''\}/.test(SRC));
 ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start fresh/.test(SRC) && /confirm\('Clear all\? What is on screen now is cleared \(saved rotations stay in Upcoming rotations\)\.'\)/.test(SRC));

@@ -18695,7 +18695,6 @@ function spAddPick(sec,el){const type={apps:'app',entrees:'entree',soups:'soup'}
   const it=all.find(i=>i.type===type&&spNorm(i.name)===spNorm(v))||all.find(i=>spNorm(i.name)===spNorm(v));
   if(!it){spStatus('“'+v+'” is not in the database. Use ＋ New dish to type it in.',true);spRender();return;}
   spDraft()[sec].push(spRow(sec,it));spDraftSave();spS.review=false;spS.pdf=null;spStatus('');spRender();}
-function spAddSoupOpt(i){const o=(spS.soupOpts||[])[i];if(!o)return;spDraft().soups.push({...o});spDraftSave();spS.review=false;spS.pdf=null;spRender();}
 function spAddNew(sec){spDraft()[sec].push(sec==='soups'?{name:'',price:''}:{name:'',desc:'',price:''});spDraftSave();spS.review=false;spS.pdf=null;spRender();}
 function spMove(sec,i,dir){const L=spDraft()[sec],j=i+dir;if(j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];spDraftSave();spS.review=false;spS.pdf=null;spRender();}
 function spDrop(sec,i){spDraft()[sec].splice(i,1);spDraftSave();spS.review=false;spS.pdf=null;spRender();}
@@ -18988,11 +18987,6 @@ function spMakeHTML(){const d=spDraft();
         </div>
         ${sec==='soups'?'':`<textarea id="sp-d-${sec}-${i}" rows="2" placeholder="Description"${spNoFillText} oninput="spDraftSet('${sec}',${i},'desc',this.value)" style="${spFld};width:100%;margin-top:6px;resize:vertical;font-size:14px">${esc(String(r.desc||''))}</textarea>`}
       </div>`;};
-    const soupQuick=sec!=='soups'?'':(()=>{const seen=new Set(L.map(r=>spNorm(r.name)));const opts=[SPEC_SOUP_DEFAULT];
-      Object.values(spS.db.rotations).filter(spLive).sort((a,b)=>String(b.from).localeCompare(String(a.from))).forEach(r=>(r.soups||[]).forEach(s=>{if(opts.length<5&&!opts.some(o=>spNorm(o.name)===spNorm(s.name)))opts.push(s);}));
-      Object.values(spS.db.items).filter(i=>i&&i.type==='soup'&&!i.retired).sort((a,b)=>(b.at||0)-(a.at||0)).forEach(s=>{if(opts.length<5&&!opts.some(o=>spNorm(o.name)===spNorm(s.name)))opts.push(s);});
-      spS.soupOpts=opts.filter(o=>!seen.has(spNorm(o.name))).map(o=>({name:o.name,price:spPrice(o.price)}));
-      return spS.soupOpts.map((o,i)=>`<button onclick="spAddSoupOpt(${i})" style="${spBtn()};font-size:12px;padding:5px 9px">＋ ${esc(o.name)} ${esc(o.price)}</button>`).join(' ');})();
     return `<div style="margin-top:16px">
       <div style="font-weight:800;color:#c0504d;font-style:italic;font-size:17px;border-bottom:2px solid #cc0000;padding-bottom:3px;margin-bottom:8px">${label} <span style="color:var(--text-muted);font-weight:500;font-style:normal;font-size:13px">${L.length}</span></div>
       ${L.map(row).join('')}
@@ -19000,7 +18994,7 @@ function spMakeHTML(){const d=spDraft();
         <input id="sp-add-${sec}" list="sp-dl-${type}"${spNoFill} placeholder="${sec==='soups'?'Find a soup…':'Find a dish in the database…'}" onchange="spAddPick('${sec}',this)" style="${spFld};flex:1;min-width:200px">
         <button onclick="spAddPick('${sec}',document.getElementById('sp-add-${sec}'))" style="${spBtn()}">Add</button>
         <button onclick="spAddNew('${sec}')" style="${spBtn()}">＋ New ${sec==='soups'?'soup':'dish'}</button>
-      </div>${soupQuick?`<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${soupQuick}</div>`:''}
+      </div>
     </div>`;};
   const rev=spS.review?spReviewHTML(d):'';
   return `${spDatalists()}
