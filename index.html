@@ -7713,7 +7713,7 @@ function renderViewport(){
   // Cmd+P prints the Xmas Eve sheet only while its tab is open, and only then sideways.
   document.body.classList.toggle('xmas-on',activeTab===XMAS);document.getElementById('xm-page').textContent=activeTab===XMAS?'@page{size:landscape;margin:8mm}':'';
   if(activeTab===XMAS){document.getElementById('viewport').innerHTML='<div class="xm" id="xm-body"></div>';xmPaint();return}
-  if(activeTab===SPEC){document.getElementById('viewport').innerHTML=spHTML();return}
+  if(activeTab===SPEC){document.getElementById('viewport').innerHTML=spHTML();spS.shownView=spS.view;return}
   if(activeTab===WED){document.getElementById('viewport').innerHTML=wedHTML();wedInit();return}if(activeTab===DOCS){docsSetNS('ct_docs');docsPullSync();document.getElementById('viewport').innerHTML=docsHTML();return}if(activeTab===MAIL){document.getElementById('viewport').innerHTML=mailHTML();restoreGmailListScroll();mailAcctsRestore();return}if(activeTab===LIQ){document.getElementById('viewport').innerHTML=liqHTML();return}if(activeTab===BANK){document.getElementById('viewport').innerHTML=bankHTML();return}
    if(activeTab===POS){document.getElementById('viewport').innerHTML=posHTML();posDriftCheck();return}if(activeTab===ONLINE){document.getElementById('viewport').innerHTML=onlineHTML();renderChat();if(ordersKey())loadCmdConsole();return}if(activeTab===DASH){const vp=document.getElementById('viewport');
    // EVERY scroller on the dash must be listed here. This rebuilds the whole tab, and the Gmail
@@ -18886,7 +18886,7 @@ const spFld='padding:8px 10px;border:1px solid var(--border);background:var(--su
 const spNoFill=' autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
 const spNoFillText=' autocomplete="off" autocorrect="off" autocapitalize="sentences"';
 function spHTML(){
-  const db=spS.db,n=db?Object.values(db.items).filter(i=>!i.retired).length:0,nr=db?Object.values(db.rotations).filter(spLive).length:0;
+  const db=spS.db,n=db?Object.values(db.items).filter(i=>!i.retired&&i.type!=='soup').length:0,nr=db?Object.values(db.rotations).filter(spLive).length:0;
   const tab=(k,t)=>`<button onclick="spS.view='${k}';spS.edit=null;spRender()" style="${spBtn(spS.view===k?'var(--accent)':'')}">${t}</button>`;
   const st=spS.status?`<div style="margin:10px 0;padding:9px 12px;border-radius:9px;border:1px solid ${spS.statusBad?'#f87171':'var(--border)'};color:${spS.statusBad?'#fca5a5':'var(--text-dim)'};font-size:14px">${esc(spS.status)}</div>`:'';
   let body='';
@@ -18894,16 +18894,21 @@ function spHTML(){
   else if(spS.view==='db')body=spDbHTML();
   else if(spS.view==='past')body=spPastHTML();
   else body=spMakeHTML();
-  return `<div style="max-width:1100px;margin:0 auto;padding:14px 16px 60px">
+  // ⛔ #viewport is position:fixed + overflow:hidden — every tab brings its OWN scroller. Without
+  // this one the Database (140+ dishes) was cut off at the bottom of the screen (Vinny 12/05).
+  return `<div id="sp-scroll" style="height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch"><div style="max-width:1100px;margin:0 auto;padding:14px 16px 60px">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <div style="font-size:20px;font-weight:800;margin-right:8px">🍝 Specials</div>
       ${tab('make','Make specials')}${tab('db','Database'+(db?' ('+n+')':''))}${tab('past','Past rotations'+(db?' ('+nr+')':''))}
       ${spS.offline&&db?'<span style="color:#fbbf24;font-size:12px">⚠ offline — changes stay on this device until the store answers</span>':''}
-    </div>${st}<div id="sp-body">${body}</div></div>`;
+    </div>${st}<div id="sp-body">${body}</div></div></div>`;
 }
 function spRender(){if(activeTab!==SPEC)return;const vp=document.getElementById('viewport');if(!vp)return;
   const a=document.activeElement;if(a&&a.id&&/^sp-/.test(a.id)&&a.tagName!=='BUTTON'&&spS.pulling)return;   // never yank a field out from under typing
-  const y=vp.scrollTop;vp.innerHTML=spHTML();vp.scrollTop=y;}
+  // Keep the place on a re-render (the 60s pull, a filter, Edit) — the SCROLLER's place, #sp-scroll,
+  // not the viewport's (always 0). Switching Make / Database / rotations starts at the top.
+  const sc=document.getElementById('sp-scroll'),y=(sc&&spS.shownView===spS.view)?sc.scrollTop:0;
+  vp.innerHTML=spHTML();spS.shownView=spS.view;const sc2=document.getElementById('sp-scroll');if(sc2)sc2.scrollTop=y;}
 function spDatalists(){const by={app:[],entree:[],soup:[]};Object.values((spS.db&&spS.db.items)||{}).forEach(i=>{if(i&&!i.retired&&by[i.type])by[i.type].push(i.name);});
   return Object.keys(by).map(t=>`<datalist id="sp-dl-${t}">${by[t].sort((a,b)=>a.localeCompare(b)).map(nm=>`<option value="${esc(nm)}"></option>`).join('')}</datalist>`).join('');}
 function spMakeHTML(){const d=spDraft();
@@ -18970,14 +18975,16 @@ function spReviewHTML(d){const m=spMenu(d);
       <button onclick="spMakePDF()" ${spS.busy?'disabled':''} style="${spBtn('var(--accent)')}">${spS.busy?'Making…':'Looks right — make the PDF'}</button>
       <button onclick="spS.review=false;spS.pdf=null;spRender()" style="${spBtn()}">Back to editing</button>
     </div>${pdf}</div>`;}
-function spDbHTML(){const db=spS.db;const q=spNorm(spS.q);
-  const list=Object.values(db.items).filter(i=>i&&(spS.retired?true:!i.retired)&&(spS.type==='all'||i.type===spS.type)&&(!q||spNorm(i.name+' '+i.desc).includes(q)))
+// Vinny 12/05: "delete this entire soup page ill just pick from the dropdown on the template" — soups are not
+// LISTED here any more, but their records stay: the template's soup quick-picks and soup dropdown read them.
+function spDbHTML(){const db=spS.db;const q=spNorm(spS.q);if(spS.type==='soup')spS.type='all';
+  const list=Object.values(db.items).filter(i=>i&&i.type!=='soup'&&(spS.retired?true:!i.retired)&&(spS.type==='all'||i.type===spS.type)&&(!q||spNorm(i.name+' '+i.desc).includes(q)))
     .sort((a,b)=>a.type===b.type?a.name.localeCompare(b.name):['app','entree','soup'].indexOf(a.type)-['app','entree','soup'].indexOf(b.type));
   const fb=(k,t)=>`<button onclick="spS.type='${k}';spRender()" style="${spBtn(spS.type===k?'var(--accent)':'')};padding:6px 11px;font-size:13px">${t}</button>`;
   const form=(it)=>{it=it||{type:spS.type==='all'?'entree':spS.type,name:'',desc:'',price:''};
     return `<div style="border:2px solid var(--accent);border-radius:10px;padding:10px;margin:8px 0;background:var(--surface)">
       <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <select id="sp-e-type" style="${spFld}">${Object.keys(SPEC_TYPES).map(t=>`<option value="${t}" ${it.type===t?'selected':''}>${SPEC_TYPES[t]}</option>`).join('')}</select>
+        <select id="sp-e-type" style="${spFld}">${Object.keys(SPEC_TYPES).filter(t=>t!=='soup'||it.type==='soup').map(t=>`<option value="${t}" ${it.type===t?'selected':''}>${SPEC_TYPES[t]}</option>`).join('')}</select>
         <input id="sp-e-dish" value="${esc(it.name)}" placeholder="Dish"${spNoFill} style="${spFld};flex:1;min-width:180px;font-weight:700">
         <input id="sp-e-price" value="${esc(it.price||'')}" placeholder="Price" inputmode="decimal"${spNoFill} style="${spFld};width:100px"></div>
       <textarea id="sp-e-desc" rows="2"${spNoFillText} placeholder="Description (not used for soups)" style="${spFld};width:100%;margin-top:6px;font-size:14px">${esc(it.desc||'')}</textarea>
@@ -19000,7 +19007,7 @@ function spDbHTML(){const db=spS.db;const q=spNorm(spS.q);
     </div>`;};
   return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <input id="sp-q" value="${esc(spS.q)}"${spNoFill} placeholder="Search dishes…" oninput="spS.q=this.value;clearTimeout(spS.qt);spS.qt=setTimeout(()=>{spRender();const e=document.getElementById('sp-q');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},250)" style="${spFld};flex:1;min-width:200px">
-      ${fb('all','All')}${fb('app','Appetizers')}${fb('entree','Entrées')}${fb('soup','Soups')}
+      ${fb('all','All')}${fb('app','Appetizers')}${fb('entree','Entrées')}
       <label style="font-size:13px;color:var(--text-dim);display:flex;gap:4px;align-items:center"><input type="checkbox" ${spS.retired?'checked':''} onchange="spS.retired=this.checked;spRender()"> Show retired</label></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">
       <button onclick="spEditStart()" style="${spBtn('var(--accent)')}">＋ Add a dish</button>

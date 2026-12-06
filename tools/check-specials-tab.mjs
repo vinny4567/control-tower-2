@@ -265,6 +265,13 @@ ok('⛔ the sheet is only READ (no POST to Google anywhere in the tab)', !/docs\
   ok('…the flags are autocomplete=off + autocorrect=off on both kinds', [NF, NFT].every((x) => /autocomplete="off"/.test(x) && /autocorrect="off"/.test(x)));
 }
 
+// ── SCROLLING + NO SOUP PAGE (Vinny 12/05) ──
+ok('⛔ the Specials body sits in its OWN overflow-y:auto scroller (#viewport is fixed + overflow:hidden)', /<div id="sp-scroll" style="height:100%;overflow-y:auto;[^"]*">/.test(SRC));
+ok('⛔ a re-render keeps #sp-scroll\'s place (not the viewport\'s, which is always 0)', /const sc=document\.getElementById\('sp-scroll'\),y=\(sc&&spS\.shownView===spS\.view\)\?sc\.scrollTop:0;/.test(SRC) && /const sc2=document\.getElementById\('sp-scroll'\);if\(sc2\)sc2\.scrollTop=y;/.test(SRC));
+ok('no Soups filter on the Database screen, and soups are not listed (under All too)', !/fb\('soup','Soups'\)/.test(SRC) && /const list=Object\.values\(db\.items\)\.filter\(i=>i&&i\.type!=='soup'&&/.test(SRC));
+ok('…the Database badge counts no soups', /n=db\?Object\.values\(db\.items\)\.filter\(i=>!i\.retired&&i\.type!=='soup'\)\.length:0/.test(SRC));
+ok('⛔ …but soup RECORDS stay for the template\'s soup picks (datalist + quick picks still read type soup)', /const by=\{app:\[\],entree:\[\],soup:\[\]\}/.test(SRC) && /filter\(i=>i&&i\.type==='soup'&&!i\.retired\)/.test(SRC));
+
 // ── REGISTER WIRING ──
 {
   const fn = (n) => { const i = SRC.indexOf('async function ' + n + '('); return i < 0 ? '' : SRC.slice(i, SRC.indexOf('\n}', SRC.indexOf('finally', i)) + 2); };
