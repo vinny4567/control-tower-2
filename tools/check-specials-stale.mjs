@@ -2,8 +2,8 @@
 //
 //     node tools/check-specials-stale.mjs
 //
-// The Specials tab writes each rotation straight into ct_pos_new_items / ct_pos_routing /
-// ct_pos_live. A device that loaded the POS stores BEFORE that, and then edits anything, used to
+// (12/05–12/06 the Specials tab wrote each rotation straight into ct_pos_new_items / ct_pos_routing /
+// ct_pos_live; Vinny 12/06 took that out — the guard stays: any device's newer store wins.) A device that loaded the POS stores BEFORE that, and then edits anything, used to
 // rebuild the register blob and re-save those stores from its stale memory. posSpFresh() now reads
 // the two stores fresh before every publish and every save of them, and a NEWER store's Specials
 // entries/routes replace ours. RUN, not read: the real functions are lifted out of index.html.
@@ -130,7 +130,7 @@ const fl = code.slice(code.indexOf('function kvFlushNow('), code.indexOf("window
 ok('⛔ the page-hide/background flush of those two stores also goes through posSpFresh (never sent raw)', /hasOwnProperty\.call\(posSpSeen,k\)\)\{posSpSave\(k,p,keepalive\);continue;\}/.test(fl));
 ok('…posSpSeen covers exactly those two stores', /const posSpSeen=\{ct_pos_new_items:0,ct_pos_routing:0\};/.test(code));
 ok('loading the POS stores records what was seen', /posSpSeen\.ct_pos_new_items=Math\.max\(posSpSeen\.ct_pos_new_items,Number\(ni\.at\)\|\|0\)/.test(code) && /posSpSeen\.ct_pos_routing=Math\.max\(posSpSeen\.ct_pos_routing,Number\(rt\.at\)\|\|0\)/.test(code));
-ok('the Specials tab\'s own write counts as seen on that device', /posSpSeen\.ct_pos_new_items=Math\.max\(posSpSeen\.ct_pos_new_items,now\)/.test(code));
+ok('the Specials tab no longer writes the POS stores (Vinny 12/06) — the guard stays for a newer store from any device\'s hand edit', !/posSpSeen\.ct_pos_new_items=Math\.max\(posSpSeen\.ct_pos_new_items,now\)/.test(code) && /function posSpFresh\(/.test(code));
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

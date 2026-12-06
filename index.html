@@ -18671,7 +18671,6 @@ async function spPull(force){
     if(spSig(merged)!==spSig(remote))kvPush('ct_specials',merged,Date.now());   // this device had something newer
     if(changed||force)spRender();
   }finally{spS.pulling=false;}
-  if(force)spRegLoad().then(()=>{if(activeTab===SPEC)spRender();}).catch(()=>{});
 }
 // ONE-TIME IMPORT ONLY. Vinny 12/05: "the point is to get off google" — this tab REPLACES the
 // sheet; after the seed nothing here depends on Google. The button shows only while the database
@@ -18771,147 +18770,23 @@ async function spMakePDF(){
     spDraw(doc,L.ops,logo);
     const name=spFileName(d.from,d.to);const blob=doc.output('blob');
     if(spS.pdf&&spS.pdf.url)try{URL.revokeObjectURL(spS.pdf.url)}catch(e){}
-    const rid=spSaveRotation(d);
+    spSaveRotation(d);
     spS.pdf={url:URL.createObjectURL(blob),name,step:L.step,logo:!!logo};
     spStatus('PDF ready and the rotation is saved to Upcoming rotations.'+(L.step?' (Spacing tightened to fit everything on the page.)':'')+(logo?'':' ⚠ The logo could not be loaded.'),!logo);
-    if(rid)setTimeout(()=>spAfterSave(rid),0);
   }catch(e){spStatus('Could not make the PDF: '+(e&&e.message||e),true);}
   finally{spS.busy=false;spRender();}
 }
 
-// ── SPECIALS → THE REGISTER ─────────────────────────────────────────────────────────────────
-// Vinny 12/05: "whatever specials are set here i want to automatically populate in the register
-// in the specials button". When a rotation is made (the PDF save) its appetizers + entrées, name and
-// dine-in price as printed, REPLACE everything under the register's 'Specials' category. Nothing
-// outside cat 'Specials' is touched. Soup stays off: the register already sells CUP/BOWL SOUP.
-//
-// ⛔ WHY THIS PATCHES THE PUBLISHED BLOB INSTEAD OF CALLING posLiveSoon(): posBuildLive() rebuilds
-// the register's WHOLE overlay (prices, deletions, groups, discounts, the rail…) from what THIS
-// device holds in memory. From the Specials tab the POS stores may never have loaded, so that
-// rebuild would publish an empty overlay and every register would lose every back-office edit.
-// So: read the three stores fresh (ct_pos_live, ct_pos_new_items, ct_pos_routing), refuse if ANY
-// read fails (a failed read is not an empty one), change only the Specials entries, and write
-// them back. The stores go through kvSend, NOT kvPush — kvPush('ct_pos_*') arms posLiveSoon().
-//
-// Routing: a dish that is staying keeps its route; a dish that never had one gets the register's
-// default for an added item (Main, same as a hand-added special). A dish coming OFF keeps its
-// route in ct_pos_routing so it comes back routed next time — EXCEPT an explicit "prints nowhere"
-// ([]), which is dropped, so a returning special can never silently print nowhere.
-const SP_REG_CAT='Specials';                         // EXACTLY as the register spells it
-const spRegKey=n=>'m:'+SP_REG_CAT+':'+n;            // = posNewItemKey for cat 'Specials'
+// ── NOT ON THE REGISTER ─────────────────────────────────────────────────────────────────────
+// Vinny 12/06: "forget wiring it up to be on the register i changed my mind on that". The Specials
+// tab writes ONLY its own store (ct_specials) — never ct_pos_live / ct_pos_new_items /
+// ct_pos_routing / ct_specials_applied. The register's Specials button is edited by hand in the POS
+// back office as before. (The mini's 04:00 job is off too: angelis-pos-server-live 3406fc7.)
+// The stale-device guard (posSpFresh, POS section) stays: it protects any hand edit of Specials.
 // The restaurant's clock (Chicago), whatever timezone the device is in: {ymd:'2026-12-08', hm:'04:15'}.
 function spChicago(d){const P={};new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
   .formatToParts(d||new Date()).forEach(x=>{P[x.type]=x.value;});return {ymd:P.year+'-'+P.month+'-'+P.day,hm:(P.hour==='24'?'00':P.hour)+':'+P.minute};}
 function spToday(){return spChicago().ymd;}
-// The rotation's dishes as the register will get them. Refuses a blank name or a missing price.
-function spRegList(rot){const out=[],seen=new Set();
-  for(const sec of ['apps','entrees'])for(const r of ((rot&&rot[sec])||[])){
-    const name=String((r&&r.name)||'').trim().replace(/\s+/g,' '),p=spPrice(r&&r.price);
-    if(!name)return {err:'a dish has no name'};
-    if(!p)return {err:'“'+name+'” has no price'};
-    const k=name.toLowerCase();if(seen.has(k))continue;seen.add(k);
-    out.push({name,cents:Math.round(+p*100)});}
-  if(!out.length)return {err:'the rotation has no appetizers or entrées'};
-  return {list:out};}
-function spRegPatch(live,newItems,routing,list){
-  const isSp=a=>!!a&&a.cat===SP_REG_CAT,own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
-  const oldKeys=new Set([...((live&&live.added)||[]),...(newItems||[])].filter(isSp).map(a=>spRegKey(a.name)));
-  const newKeys=new Set(list.map(i=>spRegKey(i.name)));
-  const R={...(routing||{})},items={...((live&&live.items)||{})};
-  const unroute=k=>{if(!items[k]||!own(items[k],'printers'))return;const {printers,...rest}=items[k];if(Object.keys(rest).length)items[k]=rest;else delete items[k];};
-  oldKeys.forEach(k=>{if(newKeys.has(k))return;if(Array.isArray(R[k])&&!R[k].length)delete R[k];unroute(k);});
-  list.forEach(i=>{const k=spRegKey(i.name);if(own(R,k))items[k]={...(items[k]||{}),printers:R[k]||[]};else unroute(k);});
-  const mk=i=>({cat:SP_REG_CAT,name:i.name,cents:i.cents});
-  return {live:{...live,items,added:((live&&live.added)||[]).filter(a=>!isSp(a)).concat(list.map(mk))},
-          newItems:(newItems||[]).filter(a=>!isSp(a)).concat(list.map(mk)),routing:R};}
-async function spKvWrite(k,v,at){
-  const r=await fetch(KV_URL+encodeURIComponent(k),{method:'POST',headers:{'Content-Type':'application/json','x-sync-token':KV_TOKEN()},body:JSON.stringify({v,at})});
-  if(!r.ok)throw new Error(k+': server said '+r.status);
-  try{kvSendMini(k,{v,at});}catch(e){}}
-// What the register's Specials button holds right now (read only).
-async function spRegLoad(){if(!KV_TOKEN()){spS.regNow=null;return;}
-  const [r,mk]=await Promise.all([kvGet(POS_LIVE_KEY),kvGet(SP_APPLIED)]);if(!kvFailed(mk))spS.applied=(mk&&mk.v)||null;
-  spS.regNow=kvFailed(r)?{err:true}:{items:(((r&&r.v&&r.v.added)||[]).filter(a=>a&&a.cat===SP_REG_CAT)).map(a=>({name:a.name,cents:+a.cents||0}))};}
-// by: 'hand' (the PDF save of an on-now rotation, or the button) | 'wt' (the 04:15 page runner).
-async function spToRegister(rid,by,rotObj){by=by||'hand';
-  const rot=rotObj||(spS.db&&spS.db.rotations[rid]);if(!spLive(rot))return false;
-  const L=spRegList(rot);
-  if(L.err){spS.regMsg={bad:true,t:'Not put on the register: '+L.err+'.'};spRender();return false;}
-  if(!KV_TOKEN()){spS.regMsg={bad:true,t:'Not put on the register: no sync key on this device (⚙ Settings).'};spRender();return false;}
-  if(spS.regBusy)return false;spS.regBusy=true;spS.regMsg={t:'Putting '+(rot.label||'the specials')+' on the register…'};spRender();
-  try{
-    const [lv,ni,rt]=await Promise.all([kvGet(POS_LIVE_KEY),kvGet('ct_pos_new_items'),kvGet('ct_pos_routing')]);
-    if([lv,ni,rt].some(kvFailed))throw new Error('could not read the register settings — nothing was changed');
-    if(!lv||!lv.v||typeof lv.v!=='object'||!Array.isArray(lv.v.added))throw new Error('the register has no published menu to add to — nothing was changed');
-    const now=Date.now();
-    // The runner finding the register ALREADY right (put up by hand before the marker existed) only
-    // records it — no publish.
-    const cur=lv.v.added.filter(a=>a&&a.cat===SP_REG_CAT);
-    if(by==='wt'&&cur.length===L.list.length&&L.list.every(i=>cur.some(c=>c.name===i.name&&+c.cents===i.cents))){
-      await spMarkApplied(rot,by,L.list,now);spS.regNow={items:L.list.map(i=>({name:i.name,cents:i.cents}))};return true;}
-    const P=spRegPatch(lv.v,(ni&&Array.isArray(ni.v))?ni.v:[],(rt&&rt.v&&typeof rt.v==='object')?rt.v:{},L.list);
-    await spKvWrite('ct_pos_new_items',P.newItems,now);
-    await spKvWrite('ct_pos_routing',P.routing,now);
-    P.live.at=posLiveAt=Math.max(now,(+lv.v.at||0)+1,(posLiveAt||0)+1);   // newest-wins on the mini: must go up
-    await posPublishSend(P.live);
-    try{miniPoke();}catch(e){}
-    posNewItems=P.newItems;posRouting=P.routing;                         // this device's POS screen agrees
-    posSpSeen.ct_pos_new_items=Math.max(posSpSeen.ct_pos_new_items,now);posSpSeen.ct_pos_routing=Math.max(posSpSeen.ct_pos_routing,now);
-    spS.regNow={items:L.list.map(i=>({name:i.name,cents:i.cents}))};
-    spS.regMsg={t:'✓ On the register now: '+L.list.map(i=>i.name).join(', ')+'.'};
-    await spMarkApplied(rot,by,L.list,now);
-    return true;
-  }catch(e){spS.regMsg={bad:true,t:'Not put on the register: '+((e&&e.message)||e)+'.'};return false;}
-  finally{spS.regBusy=false;spRender();}}
-// After the PDF save. A rotation that starts later asks first, so making next week's sheet early
-// doesn't take tonight's specials off the register.
-// Vinny 12/05: "change past rotations to future and it will be for scheduling ahead of time". A rotation
-// that starts later is SCHEDULED, not put on now — tonight's specials stay on the register.
-// ⏳ The switch on its first day (part 3, the runner) is not built yet: until it is, the message says so.
-function spAfterSave(rid){const r=spS.db&&spS.db.rotations[rid];if(!spLive(r))return;
-  if(spIsFuture(r)){spS.regMsg={t:'Scheduled — goes on the register '+spDateLong(r.from)+'. Tonight’s specials stay on until then.'+spSwitchNote(r)};spRender();return;}
-  spToRegister(rid,'hand');}
-// The mini's 04:00 job is live (angelis-pos-server-live 678447a, server/specialsswitch.js); the pages
-// back it up from 04:15.
-const spSwitchNote=r=>' Switches automatically at 4am on '+spDateLong(r.from).split(' ')[0]+' (the register server does it; any open Watch Tower page is the backup from 4:15).';
-
-// ── THE START-DATE SWITCH (part 3) ──────────────────────────────────────────────────────────
-// One marker, kv ct_specials_applied = {rid, at, by:'wt'|'mini'|'hand', names}. A rotation is put up
-// AUTOMATICALLY at most once — when it is on now and the marker names another — so a hand edit to the
-// register's Specials afterwards (86-ing one) is never fought. EVERY path that puts a rotation up
-// writes it: the PDF save of an on-now rotation, the button, this page runner, the mini's job.
-// Runners: the mini at 04:00 Chicago (Jarvis, server/specialsswitch.js — primary), and every open
-// Watch Tower page (this, backup) from 04:15 so the mini goes first. ⛔ Never between 00:00 and 04:15:
-// a page left open overnight must not flip the register at midnight, mid-close. A rotation that ends
-// with nothing after it leaves the old specials up (never empty).
-const SP_APPLIED='ct_specials_applied';
-const SP_GATE='04:15';
-async function spMarkApplied(rot,by,list,at){
-  const v={rid:rot.id,at,by,label:rot.label||'',names:list.map(i=>i.name)};
-  try{await spKvWrite(SP_APPLIED,v,at);spS.applied=v;}catch(e){spS.regMsg={bad:true,t:'On the register, but the switch record didn’t save ('+((e&&e.message)||e)+') — the 4am switch may redo it.'};}}
-// The rotation on now: the latest `from` with from ≤ today ≤ to (or no to).
-function spOnNow(db,today){return Object.values((db&&db.rotations)||{}).filter(r=>spLive(r)&&r.from&&r.from<=today&&(!r.to||r.to>=today))
-  .sort((a,b)=>b.from.localeCompare(a.from)||String(b.id).localeCompare(String(a.id)))[0]||null;}
-// Is a switch due? Pure, so it can be checked: an on-now rotation the marker doesn't name, at/after 04:15.
-function spSwitchDue(db,marker,clock){if(!clock||clock.hm<SP_GATE)return null;const r=spOnNow(db,clock.ymd);
-  if(!r||(marker&&marker.rid===r.id))return null;return r;}
-async function spAutoSwitch(){
-  if(spS.autoBusy||!KV_TOKEN())return;spS.autoBusy=true;
-  try{const clock=spChicago();if(clock.hm<SP_GATE)return;
-    const [sp,mk]=await Promise.all([kvGet('ct_specials'),kvGet(SP_APPLIED)]);
-    if(kvFailed(sp)||kvFailed(mk))return;                       // learned nothing — try again next time
-    const db=spMerge(sp&&sp.v,spS.db),marker=(mk&&mk.v)||null;spS.applied=marker;
-    const r=spSwitchDue(db,marker,clock);if(!r)return;
-    await spToRegister(r.id,'wt',r);
-  }catch(e){}finally{spS.autoBusy=false;}}
-setTimeout(()=>{try{spAutoSwitch();}catch(e){}},8000);
-setInterval(()=>{try{spAutoSwitch();}catch(e){}},600000);      // every 10 min, any tab, hidden or not
-function spAppliedHTML(){const a=spS.applied,db=spS.db;if(!db)return '';const clock=spChicago();
-  const due=spSwitchDue(db,a,clock);
-  const by={wt:'a Watch Tower page',mini:'the register server',hand:'hand'}[a&&a.by]||'';
-  const when=a&&a.at?new Date(a.at).toLocaleString('en-US',{timeZone:'America/Chicago',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
-  return (a&&a.rid?`<div style="margin-top:6px;color:var(--text-muted);font-size:12.5px">Last switch: ${esc(a.label||a.rid)} · ${esc(when)} · ${a.by==='hand'?'put on by hand':'automatically, by '+esc(by)}</div>`:'')
-    +(due?`<div style="margin-top:6px;color:#f87171;font-size:13px">⚠ ${esc(due.label||'This rotation')} should be on the register since ${esc(spDateLong(due.from))} 4:15am and isn’t yet. <button onclick="spToRegister('${esc(due.id)}','hand')" ${spS.regBusy?'disabled':''} style="${spBtn()};padding:4px 9px;font-size:12px">Put it on now</button></div>`:'');}
 const spIsFuture=r=>!!(r&&r.from&&r.from>spToday());
 const spIsOn=r=>!!(r&&r.from&&r.from<=spToday()&&(!r.to||r.to>=spToday()));
 function spDateLong(ymd){const a=spYMD(ymd);if(!a)return '';const d=new Date(a.y,a.m-1,a.d);return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]+' '+SP_MONTHS[a.m-1]+' '+a.d;}
@@ -18920,33 +18795,6 @@ function spDateLong(ymd){const a=spYMD(ymd);if(!a)return '';const d=new Date(a.y
 function spUpcoming(db){const t=spToday();
   return Object.values((db&&db.rotations)||{}).filter(r=>spLive(r)&&(!r.to||r.to>=t))
     .sort((a,b)=>(a.from||'9999').localeCompare(b.from||'9999')||String(a.id).localeCompare(String(b.id)));}
-// Vinny 12/05 "wire this up" — he read an empty Specials button as not wired. The empty line says
-// what fills it, and a sheet on screen whose dates include today can go up WITHOUT making the PDF
-// (spPutDraftNow: the same rotation record the PDF save makes, then spToRegister → the same marker).
-const SP_REG_EMPTY='nothing yet — make this week’s sheet below with dates that include today, and when you make the PDF its appetizers and entrées go on here.';
-const spRegSame=(L,N)=>!!(L&&L.list&&N&&N.items&&L.list.length===N.items.length&&L.list.every(w=>N.items.some(n=>n.name===w.name&&n.cents===w.cents)));
-function spDraftReadyNow(d,today){return !!(d&&d.from&&d.to&&d.from<=today&&d.to>=today
-  &&((d.apps||[]).length||(d.entrees||[]).length)&&!spProblems(d).length&&!spRegList(d).err);}
-async function spPutDraftNow(){const d=spDraft();
-  if(spS.busy||spS.regBusy)return;
-  if(!spDraftReadyNow(d,spToday())){spStatus(spProblems(d).join(' ')||'The dates have to include today.',true);spRender();return;}
-  const rid=spSaveRotation(d);if(!rid)return;
-  spStatus('Saved to Upcoming rotations.');
-  await spToRegister(rid,'hand');}
-function spRegHTML(){const d=spDraft(),rot=d.rid&&spS.db&&spS.db.rotations[d.rid];const N=spS.regNow,M=spS.regMsg;
-  const money=c=>(c/100).toFixed(2);
-  const now=!N?'<span style="color:var(--text-muted)">checking…</span>':N.err?'<span style="color:#f87171">couldn’t check</span>'
-    :N.items.length?N.items.map(i=>esc(i.name)+' <span style="color:var(--text-muted)">'+money(i.cents)+'</span>').join(' · ')
-    :'<span style="color:var(--text-muted)">'+(spOnNow(spS.db,spToday())?'nothing':SP_REG_EMPTY)+'</span>';
-  const want=spLive(rot)?spRegList(rot):null;
-  const same=spRegSame(want,N);
-  const draftNow=!!(N&&!N.err&&spDraftReadyNow(d,spToday())&&!spRegSame(spRegList(d),N));
-  return `<div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:12px;background:var(--surface);font-size:13.5px">
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>On the register</b> (Specials button): ${now}</div>${draftNow?`<button onclick="spPutDraftNow()" ${spS.regBusy||spS.busy?'disabled':''} style="${spBtn('var(--accent)')}">Put these on the register now</button>`:''}</div>
-    ${M?`<div style="margin-top:6px;color:${M.bad?'#f87171':'var(--text-dim)'}">${esc(M.t)}</div>`:''}${spAppliedHTML()}
-    ${spLive(rot)&&!same&&!draftNow?(spIsFuture(rot)?`<div style="margin-top:6px;color:var(--text-dim)">${esc(rot.label||'This rotation')} is scheduled — goes on the register ${esc(spDateLong(rot.from))}.</div>`
-      :`<button onclick="spToRegister('${esc(rot.id)}','hand')" ${spS.regBusy?'disabled':''} style="${spBtn()};margin-top:8px">Put ${esc(rot.label||'this rotation')} on the register</button>`):''}
-  </div>`;}
 
 // ── DATABASE EDITS ──────────────────────────────────────────────────────────────────────────
 function spEditStart(id){spS.edit=id||'new';spRender();}
@@ -18994,7 +18842,7 @@ function spHTML(){
 }
 function spRender(){if(activeTab!==SPEC)return;const vp=document.getElementById('viewport');if(!vp)return;
   const a=document.activeElement;if(a&&a.id&&/^sp-/.test(a.id)&&a.tagName!=='BUTTON'&&spS.pulling)return;   // never yank a field out from under typing
-  if(spS.sug&&a&&a.id==='sp-add-'+spS.sug.sec)return;   // nor the suggestion list out from under a pick (a background pull, the register check)
+  if(spS.sug&&a&&a.id==='sp-add-'+spS.sug.sec)return;   // nor the suggestion list out from under a pick (a background pull)
   // Keep the place on a re-render (the 60s pull, a filter, Edit) — the SCROLLER's place, #sp-scroll,
   // not the viewport's (always 0). Switching Make / Database / rotations starts at the top.
   const sc=document.getElementById('sp-scroll'),y=(sc&&spS.shownView===spS.view)?sc.scrollTop:0;
@@ -19066,7 +18914,6 @@ function spMakeHTML(){const d=spDraft();
       ${(!d.from||!d.to)?'<div style="font-size:12.5px;color:#fbbf24;margin-top:6px">Pick both dates — an empty date box can show today’s date in grey.</div>'
         :(String(d.label).trim()!==spLabel(d.from,d.to)?`<div style="font-size:12.5px;color:#fbbf24;margin-top:6px">The date line doesn’t match the dates (${esc(spLabel(d.from,d.to))}). <button onclick="spLabelMatch()" style="${spBtn()};padding:4px 9px;font-size:12px">Use the dates</button></div>`:'')}
     </div>
-    ${spRegHTML()}
     ${rows('apps','Appetizer','app')}${rows('entrees','Entree','entree')}${rows('soups','Special Soup Homemade','soup')}
     <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">
       <button onclick="spReview()" style="${spBtn('var(--accent)')}">Review before printing</button>
@@ -19128,23 +18975,20 @@ function spDbHTML(){const db=spS.db;const q=spNorm(spS.q);if(spS.type==='soup')s
     ${spS.edit==='new'?form():''}
     <div style="font-size:12px;color:var(--text-muted)">${list.length} dish${list.length===1?'':'es'}</div>
     <div>${list.map(row).join('')}</div>`;}
-function spPastHTML(){const L=spUpcoming(spS.db);const N=spS.regNow;
+function spPastHTML(){const L=spUpcoming(spS.db);
   if(!L.length)return '<div style="color:var(--text-dim);margin-top:14px">Nothing scheduled. Each rotation you make a PDF for lands here — make next week’s ahead of time and it waits here until its first day. Rotations drop off after their last day.</div>';
-  const onReg=r=>{const w=spRegList(r);return !!(w.list&&N&&N.items&&w.list.length===N.items.length&&w.list.every(x=>N.items.some(n=>n.name===x.name&&n.cents===x.cents)));};
-  return L.map(r=>{const on=spIsOn(r),fut=spIsFuture(r),reg=onReg(r);
+  return L.map(r=>{const on=spIsOn(r),fut=spIsFuture(r);
     return `<div style="border:${on?'2px solid #4ade80':'1px solid var(--border)'};border-radius:12px;padding:11px;margin-top:10px;background:var(--surface)">
     <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-weight:800">${esc(r.label)}</span>
       <span style="font-size:12px;color:var(--text-muted)">${esc(spDateShort(r.from))}${r.to?' – '+esc(spDateShort(r.to)):''}</span>
       ${on?'<span style="font-size:11px;font-weight:800;color:#052e16;background:#4ade80;border-radius:6px;padding:1px 7px">ON NOW</span>':''}
       ${fut?`<span style="font-size:11px;color:var(--text-muted);border:1px solid var(--border);border-radius:6px;padding:1px 7px">starts ${esc(spDateLong(r.from))}</span>`:''}
-      ${reg?'<span style="font-size:11px;color:#4ade80">✓ on the register</span>':''}
-      <span style="margin-left:auto;display:flex;gap:6px">${on&&!reg&&N&&!N.err?`<button onclick="spToRegister('${esc(r.id)}','hand')" ${spS.regBusy?'disabled':''} style="${spBtn()};padding:5px 10px;font-size:13px">Put on the register</button>`:''}
-      <button onclick="spLoadRotation('${esc(r.id)}',false)" style="${spBtn()};padding:5px 10px;font-size:13px">Open</button>
+      <span style="margin-left:auto;display:flex;gap:6px"><button onclick="spLoadRotation('${esc(r.id)}',false)" style="${spBtn()};padding:5px 10px;font-size:13px">Open</button>
       <button onclick="spLoadRotation('${esc(r.id)}',true)" style="${spBtn()};padding:5px 10px;font-size:13px">Use again</button></span></div>
     <div style="font-size:13px;color:var(--text-dim);margin-top:5px;line-height:1.6">
       ${(r.apps||[]).length?'<b>Apps:</b> '+r.apps.map(x=>esc(x.name)+' '+esc(x.price)).join(' · ')+'<br>':''}
       ${(r.entrees||[]).length?'<b>Entrées:</b> '+r.entrees.map(x=>esc(x.name)+' '+esc(x.price)).join(' · ')+'<br>':''}
-      ${(r.soups||[]).length?'<b>Soup:</b> '+r.soups.map(x=>esc(x.name)+' '+esc(x.price)).join(' · '):''}</div></div>`;}).join('')+(spS.regMsg&&spS.view==='past'?`<div style="margin-top:8px;font-size:13px;color:${spS.regMsg.bad?'#f87171':'var(--text-dim)'}">${esc(spS.regMsg.t)}</div>`:'');}
+      ${(r.soups||[]).length?'<b>Soup:</b> '+r.soups.map(x=>esc(x.name)+' '+esc(x.price)).join(' · '):''}</div></div>`;}).join('');}
 
 // ── XMAS EVE: pickup time sheet ───────────────────────────────────
 // Fills itself from the catering orders for Dec 24. Hot/cold marks, notes and hand-added pickups live

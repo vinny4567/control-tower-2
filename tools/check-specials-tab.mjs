@@ -34,8 +34,8 @@ const grabConst = (src, name) => {
   return src.slice(i, src.indexOf(';', j) + 1) + '\n';
 };
 const FNS = ['spNorm', 'spKey', 'spPrice', 'spDelivery', 'spCSV', 'spYMD', 'spLabel', 'spFileName', 'spDateShort', 'spMerge', 'spSig', 'spCount',
-  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spRegList', 'spRegPatch', 'spUpcoming', 'spDateLong', 'spOnNow', 'spSwitchDue', 'spChicago', 'spSugFilter', 'spDraftReadyNow'];
-const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_REG_CAT', 'spRegKey', 'spIsFuture', 'spIsOn', 'SP_GATE', 'SP_REG_EMPTY', 'spRegSame', 'SP_MONTHS', 'SP_FIT', 'SP_ITEM_GAP_MIN', 'spSoupOnePrice', 'SP_BOTTOM', 'SP_PAGE'];
+  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spUpcoming', 'spDateLong', 'spChicago', 'spSugFilter'];
+const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'spIsFuture', 'spIsOn', 'SP_MONTHS', 'SP_FIT', 'SP_ITEM_GAP_MIN', 'spSoupOnePrice', 'SP_BOTTOM', 'SP_PAGE'];
 const build = (src) => new Function(`
   const spS={db:null,draft:null};let saved=0;function spToday(){return '2026-12-05';}function spSave(){saved++;} function spDraftSave(){}
   ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => grab(src, f)).join('')}
@@ -198,32 +198,6 @@ const checks = (B) => {
   t('…different prices: a price under each soup', dt.filter((o) => o.t === '5.95').length === 1 && dt.filter((o) => o.t === '6.95').length === 1
     && dt.find((o) => o.t === '5.95').y < dt.find((o) => o.t === 'Chowder').y && dt.find((o) => o.t === 'Bisque').y < dt.find((o) => o.t === '5.95').y);
   t('…one soup: its own price', B.spSoupOnePrice([{ price: '5.95' }]) === false && B.spSoupOnePrice([{ price: '5.95' }, { price: '5.95' }]) === true && B.spSoupOnePrice([{ price: '5.95' }, { price: '6.95' }]) === false);
-  // ── the register's Specials button ──
-  const rotR = { apps: [{ name: ' Crab  Cakes ', price: '19.95' }], entrees: [{ name: 'Veal Pesto', price: '32.95' }, { name: 'crab cakes', price: '1' }], soups: [{ name: 'Chowder', price: '5.95' }] };
-  const RL = B.spRegList(rotR);
-  t('register list: apps + entrées, names tidied, dine-in cents, soup left off, a repeated name once', RL.list && RL.list.length === 2 && RL.list[0].name === 'Crab Cakes' && RL.list[0].cents === 1995 && RL.list[1].cents === 3295, RL);
-  t('⛔ a blank dish name never goes to the register', !!B.spRegList({ apps: [{ name: '  ', price: '17.95', desc: 'Sauteed in Garlic & Oil' }], entrees: [] }).err);
-  t('⛔ …nor a dish with no price', !!B.spRegList({ apps: [], entrees: [{ name: 'X', price: '' }] }).err);
-  t('…nor an empty rotation', !!B.spRegList({ apps: [], entrees: [], soups: [{ name: 'Soup', price: '5.95' }] }).err);
-  const LIVE = { v: 1, at: 100, base: 'b', deleted: ['m:Pasta:OLD'], groups: { g: 1 }, buttons: { v: 1 },
-    added: [{ cat: 'Pasta', name: 'Gnocchi', cents: 1800 }, { cat: 'Specials', name: 'Old One', cents: 2995 }, { cat: 'Specials', name: 'Old Nowhere', cents: 100 }, { cat: 'Specials', name: 'Veal Pesto', cents: 3495 }],
-    items: { 'm:Pasta:Gnocchi': { printers: ['Main'] }, 'm:Chicken:X': { cents: 999 }, 'm:Specials:Old One': { printers: ['Salad'] }, 'm:Specials:Old Nowhere': { printers: [] }, 'm:Specials:Veal Pesto': { printers: ['Pizza'] } } };
-  const NI = [{ cat: 'Pasta', name: 'Gnocchi', cents: 1800 }, { cat: 'Specials', name: 'Old One', cents: 2995 }, { cat: 'Specials', name: 'Old Nowhere', cents: 100 }, { cat: 'Specials', name: 'Veal Pesto', cents: 3495 }];
-  const RT = { 'm:Pasta:Gnocchi': ['Main'], 'm:Specials:Old One': ['Salad'], 'm:Specials:Old Nowhere': [], 'm:Specials:Veal Pesto': ['Pizza'], 'm:Seafood:Y': ['Main'] };
-  const snap = JSON.stringify([LIVE, NI, RT]);
-  const P = B.spRegPatch(LIVE, NI, RT, RL.list);
-  const spA = P.live.added.filter((a) => a.cat === 'Specials');
-  t('⛔ the register\'s Specials become exactly the rotation (old ones gone)', JSON.stringify(spA) === JSON.stringify([{ cat: 'Specials', name: 'Crab Cakes', cents: 1995 }, { cat: 'Specials', name: 'Veal Pesto', cents: 3295 }]), spA);
-  t('⛔ nothing outside Specials is touched (added, items, routing, the rest of the blob)', JSON.stringify(P.live.added.filter((a) => a.cat !== 'Specials')) === JSON.stringify([{ cat: 'Pasta', name: 'Gnocchi', cents: 1800 }])
-    && JSON.stringify(P.live.items['m:Pasta:Gnocchi']) === '{"printers":["Main"]}' && P.live.items['m:Chicken:X'].cents === 999 && P.routing['m:Pasta:Gnocchi'][0] === 'Main' && P.routing['m:Seafood:Y'][0] === 'Main'
-    && P.live.deleted[0] === 'm:Pasta:OLD' && P.live.groups.g === 1 && P.live.buttons.v === 1 && P.live.base === 'b' && P.newItems[0].name === 'Gnocchi');
-  t('a dish staying on keeps its kitchen route (Veal Pesto → Pizza), at the NEW price', P.live.items['m:Specials:Veal Pesto']?.printers?.[0] === 'Pizza' && spA[1].cents === 3295);
-  t('a new dish gets no route = the register\'s Main default, same as a hand-added special', !P.live.items['m:Specials:Crab Cakes'] && !('m:Specials:Crab Cakes' in P.routing));
-  t('a dish coming off: off the register\'s items, but its route stays for next time', !P.live.items['m:Specials:Old One'] && P.routing['m:Specials:Old One'][0] === 'Salad');
-  t('⛔ …except an explicit "prints nowhere", which is dropped so it can\'t come back silently', !('m:Specials:Old Nowhere' in P.routing) && !P.live.items['m:Specials:Old Nowhere']);
-  t('the back office list matches the register', JSON.stringify(P.newItems.filter((a) => a.cat === 'Specials')) === JSON.stringify(spA));
-  t('the inputs are not mutated', JSON.stringify([LIVE, NI, RT]) === snap);
-  t('register key = the register\'s own m:Specials:<name>', B.spRegKey('Veal Pesto') === 'm:Specials:Veal Pesto' && B.SP_REG_CAT === 'Specials');
   t('⛔ dates are required (Safari shows today in an EMPTY date box)', B.spProblems({ ...d, from: '' }).some((x) => /From and To/.test(x)));
   // ── upcoming rotations (today = 2026-12-05 in this check) ──
   const RR = { rotations: {
@@ -238,33 +212,11 @@ const checks = (B) => {
   t('…ended rotations are still STORED (the dish history reads them)', !!RR.rotations.past);
   t('on now = started and not ended (the last day counts)', B.spIsOn(RR.rotations.now) && B.spIsOn(RR.rotations.open) && !B.spIsOn(RR.rotations.next) && !B.spIsOn(RR.rotations.past));
   t('future = starts after today', B.spIsFuture(RR.rotations.next) && B.spIsFuture(RR.rotations.soon) && !B.spIsFuture(RR.rotations.now));
-  // ── the start-date switch ──
-  const SW = { rotations: { a: { id: 'a', from: '2026-12-01', to: '2026-12-20', at: 9 }, b: { id: 'b', from: '2026-12-08', to: '2026-12-27', at: 9 }, x: { id: 'x', from: '2026-12-09', gone: true, at: 3 } } };
-  t('on now = the LATEST start that has begun (Dec 8: b, not a)', B.spOnNow(SW, '2026-12-08').id === 'b' && B.spOnNow(SW, '2026-12-07').id === 'a' && B.spOnNow(SW, '2026-12-28') === null);
-  t('⛔ nothing switches before 4:15am Chicago (a page left open overnight must not flip it mid-close)', B.spSwitchDue(SW, { rid: 'a' }, { ymd: '2026-12-08', hm: '04:14' }) === null && B.spSwitchDue(SW, { rid: 'a' }, { ymd: '2026-12-08', hm: '00:05' }) === null);
-  t('…from 4:15 on its first day it is due', (B.spSwitchDue(SW, { rid: 'a' }, { ymd: '2026-12-08', hm: '04:15' }) || {}).id === 'b');
-  t('⛔ a rotation the marker already names is never put up again (a hand edit afterwards is not fought)', B.spSwitchDue(SW, { rid: 'b' }, { ymd: '2026-12-10', hm: '12:00' }) === null);
-  t('no marker yet → due (the runner then only RECORDS it if the register already matches)', (B.spSwitchDue(SW, null, { ymd: '2026-12-10', hm: '12:00' }) || {}).id === 'b');
-  t('a rotation that ended with nothing after it → nothing due (old specials stay up)', B.spSwitchDue(SW, { rid: 'b' }, { ymd: '2026-12-28', hm: '12:00' }) === null);
   const c1 = B.spChicago(new Date('2026-12-08T10:15:00Z')), c2 = B.spChicago(new Date('2026-12-08T05:59:00Z'));
-  t('the clock is Chicago\'s whatever the device\'s (10:15Z = 04:15 Dec 8; 05:59Z = 23:59 Dec 7)', c1.ymd === '2026-12-08' && c1.hm === '04:15' && c2.ymd === '2026-12-07' && c2.hm === '23:59', [c1, c2]);
+  t('today is Chicago\'s whatever the device\'s (10:15Z = 04:15 Dec 8; 05:59Z = 23:59 Dec 7)', c1.ymd === '2026-12-08' && c1.hm === '04:15' && c2.ymd === '2026-12-07' && c2.hm === '23:59', [c1, c2]);
   const NAMES = ['Scallops Carciofe', 'Scallops Piccata', 'Chicken Moscato', 'Crab Cakes'];
   t('suggestions: any-case substring ("sCaL" → both scallops; "moscato" → Chicken Moscato; empty → all)', JSON.stringify(B.spSugFilter(NAMES, 'sCaL')) === '["Scallops Carciofe","Scallops Piccata"]' && B.spSugFilter(NAMES, 'moscato')[0] === 'Chicken Moscato' && B.spSugFilter(NAMES, '').length === 4);
-  // ── empty register + "Put these on the register now" (Vinny 12/05 "wire this up"; today = 2026-12-05) ──
-  const DN = { from: '2026-12-01', to: '2026-12-20', label: 'December 1 - December 20', apps: [{ name: 'Crab Cakes', price: '19.95' }], entrees: [{ name: 'Veal Pesto', price: '34.95' }], soups: [] };
-  t('⛔ the empty line tells him what fills it', B.SP_REG_EMPTY === 'nothing yet — make this week’s sheet below with dates that include today, and when you make the PDF its appetizers and entrées go on here.');
-  t('a sheet on screen whose dates include today, with dishes, no problems → the button', B.spDraftReadyNow(DN, '2026-12-05') === true);
-  t('…its first and last day count', B.spDraftReadyNow({ ...DN, from: '2026-12-05' }, '2026-12-05') && B.spDraftReadyNow({ ...DN, to: '2026-12-05' }, '2026-12-05'));
-  t('⛔ …not a sheet that starts later (that one is only scheduled)', B.spDraftReadyNow({ ...DN, from: '2026-12-06' }, '2026-12-05') === false);
-  t('⛔ …not a sheet that already ended', B.spDraftReadyNow({ ...DN, to: '2026-12-04' }, '2026-12-05') === false);
-  t('⛔ …not with a date missing (Safari shows today in an EMPTY box)', B.spDraftReadyNow({ ...DN, to: '' }, '2026-12-05') === false && B.spDraftReadyNow({ ...DN, from: '' }, '2026-12-05') === false);
-  t('⛔ …not with no dishes (soup only)', B.spDraftReadyNow({ ...DN, apps: [], entrees: [], soups: [{ name: 'Soup', price: '5.95' }] }, '2026-12-05') === false);
-  t('⛔ …not when the sheet has a problem (a dish with no price)', B.spDraftReadyNow({ ...DN, entrees: [{ name: 'Veal Pesto', price: '' }] }, '2026-12-05') === false);
-  t('⛔ …nor any problem the PDF would refuse (no date line; a soup with no price)', B.spDraftReadyNow({ ...DN, label: ' ' }, '2026-12-05') === false && B.spDraftReadyNow({ ...DN, soups: [{ name: 'Soup', price: '' }] }, '2026-12-05') === false);
-  const RS = B.spRegList(DN);
-  t('the button hides once the register already holds exactly these', B.spRegSame(RS, { items: [{ name: 'Veal Pesto', cents: 3495 }, { name: 'Crab Cakes', cents: 1995 }] }) === true
-    && B.spRegSame(RS, { items: [{ name: 'Veal Pesto', cents: 3295 }, { name: 'Crab Cakes', cents: 1995 }] }) === false && B.spRegSame(RS, { items: [] }) === false);
-  t('"goes on the register Tuesday December 8"', B.spDateLong('2026-12-08') === 'Tuesday December 8', B.spDateLong('2026-12-08'));
+  t('"starts Tuesday December 8"', B.spDateLong('2026-12-08') === 'Tuesday December 8', B.spDateLong('2026-12-08'));
   return r;
 };
 
@@ -290,22 +242,10 @@ const MUT = [
   ['extra dish overwrites the sheet row', "const id=spKey(x.type,x.name);if(items[id])return;", "const id=spKey(x.type,x.name);"],
   ['draft from a dropped rotation resurrects it', "(d.rid&&!SPEC_DROPPED_ROTATIONS.includes(d.rid))?d.rid:", "d.rid?d.rid:"],
   ['fix overwrites hand edits', "if(cur&&(+cur.at||0)>=2)return;", "if(false)return;"],
-  ['blank name allowed to the register', "if(!name)return {err:'a dish has no name'};", ""],
-  ['old Specials kept on the register', ".filter(a=>!isSp(a)).concat(list.map(mk))},", ".concat(list.map(mk))},"],
-  ['prints-nowhere route inherited', "if(Array.isArray(R[k])&&!R[k].length)delete R[k];", ""],
-  ['staying dish loses its route', "if(own(R,k))items[k]={...(items[k]||{}),printers:R[k]||[]};else unroute(k);", "unroute(k);"],
-  ['other categories wiped from the back office list', "newItems:(newItems||[]).filter(a=>!isSp(a)).concat(list.map(mk))", "newItems:list.map(mk)"],
   ['dates not required', "if(!d.from||!d.to)p.push(", "if(false)p.push("],
   ['ended rotations listed', "filter(r=>spLive(r)&&(!r.to||r.to>=t))", "filter(r=>spLive(r))"],
   ['upcoming sorted latest first', "(a.from||'9999').localeCompare(b.from||'9999')", "(b.from||'').localeCompare(a.from||'')"],
   ['last day not counted as on', "(!r.to||r.to>=spToday())", "(!r.to||r.to>spToday())"],
-  ['runner not gated', "if(!clock||clock.hm<SP_GATE)return null;", "if(!clock)return null;"],
-  ['marker ignored', "if(!r||(marker&&marker.rid===r.id))return null;", "if(!r)return null;"],
-  ['on now picks the EARLIEST start', ".sort((a,b)=>b.from.localeCompare(a.from)||", ".sort((a,b)=>a.from.localeCompare(b.from)||"],
-  ['put-now ignores the start date', "d.from<=today&&d.to>=today", "d.to>=today"],
-  ['put-now: the last day not counted', "d.from<=today&&d.to>=today", "d.from<=today&&d.to>today"],
-  ['put-now ignores the sheet\'s problems', "&&!spProblems(d).length&&!spRegList(d).err);}", "&&!spRegList(d).err);}"],
-  ['register "same" ignores the price', "N.items.some(n=>n.name===w.name&&n.cents===w.cents)", "N.items.some(n=>n.name===w.name)"],
   ['soup price lost a line', "if(!one||i===menu.soups.length-1){y-=20;T(s.price,'italic',13);}", "if(!one||i===menu.soups.length-1){T(s.price,'italic',13);}"],
   ['soup price printed under every soup again', "if(!one||i===menu.soups.length-1){y-=20;", "if(true){y-=20;"],
   ['soups merged even at different prices', "soups.every(x=>x.price===soups[0].price)", "soups.every(x=>true)"],
@@ -353,37 +293,44 @@ ok('⛔ …but soup RECORDS stay for the template\'s soup picker (the suggestion
 ok('the native datalists are gone (Safari showed no hover highlight)', !/<datalist|list="sp-dl-/.test(SRC.slice(SRC.indexOf('const SPEC_SHEET'), SRC.indexOf('// ── XMAS EVE: pickup time sheet')).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')));
 ok('…our own list: rows light up on hover AND on ↑/↓ (.on), readable (dark text on the accent)', /\.sp-sug-row:hover,\.sp-sug-row\.on\{background:var\(--accent\);color:#111\}/.test(SRC) && /onmouseenter="spSugHi\('\$\{sec\}',\$\{i\},false\)"/.test(SRC));
 ok('⛔ rows pick on MOUSEDOWN with preventDefault (the field\'s blur can\'t close the list first)', /onmousedown="event\.preventDefault\(\);spSugPick\('\$\{sec\}',\$\{i\}\)"/.test(SRC));
-ok('⛔ a re-render (pull, register check) never wipes the open list', /if\(spS\.sug&&a&&a\.id==='sp-add-'\+spS\.sug\.sec\)return;/.test(SRC));
+ok('⛔ a re-render (a background pull) never wipes the open list', /if\(spS\.sug&&a&&a\.id==='sp-add-'\+spS\.sug\.sec\)return;/.test(SRC));
 ok('…~10 rows tall and scrolling', /max-height:\$\{SP_SUG_ROWS\*35\}px;overflow-y:auto/.test(SRC) && /const SP_SUG_ROWS=10;/.test(SRC));
 ok('Vinny 12/05 "get rid of all these": no soup quick-pick buttons on Make (default chowder included)', !/soupQuick|spAddSoupOpt|soupOpts/.test(SRC));
 
 ok('"Clear all" sits right after the Upcoming rotations tab, only on Make, plain style', /\$\{tab\('past','Upcoming rotations'\+\(db\?' \('\+nr\+'\)':''\)\)\}\$\{db&&spS\.view==='make'\?`<button onclick="spFresh\(\)" style="\$\{spBtn\(\)\}">Clear all<\/button>`:''\}/.test(SRC));
 ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start fresh/.test(SRC) && /confirm\('Clear all\? What is on screen now is cleared \(saved rotations stay in Upcoming rotations\)\.'\)/.test(SRC));
 
-// ── REGISTER WIRING ──
-{
-  const fn = (n) => { const i = SRC.indexOf('async function ' + n + '('); return i < 0 ? '' : SRC.slice(i, SRC.indexOf('\n}', SRC.indexOf('finally', i)) + 2); };
-  const TR = fn('spToRegister');
-  ok('⛔ the register write refuses if ANY of the three reads failed (a failed read is not an empty one)', /\[lv,ni,rt\]\.some\(kvFailed\)\)throw/.test(TR) && TR.indexOf('some(kvFailed)') < TR.indexOf('spKvWrite('));
-  ok('⛔ …and never goes through kvPush/posLiveSoon/posBuildLive (they rebuild the WHOLE overlay from this device)', TR.length > 200 && !/kvPush\(|posLiveSoon\(|posBuildLive\(/.test(TR));
-  ok('…the published blob\'s at always goes up (newest-wins on the mini)', /P\.live\.at=posLiveAt=Math\.max\(now,\(\+lv\.v\.at\|\|0\)\+1,\(posLiveAt\|\|0\)\+1\)/.test(TR));
-  ok('…the rotation goes up after the PDF save, via spAfterSave; one that starts later is only SCHEDULED', /const rid=spSaveRotation\(d\);/.test(SRC) && /setTimeout\(\(\)=>spAfterSave\(rid\),0\)/.test(SRC)
-    && /if\(spIsFuture\(r\)\)\{spS\.regMsg=\{t:'Scheduled — goes on the register '\+spDateLong\(r\.from\)/.test(SRC) && !/r\.from>spToday\(\)&&!confirm\(/.test(SRC));
-  ok('⛔ every put-up writes the switch marker, AFTER the publish', /await posPublishSend\(P\.live\);[\s\S]{0,600}await spMarkApplied\(rot,by,L\.list,now\);/.test(TR));
-  const AS = fn('spAutoSwitch');
-  ok('⛔ the page runner: gated at 04:15, skips on any failed read, goes through spToRegister as \'wt\'', /if\(clock\.hm<SP_GATE\)return;/.test(AS) && /if\(kvFailed\(sp\)\|\|kvFailed\(mk\)\)return;/.test(AS) && /await spToRegister\(r\.id,'wt',r\);/.test(AS) && /const SP_APPLIED='ct_specials_applied';\nconst SP_GATE='04:15';/.test(SRC));
-  ok('…runs on every page, at load and every 10 minutes', /setTimeout\(\(\)=>\{try\{spAutoSwitch\(\);\}catch\(e\)\{\}\},8000\);/.test(SRC) && /setInterval\(\(\)=>\{try\{spAutoSwitch\(\);\}catch\(e\)\{\}\},600000\);/.test(SRC));
-  ok('the scheduled message promises 4am (the mini\'s job is live, 678447a)', /const spSwitchNote=r=>' Switches automatically at 4am on '\+spDateLong\(r\.from\)\.split\(' '\)\[0\]\+' \(the register server does it; any open Watch Tower page is the backup from 4:15\)\.';/.test(SRC) && /\+spSwitchNote\(r\)\};/.test(SRC));
-  ok('the hand paths say so (by \'hand\')', /spToRegister\(rid,'hand'\);\}/.test(SRC) && (SRC.match(/onclick="spToRegister\('\$\{esc\([a-z.]+\)\}','hand'\)"/g) || []).length === 3);
-  const PN = (() => { const i = SRC.indexOf('async function spPutDraftNow('); return i < 0 ? '' : SRC.slice(i, SRC.indexOf('\nfunction ', i)); })();
-  ok('⛔ "Put these on the register now" saves the rotation EXACTLY like the PDF save, then puts it up by hand (same marker)', /const rid=spSaveRotation\(d\);if\(!rid\)return;/.test(PN) && /await spToRegister\(rid,'hand'\);\}/.test(PN)
-    && PN.indexOf('spSaveRotation(d)') < PN.indexOf('spToRegister(') && /if\(!spDraftReadyNow\(d,spToday\(\)\)\)/.test(PN));
-  ok('…the button sits beside the line, only when the sheet is ready, the register was read, and it differs', /const draftNow=!!\(N&&!N\.err&&spDraftReadyNow\(d,spToday\(\)\)&&!spRegSame\(spRegList\(d\),N\)\);/.test(SRC)
-    && /\(Specials button\): \$\{now\}<\/div>\$\{draftNow\?`<button onclick="spPutDraftNow\(\)"[^`]*>Put these on the register now<\/button>`:''\}/.test(SRC));
-  ok('…and the old "Put <rotation> on" button steps aside for it (never two buttons)', /\$\{spLive\(rot\)&&!same&&!draftNow\?/.test(SRC));
-  ok('⛔ the empty line reads "nothing yet — …" when no rotation is on now, plain "nothing" when one is', /'<span style="color:var\(--text-muted\)">'\+\(spOnNow\(spS\.db,spToday\(\)\)\?'nothing':SP_REG_EMPTY\)\+'<\/span>'/.test(SRC));
-  ok('the tab shows what the register has (read only)', /On the register<\/b> \(Specials button\)/.test(SRC) && /async function spRegLoad\(\)/.test(SRC));
+// ── NOT ON THE REGISTER (Vinny 12/06: "forget wiring it up to be on the register i changed my mind on that") ──
+// The Specials tab writes ONLY ct_specials. Pinned on the module's CODE (comment lines stripped, so a
+// comment naming a key can't pass or fail it), and mutant-proved below.
+const regChecks = (src) => {
+  const mod = src.slice(src.indexOf('const SPEC_SHEET'), src.indexOf('// ── XMAS EVE: pickup time sheet')).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  const r = [];
+  const T = (n, c) => r.push([n, c]);
+  T('⛔ the Specials tab names no register store (ct_pos_live / POS_LIVE_KEY / ct_pos_new_items / ct_pos_routing / ct_specials_applied)', mod.length > 20000 && !/ct_pos_|POS_LIVE_KEY|ct_specials_applied/.test(mod));
+  T('⛔ …calls nothing that publishes or mirrors to the registers (posPublishSend, posPublish, posLiveSoon, posBuildLive, kvSendMini, miniPoke)', !/posPublishSend|posPublish\(|posLiveSoon|posBuildLive|kvSendMini|miniPoke/.test(mod));
+  T('⛔ …its only kv writes are kvPush(\'ct_specials\') — no hand-rolled POST', (mod.match(/kvPush\(/g) || []).length === (mod.match(/kvPush\('ct_specials',/g) || []).length && !/method:'POST'/.test(mod));
+  T('⛔ …and nothing runs on a timer in the background (the 4:15 runner is gone)', !/setInterval\(/.test(mod) && !/spAutoSwitch|spToRegister|spPutDraftNow|spAfterSave/.test(mod));
+  T('no "On the register" line, no "Put … on the register" buttons, no 4am message', !/On the register<\/b>|on the register now|Put on the register|Switches automatically at 4am|✓ on the register/.test(mod));
+  T('the PDF save still saves the rotation (Upcoming + scheduling stay)', /spSaveRotation\(d\);\n    spS\.pdf=\{url:URL\.createObjectURL\(blob\)/.test(mod) && /PDF ready and the rotation is saved to Upcoming rotations\./.test(mod));
+  return r;
+};
+for (const [n, c] of regChecks(SRC)) ok(n, c);
+const REGMUT = [
+  ['the PDF save writes the register again', "spSaveRotation(d);\n    spS.pdf=", "spSaveRotation(d);kvPush('ct_pos_new_items',[],1);\n    spS.pdf="],
+  ['a hand-rolled POST to the store', "function spSave(){spSaveLocal();", "function spSave(){fetch(KV_URL+'x',{method:'POST'});spSaveLocal();"],
+  ['the blob published from the tab', "function spSave(){spSaveLocal();", "function spSave(){posPublishSend({});spSaveLocal();"],
+  ['a background runner back', "function spSave(){spSaveLocal();", "setInterval(()=>{},600000);function spSave(){spSaveLocal();"],
+  ['the marker written', "function spSave(){spSaveLocal();", "function spSave(){kvGet('ct_specials_applied');spSaveLocal();"],
+];
+let rk = 0;
+for (const [name, a, b] of REGMUT) {
+  if (!SRC.includes(a)) { bad++; console.log('  FAIL  mutant anchor missing: ' + name); continue; }
+  const red = regChecks(SRC.replace(a, b)).some(([, c]) => !c);
+  if (red) rk++; else bad++;
+  console.log((red ? '  ok  ' : '  FAIL') + '  mutant killed: ' + name);
 }
+console.log(`  ${rk}/${REGMUT.length} not-on-the-register mutants killed`);
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);
