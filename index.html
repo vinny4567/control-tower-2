@@ -989,6 +989,7 @@ function saveCfg(){localStorage.setItem(KEY,JSON.stringify(cfg))}
 const DASH='dashboard';
 const ONLINE='online';
 const XMAS='xmas';
+const SPEC='specials';
 const MAIL='mailbox';
 const DOCS='docs';
 const WED='weddings';
@@ -4416,6 +4417,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState!==
   if(activeTab===WED){wedMetaPull();wedFetchFeed();if(wed.pane==='sheet')wedSheetPull();if(wed.view==='list')wedPullSync();}
   else if(typeof LIQ!=='undefined'&&activeTab===LIQ)liqPull();
   else if(typeof BANK!=='undefined'&&activeTab===BANK)bankPull();
+  else if(typeof SPEC!=='undefined'&&activeTab===SPEC)spPull(false);
   else if(activeTab===DOCS)docsPullSync();
 });
 function wedMetaSet(id,field,val){
@@ -5988,7 +5990,7 @@ function renderTabs(){const list=document.getElementById('tab-list');
   // FIRST in the DOM. The scroll-into-view below has to skip it, or opening split
   // yanks the bar to the far left and hides the tab you are actually on. That was
   // free while this lived at the end, and it is the only thing the move broke.
-  list.innerHTML=`<div class="tab tab-split ${splitState().on?'active':''}" onclick="splitToggle()" title="Split screen — keep a second tab open beside this one">▥</div>`+`<div class="tab ${activeTab===DASH?'active':''}" onclick="switchTab('${DASH}')">📊 Dashboard</div>`+`<div class="tab ${activeTab===MAIL?'active':''}" onclick="switchTab('${MAIL}')">📧 Email</div>`+`<div class="tab ${activeTab===DOCS?'active':''}" onclick="switchTab('${DOCS}')">📝 Docs</div>`+cfg.panels.map(p=>{const t=`<div class="tab ${activeTab===p.id?'active':''}" onclick="switchTab(${p.id})">${esc(p.name)}</div>`;return p.id===4?t+`<div class="tab ${activeTab===WED?'active':''}" onclick="switchTab('${WED}')">💍 Weddings</div>`:t;}).join('')+`<div class="tab ${activeTab===LIQ?'active':''}" onclick="switchTab('${LIQ}')">🥃 Liquor</div>`+`<div class="tab ${activeTab===BANK?'active':''}" onclick="switchTab('${BANK}')">🏦 Banking</div>`+`<div class="tab ${activeTab===POS?'active':''}" onclick="switchTab('${POS}')">🍽️ POS</div>`+`<div class="tab ${activeTab===XMAS?'active':''}" onclick="switchTab('${XMAS}')">🎄 Xmas Eve</div>`+`<div class="tab ${activeTab===ONLINE?'active':''}" onclick="switchTab('${ONLINE}')">🤖 Jarvis</div>`+`<div class="tab tab-add" onclick="openSettings()" title="Add panel">＋</div>`;tabBarInit();
+  list.innerHTML=`<div class="tab tab-split ${splitState().on?'active':''}" onclick="splitToggle()" title="Split screen — keep a second tab open beside this one">▥</div>`+`<div class="tab ${activeTab===DASH?'active':''}" onclick="switchTab('${DASH}')">📊 Dashboard</div>`+`<div class="tab ${activeTab===MAIL?'active':''}" onclick="switchTab('${MAIL}')">📧 Email</div>`+`<div class="tab ${activeTab===DOCS?'active':''}" onclick="switchTab('${DOCS}')">📝 Docs</div>`+cfg.panels.map(p=>{const t=`<div class="tab ${activeTab===p.id?'active':''}" onclick="switchTab(${p.id})">${esc(p.name)}</div>`;return p.id===4?t+`<div class="tab ${activeTab===WED?'active':''}" onclick="switchTab('${WED}')">💍 Weddings</div>`:t;}).join('')+`<div class="tab ${activeTab===LIQ?'active':''}" onclick="switchTab('${LIQ}')">🥃 Liquor</div>`+`<div class="tab ${activeTab===BANK?'active':''}" onclick="switchTab('${BANK}')">🏦 Banking</div>`+`<div class="tab ${activeTab===POS?'active':''}" onclick="switchTab('${POS}')">🍽️ POS</div>`+`<div class="tab ${activeTab===XMAS?'active':''}" onclick="switchTab('${XMAS}')">🎄 Xmas Eve</div>`+`<div class="tab ${activeTab===SPEC?'active':''}" onclick="switchTab('${SPEC}')">🍝 Specials</div>`+`<div class="tab ${activeTab===ONLINE?'active':''}" onclick="switchTab('${ONLINE}')">🤖 Jarvis</div>`+`<div class="tab tab-add" onclick="openSettings()" title="Add panel">＋</div>`;tabBarInit();
   renderPhoneBar();
   // keep the active tab in view for wheel-only mice
   setTimeout(()=>{const a=document.querySelector('#tab-list .tab.active:not(.tab-split)');if(a&&a.scrollIntoView)a.scrollIntoView({block:'nearest',inline:'nearest'});tabNavSync()},30);}
@@ -6002,7 +6004,7 @@ const PHONE_PINS=[DASH,MAIL,1,'pos'];   // 1 = the Schedule panel; change these 
 function phoneTabs(){
   const out=[{id:DASH,emoji:'📊',name:'Dashboard'},{id:MAIL,emoji:'📧',name:'Email'},{id:DOCS,emoji:'📝',name:'Docs'}];
   cfg.panels.forEach(p=>{out.push({id:p.id,emoji:p.emoji||'🔗',name:p.name||'Panel'});if(p.id===4)out.push({id:WED,emoji:'💍',name:'Weddings'});});
-  return out.concat([{id:LIQ,emoji:'🥃',name:'Liquor'},{id:BANK,emoji:'🏦',name:'Banking'},{id:POS,emoji:'🍽️',name:'POS'},{id:XMAS,emoji:'🎄',name:'Xmas Eve'},{id:ONLINE,emoji:'🤖',name:'Jarvis'}]);
+  return out.concat([{id:LIQ,emoji:'🥃',name:'Liquor'},{id:BANK,emoji:'🏦',name:'Banking'},{id:POS,emoji:'🍽️',name:'POS'},{id:XMAS,emoji:'🎄',name:'Xmas Eve'},{id:SPEC,emoji:'🍝',name:'Specials'},{id:ONLINE,emoji:'🤖',name:'Jarvis'}]);
 }
 function renderPhoneBar(){
   const bar=document.getElementById('phone-bar'),more=document.getElementById('phone-more'),title=document.getElementById('phone-title');
@@ -7689,6 +7691,7 @@ function renderViewport(){
   // Cmd+P prints the Xmas Eve sheet only while its tab is open, and only then sideways.
   document.body.classList.toggle('xmas-on',activeTab===XMAS);document.getElementById('xm-page').textContent=activeTab===XMAS?'@page{size:landscape;margin:8mm}':'';
   if(activeTab===XMAS){document.getElementById('viewport').innerHTML='<div class="xm" id="xm-body"></div>';xmPaint();return}
+  if(activeTab===SPEC){document.getElementById('viewport').innerHTML=spHTML();return}
   if(activeTab===WED){document.getElementById('viewport').innerHTML=wedHTML();wedInit();return}if(activeTab===DOCS){docsSetNS('ct_docs');docsPullSync();document.getElementById('viewport').innerHTML=docsHTML();return}if(activeTab===MAIL){document.getElementById('viewport').innerHTML=mailHTML();restoreGmailListScroll();mailAcctsRestore();return}if(activeTab===LIQ){document.getElementById('viewport').innerHTML=liqHTML();return}if(activeTab===BANK){document.getElementById('viewport').innerHTML=bankHTML();return}
    if(activeTab===POS){document.getElementById('viewport').innerHTML=posHTML();posDriftCheck();return}if(activeTab===ONLINE){document.getElementById('viewport').innerHTML=onlineHTML();renderChat();if(ordersKey())loadCmdConsole();return}if(activeTab===DASH){const vp=document.getElementById('viewport');
    // EVERY scroller on the dash must be listed here. This rebuilds the whole tab, and the Gmail
@@ -18414,6 +18417,417 @@ function posHTML(){
     </div></div>`;
 }
 
+// ── 🍝 SPECIALS: the database of every special + the print template maker (Vinny 12/05) ──
+// "i want to build the template maker in the watch tower in a new tab called specials, its going
+// to have a database of all our specials".
+// Data: ONE kv key `ct_specials` = {items:{id:item}, rotations:{id:rotation}}, merged PER RECORD by
+// `at` (newest wins) — never whole-blob, so the office and the iPad editing at the same time can't
+// wipe each other's dishes. Every pull merges and, if this device holds anything newer than the
+// store, pushes the merge back up (the same self-heal as the Liquor tab).
+//   item     {id, type:'app'|'entree'|'soup', name, desc, price:'28.95', sheetId?, retired?, src, at}
+//   rotation {id, from:'YYYY-MM-DD', to, label, apps:[{id,name,desc,price}], entrees:[…],
+//             soups:[{name,price}], at}
+// NOTHING IS EVER HARD-DELETED: a dish is retired (hidden from the pickers, still in its history).
+// SEED: the first time the store is empty, the master Google Sheet (Entrees + Appetizers, read only
+// through its public CSV — this page never writes to it) plus SPEC_HISTORY, the rotations read off
+// the past PDFs. Seeded records carry at:1, so ANY real edit, from any device, always wins a merge.
+// Ids are type + name, so two devices seeding at once end up with the same records, not doubles.
+// ⚠️ PUBLIC REPO: menu text only. No keys here, ever.
+const SPEC_SHEET='https://docs.google.com/spreadsheets/d/1bhXu4jX8_njPvRFx3uYybrJkZRnapLUhoDAiVgdTs3E/gviz/tq?tqx=out:csv&sheet=';
+const SPEC_TABS=[['Entrees','entree',{id:0,name:1,desc:2,price:3}],['Appetizers','app',{name:0,desc:1,price:2}]];
+const SPEC_TYPES={app:'Appetizer',entree:'Entrée',soup:'Soup'};
+const SPEC_SOUP_DEFAULT={name:'New England Style Clam Chowder',price:'5.95'};
+// The past rotations, read off ~/Desktop/Specials Pdf (May 20 → Dec 6, 2026). Menu text only.
+const SPEC_HISTORY=[{"from":"2026-05-20","to":"2026-06-01","label":"May 20 - June 1","apps":[{"name":"Spinach & Ricotta Arancini","price":"16.95","desc":"Creamy Spinach and Ricotta Stuffed Arancini Balls"},{"name":"Crab Claws","price":"29.95","desc":"4 Medium Crab Claws with a Lemon Butter and Garlic Wine Sauce"}],"entrees":[{"name":"Chicken Kalina","price":"27.95","desc":"Two Boneless Breasts of Chicken Sliced and Sauteed in our Homemade Vodka Cream Sauce with Fresh Asparagus and Tomatoes Tossed with Cavatappi Pasta"},{"name":"Veal Margarita","price":"34.95","desc":"Veal Medallions Sauteed in a Garlic White Wine Sauce with Tomatoes, Capers and Basil along with Fresh Mozzarella Cheese Melted on Top"},{"name":"Shrimp Angelo","price":"34.95","desc":"Shrimp & Roasted Gnocchi with Pine Nuts, Sun-Dried Tomatoes, and Brussels Sprouts in a Light Lemon Garlic Sauce"},{"name":"Grilled Halibut Elaine","price":"39.95","desc":"Breaded Halibut with Tomatoes, Capers, Mushrooms, and Artichoke Hearts Topped with a White Wine Sauce & Shaved Parmesan Cheese"}],"soups":[{"name":"Clam Chowder & Mushroom Bisque","price":"4.95"}]},{"from":"2026-06-09","to":"2026-06-23","label":"June 9 - 23","apps":[{"name":"Seared Ahi Tuna","price":"16.95","desc":"Seared ahi tuna served over baby spring lettuce topped with a soy-ginger-wasabi dipping sauce"},{"name":"Peppers and Cheese","price":"17.95","desc":"Roasted red peppers with fresh mozzarella cheese balls and aged balsamic"}],"entrees":[{"name":"Veal Angeli","price":"34.95","desc":"Tender Veal Medallions sauteed in a Garlic white wine sauce with fresh Spinach, Mushrooms and Sundried Tomatoes & melted Provolone Cheese"},{"name":"Chicken Moscato","price":"29.95","desc":"Two Boneless breasts of chicken in a Moscato wine cream sauce with pancetta and spinach tossed with angel hair pasta"},{"name":"Gnocchi Cacio Pepe","price":"24.95","desc":"Stuffed Gnocchi in A Parmesan Cream Sauce"},{"name":"Georgia Peach Salmon","price":"34.95","desc":"Grilled Salmon on a bed of arugula and spring lettuce topped with fresh strawberries, blueberries, goat cheese, and grilled Georgia Peaches finished with pinenuts and dressed with honey"}],"soups":[{"name":"Clam Chowder & Mushroom Bisque","price":"4.95"}]},{"from":"2026-06-23","to":"2026-07-12","label":"June 23 - July 12","apps":[{"name":"Stuffed Mushrooms","price":"17.95","desc":"Mushroom caps stuffed with a mix of Italian sausage and breadcrumbs, topped with fresh mozzarella cheese"},{"name":"Watermelon & Burrata","price":"16.95","desc":"Grilled watermelon and burrata cheese, topped with aged balsamic and honey"}],"entrees":[{"name":"Chicken Insalata","price":"29.95","desc":"Chicken in a white wine sauce with tomatoes, onions and basil, served over fettuccini"},{"name":"Blackened Swordfish","price":"39.95","desc":"Served in a light garlic-lemon-butter sauce with orzo pasta"},{"name":"Brisket Ravioli","price":"29.95","desc":"Ravioli stuffed with brisket, served in a port wine sauce with spinach, sun-dried tomatoes and portabella mushrooms"},{"name":"Sausage Vesuvio","price":"27.95","desc":"Sausage, potatoes and peas in a rosemary wine sauce with bell peppers"}],"soups":[{"name":"Clam Chowder & Mushroom Bisque","price":"4.95"}]},{"from":"2026-07-08","to":"2026-07-26","label":"July 8 - 26","apps":[{"name":"Grilled Octopus","price":"18.95","desc":"Served in a lemon butter sauce with spinach, garlic & oil"},{"name":"Stuffed Artichoke","price":"17.95","desc":"Stuffed with breadcrumbs, garlic, and butter"}],"entrees":[{"name":"Swordfish","price":"34.95","desc":"Served in a creamy dill sauce with asparagus"},{"name":"Chicken Pesto","price":"29.95","desc":"Two boneless breasts of chicken sauteed in a pesto sauce with sundried tomatoes, pine nuts, and goat cheese, served over pasta, with vegetables"},{"name":"Smoked Chicken Ravioli","price":"29.95","desc":"Ravioli stuffed with smoked chicken, served in a garlic white wine sauce, with a combination of porcini, shiitake, and button mushrooms"},{"name":"Sausage Pomodoro","price":"29.95","desc":"Ground sausage served with yellow and red peppers, and onions in a delicious tomato sauce, served over fettuccini pasta and baked in the oven with mozzarella cheese"}],"soups":[{"name":"Clam Chowder & Mushroom Bisque","price":"4.95"}]},{"from":"2026-07-28","to":"2026-08-09","label":"July 28 - August 9","apps":[{"name":"Bruschetta Ala Angeli","price":"16.95","desc":"Garlic toast topped with roasted red peppers and onions in a honey balsamic sauce, topped with melted smoked mozzarella cheese"},{"name":"Spinach Arancini","price":"16.95","desc":"Rice balls stuffed with ricotta & spinach, served with marinara sauce"}],"entrees":[{"name":"Crab Rotolo","price":"39.95","desc":"Homemade pasta rolled and stuffed with fresh crabmeat and ricotta cheese. Three portions topped with shrimp, smothered in our own lobster cream sauce"},{"name":"Chicken Carciofe","price":"29.95","desc":"Two boneless breasts of sliced chicken sauteed in a parmesan cream sauce with tomatoes, spinach, and artichoke hearts, over pasta"},{"name":"Salmon Pistachio","price":"39.95","desc":"Salmon in a citrus glaze sauce, encrusted with crushed pistachios, served with grilled asparagus"},{"name":"Wedge Salad","price":"21.95","desc":"Romaine lettuce, blackened chicken, tomatoes, bleu cheese & ranch dressing"}],"soups":[{"name":"Clam Chowder & Mushroom Bisque","price":"4.95"}]},{"from":"2026-08-11","to":"2026-08-23","label":"August 11 - August 23","apps":[{"name":"Prosciutto & Melon","price":"19.95","desc":"Prosciutto and melon served with fresh figs, garlic toast points, & burrata cheese"},{"name":"Rolled Eggplant","price":"16.95","desc":"Lightly breaded then stuffed with a ricotta cheese filling, topped with our marinara sauce and baked in the oven"}],"entrees":[{"name":"Brisket Ravioli","price":"29.95","desc":"Ravioli stuffed with brisket, served in a port wine sauce with spinach, sun-dried tomatoes, and portabella mushrooms"},{"name":"Tilapia Piccata","price":"29.95","desc":"Fresh mild white fish sauteed then baked, topped with a lemon white wine caper sauce. Served with mixed vegetables and pasta on the side"},{"name":"Veal Capone","price":"34.95","desc":"Veal medallions sauteed in a Dijon mustard, marscapone, marsala sauce with onions and mushrooms, accompanied by steamed asparagus"},{"name":"Chicken Jenella","price":"29.95","desc":"Two boneless breasts of chicken sauteed in our marsala wine cream sauce with mushrooms, tossed with fettuccine pasta"}],"soups":[{"name":"Clam Chowder & Italian Wedding Soup","price":"4.95"}]},{"from":"2026-08-25","to":"2026-09-06","label":"August 25 - September 6","apps":[{"name":"Meatballs with Burrata","price":"18.95","desc":"Meatballs topped with burrata cheese & vodka cream"},{"name":"Flatbread Gerardo","price":"17.95","desc":"Flatbread topped with heirloom tomatoes, cucumber, arugula, pine nuts, feta cheese, lemon olive oil"}],"entrees":[{"name":"New York Strip Jenella","price":"39.95","desc":"Served with a marsala cream sauce, portabella mushrooms, grilled asparagus & mashed cauliflower"},{"name":"Chicken Anthony","price":"29.95","desc":"Breaded chicken served in vodka cream, with pine nuts, burrata cheese, over rigatoni pasta"},{"name":"Veal Toscano","price":"34.95","desc":"Veal medallions with melted asiago cheese, served in a garlic white wine sauce with sun-dried tomatoes, spinach, and angel hair pasta"},{"name":"Salmon Pesto","price":"39.95","desc":"Salmon filet topped with pesto, sun-dried tomatoes, served over angel hair & brussel sprouts"}],"soups":[{"name":"Clam Chowder & Italian Wedding","price":"4.95"}]},{"from":"2026-09-08","to":"2026-09-20","label":"September 8 - 20","apps":[{"name":"Prosciutto & Melon","price":"19.95","desc":"Prosciutto and melon served with fresh figs, garlic toast points, & burrata cheese"},{"name":"Ahi Tuna","price":"17.95","desc":"Seared ahi tuna served over baby spring lettuce topped with a soy-ginger-wasabi dipping sauce."}],"entrees":[{"name":"Scallops Carciofe","price":"39.95","desc":"Jumbo Sea Scallops sauteed in a parmesan cream sauce with fresh spinach, tomatoes, and artichoke hearts, over pasta"},{"name":"Pork Loin","price":"29.95","desc":"Pork loin medallions sauteed in a marsala wine sauce with spinach, sundried tomatoes and artichoke hearts accompanied by roasted red potatoes"},{"name":"Swordfish","price":"34.95","desc":"Served in a Creamy Dill Sauce with Asparagus"},{"name":"Chicken Mia","price":"27.95","desc":"Breaded Chicken sliced & served over angel hair pasta, in a white wine sauce with roasted red peppers & pepperoncini peppers"}],"soups":[{"name":"Clam Chowder & Mushroom Brie Bisque","price":"4.95"}]},{"from":"2026-09-22","to":"2026-10-04","label":"September 22 - October 4","apps":[{"name":"Stuffed Mushrooms","price":"16.95","desc":"Mushroom caps stuffed with a mix of Italian sausage and breadcrumbs, topped with fresh mozzarella cheese"},{"name":"Strawberry & Burrata","price":"18.95","desc":"Sliced fresh strawberries served with burrata cheese, topped with aged balsamic"}],"entrees":[{"name":"Veal Angeli","price":"34.95","desc":"Tender veal medallions sauteed in a garlic white wine sauce with fresh spinach, mushrooms and sundried tomatoes & melted provolone cheese, over pasta & vegetables"},{"name":"Salmon Pistachio","price":"39.95","desc":"Salmon in a citrus glaze sauce, encrusted with crushed pistachios, served with grilled asparagus"},{"name":"Grilled Chicken Arugula","price":"29.95","desc":"Grilled chicken over arugula with tomatoes, capers and pinenuts, topped with a lemon white wine sauce"},{"name":"Stuffed Broccolini & Sausage Ravioli","price":"29.95","desc":"Served with broccolini and sun dried tomatoes in a garlic white wine sauce"}],"soups":[{"name":"Mushroom Bisque & Clam Chowder","price":"4.95"}]},{"from":"2026-10-06","to":"2026-10-25","label":"October 6 - 25","apps":[{"name":"Bruschetta Ala Angeli","price":"16.95","desc":"Garlic toast topped with roasted red peppers and onions in a honey balsamic sauce, with melted smoked mozzarella cheese"},{"name":"Flatbread Margherita","price":"16.95","desc":"Tomato, basil, mozzarella, and arugula"}],"entrees":[{"name":"Chicken Callie","price":"29.95","desc":"Sliced chicken breast in a vodka sauce with spinach and burrata, over fresh cavatelli pasta"},{"name":"Grilled Scallops","price":"39.95","desc":"Squid ink spaghetti in a garlic lemon butter sauce, with tomatoes and spinach"},{"name":"Butternut Squash Ravioli","price":"27.95","desc":"Stuffed ravioli in a sage butter sauce"},{"name":"Halibut","price":"39.95","desc":"Fresh halibut served in a sage butter sauce with butternut squash and a side of fresh asparagus"}],"soups":[{"name":"Clam Chowder & Pumpkin Apple Bacon Bisque","price":"4.95"}]},{"from":"2026-10-27","to":"2026-11-15","label":"October 27 - November 15","apps":[{"name":"Pesto Burrata","price":"17.95","desc":"topped with a drizzle of aged balsamic, fresh basil served with garlic toast"},{"name":"Puff Pastry With Shrimp","price":"19.95","desc":"4 Large shrimp sauteed in a lobster cream sauce topped with artichoke hearts"}],"entrees":[{"name":"Chicken Haley","price":"29.95","desc":"Sliced Chicken tossed with arugula pesto sauce, walnuts, dry vermouth, served over linguini topped with shaved parmesan"},{"name":"Stuffed Salmon","price":"39.95","desc":"Red bell pepper, Yellow squash, Zucchini in puff pastry topped with lobster cream sauce"},{"name":"Veal Toscano","price":"34.95","desc":"Veal medallions with melted asiago cheese, served in a garlic white wine sauce with sun-dried tomatoes, spinach, and angel hair pasta"}],"soups":[{"name":"Clam Chowder & Pumpkin Apple Bacon Bisque","price":"4.95"}]},{"from":"2026-11-17","to":"2026-12-06","label":"November 17 - December 6","apps":[{"name":"Stuffed Puff Pastry","price":"19.95","desc":"Stuffed with red and yellow bell peppers, yellow squash, goat cheese, served with a pesto sauce and aged balsamic"},{"name":"Crab Cakes","price":"19.95","desc":"2 lump crab cakes baked and served with sauteed spinach and a lemon butter sauce"}],"entrees":[{"name":"Crab Rotolo","price":"39.95","desc":"Homemade pasta rolled up and stuffed with fresh crabmeat and ricotta cheese, three portions topped with shrimp, smothered in our own lobster cream sauce"},{"name":"Shrimp Angelo","price":"34.95","desc":"Shrimp and roasted gnocchi with pine nuts, sun-dried tomatoes, and Brussels sprouts in a light lemon garlic sauce"},{"name":"Stuffed Chicken Trinetta","price":"32.95","desc":"Stuffed with spinach, mushrooms, topped with Asiago cheese, served in a garlic white wine sauce over angel hair"},{"name":"Veal Pesto","price":"32.95","desc":"Tender veal medallions sauteed in a pesto sauce with sun-dried tomatoes, pine nuts, and goat cheese, served over pasta with vegetables"}],"soups":[{"name":"New England Style Clam Chowder","price":"5.95"}]}];
+const spS={db:null,loaded:false,view:'make',q:'',type:'all',retired:false,edit:null,open:{},draft:null,status:'',statusBad:false,review:false,pdf:null,busy:false,pulling:false,offline:false};
+
+function spNorm(n){return String(n||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();}
+function spKey(type,name){return type+'-'+spNorm(name).replace(/ /g,'-');}
+// "$ 28.95", "28.95", "$19.95", "29" → "28.95" / "29.00"; anything else → '' (not a price)
+function spPrice(p){const s=String(p==null?'':p).replace(/[$,\s]/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?(+s).toFixed(2):'';}
+// Delivery reference for Otter entry: menu + 26%, to the cent. Display only. Integer cents, so
+// 29.95 → 37.74 and never 37.73 from float dust.
+function spDelivery(p){const v=spPrice(p);if(!v)return '';const c=Math.round(Math.round(+v*100)*126/100);return (c/100).toFixed(2);}
+function spCSV(t){const rows=[];let row=[],f='',q=false;t=String(t||'');
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}
+    else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}
+  if(f!==''||row.length){row.push(f);rows.push(row)}return rows;}
+const SP_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function spYMD(s){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||''));return m?{y:+m[1],m:+m[2],d:+m[3]}:null;}
+// "June 9 - 23" in one month, "November 17 - December 6" across two — how the past sheets read.
+function spLabel(from,to){const a=spYMD(from),b=spYMD(to);if(!a)return '';const A=SP_MONTHS[a.m-1]+' '+a.d;
+  if(!b)return A;return a.m===b.m&&a.y===b.y?A+' - '+b.d:A+' - '+SP_MONTHS[b.m-1]+' '+b.d;}
+// angelis_specials_june_9_to_23.pdf / angelis_specials_november_17_to_december_6.pdf
+function spFileName(from,to){const a=spYMD(from),b=spYMD(to);if(!a)return 'angelis_specials.pdf';
+  const A=SP_MONTHS[a.m-1].toLowerCase()+'_'+a.d;
+  if(!b)return 'angelis_specials_'+A+'.pdf';
+  return 'angelis_specials_'+A+'_to_'+(a.m===b.m&&a.y===b.y?'':SP_MONTHS[b.m-1].toLowerCase()+'_')+b.d+'.pdf';}
+function spDateShort(s){const a=spYMD(s);return a?SP_MONTHS[a.m-1].slice(0,3)+' '+a.d:'';}
+
+// Per record, newest `at` wins. A record only one side has is kept. Never drops anything.
+function spMerge(a,b){const out={items:{},rotations:{}};
+  for(const k of ['items','rotations']){const A=(a&&a[k])||{},B=(b&&b[k])||{};
+    for(const id of new Set([...Object.keys(A),...Object.keys(B)])){const x=A[id],y=B[id];
+      out[k][id]=!x?y:!y?x:((+y.at||0)>(+x.at||0)?y:x);}}
+  return out;}
+function spSig(db){if(!db)return '';const s=[];for(const k of ['items','rotations'])Object.keys(db[k]||{}).sort().forEach(id=>s.push(k[0]+id+':'+((db[k][id]&&db[k][id].at)||0)));return s.join('|');}
+function spCount(db){return db?Object.keys(db.items||{}).length+Object.keys(db.rotations||{}).length:0;}
+
+// Sheet rows → items. Rows with no name (blank, or a whole dish typed into one cell) are skipped —
+// a guessed dish is worse than a missing one, and "Pull new dishes" can be run again after a fix.
+function spItemsFromSheet(rows,type,cols,at){const out={};
+  (rows||[]).forEach((r,i)=>{if(!i)return;const name=String(r[cols.name]||'').trim().replace(/\s+/g,' ');
+    if(!name||/^name$/i.test(name))return;const id=spKey(type,name);if(out[id])return;
+    const it={id,type,name,desc:String(r[cols.desc]||'').trim().replace(/\s+/g,' '),price:spPrice(r[cols.price]),src:'sheet',at};
+    const sid=cols.id!=null?String(r[cols.id]||'').trim():'';if(sid)it.sheetId=sid;out[id]=it;});
+  return out;}
+// The seed: sheet dishes, then every dish the past PDFs printed that the sheet doesn't have (latest
+// printing wins for those), and the past rotations themselves, linked to their dishes by name.
+function spSeedBuild(sheet,history){const items={},rotations={};
+  SPEC_TABS.forEach(([tab,type,cols])=>{const got=spItemsFromSheet(sheet&&sheet[tab],type,cols,1);Object.assign(items,got);});
+  const find=(type,name)=>{const id=spKey(type,name);return items[id]?id:null;};
+  (history||[]).slice().sort((a,b)=>String(a.from).localeCompare(String(b.from))).forEach(h=>{
+    const take=(type,list)=>(list||[]).map(x=>{let id=find(type,x.name);
+      if(!id||items[id].src==='history'){id=spKey(type,x.name);
+        items[id]={id,type,name:x.name,desc:type==='soup'?'':String(x.desc||''),price:spPrice(x.price),src:'history',at:1};}
+      return type==='soup'?{id,name:x.name,price:spPrice(x.price)}:{id,name:x.name,desc:String(x.desc||''),price:spPrice(x.price)};});
+    const id='r-'+h.from;
+    rotations[id]={id,from:h.from,to:h.to,label:h.label||spLabel(h.from,h.to),apps:take('app',h.apps),entrees:take('entree',h.entrees),soups:take('soup',h.soups),at:1};});
+  return {items,rotations};}
+// Which rotations a dish ran in, newest first. By id, or by name for the same type (a dish
+// retyped by hand in a rotation still counts as the same dish).
+function spHistoryOf(db,item){if(!db||!item)return [];const nn=spNorm(item.name);
+  const sec={app:'apps',entree:'entrees',soup:'soups'}[item.type];
+  return Object.values(db.rotations||{}).filter(r=>r&&!r.hidden&&(r[sec]||[]).some(x=>x&&(x.id===item.id||spNorm(x.name)===nn)))
+    .sort((a,b)=>String(b.from).localeCompare(String(a.from)));}
+
+// ── PRINT LAYOUT — a port of angelis-specials-updater/scripts/generate_menu_pdf.py ──────────────
+// Same page (letter, two identical copies side by side), same Times core fonts and sizes, same
+// colours, same wrap rule. y is ReportLab's (points up from the bottom edge). jsPDF carries the
+// same Adobe metrics for the Times core fonts, so the lines break where the old script broke them.
+// TOO LONG FOR THE PAGE (a 6-item rotation pushed the soup price off the bottom of the old
+// script — it was in the PDF text but not on the paper): step through tighter SPACING and a
+// smaller logo, NEVER smaller fonts (Vinny). If even the tightest step doesn't fit, refuse.
+const SP_FIT=[
+  {logoW:150,logoH:75,start:100,nameGap:18,descGap:8,appGap:28,entGap:24,secPad:4},
+  {logoW:135,logoH:62,start:84,nameGap:18,descGap:8,appGap:22,entGap:18,secPad:4},
+  {logoW:120,logoH:54,start:76,nameGap:17,descGap:7,appGap:18,entGap:15,secPad:2},
+  {logoW:100,logoH:45,start:64,nameGap:16,descGap:6,appGap:14,entGap:12,secPad:0},
+];
+const SP_BOTTOM=24;      // the soup price's baseline must sit at least this far above the paper edge
+const SP_PAGE={w:612,h:792};
+function spWrap(text,font,size,maxW,measure){const words=String(text||'').split(/\s+/).filter(Boolean),lines=[];let cur='';
+  words.forEach(w=>{const t=cur?cur+' '+w:w;if(measure(t,font,size)<=maxW)cur=t;else{if(cur)lines.push(cur);cur=w;}});
+  if(cur)lines.push(cur);return lines;}
+function spColumn(menu,x0,colW,P,measure,ops){
+  const margin=18,usable=colW-2*margin,cx=x0+colW/2,descW=usable*0.96,H=SP_PAGE.h;
+  ops.push({k:'logo',x:cx-P.logoW/2,y:H-15-P.logoH,w:P.logoW,h:P.logoH});
+  let y=H-P.start;
+  const T=(t,font,size,color)=>ops.push({k:'text',t:String(t),font,size,color:color||'black',cx,y});
+  const sec=(title)=>{T(title,'bolditalic',14,'red');y-=5;ops.push({k:'line',x1:x0+margin,x2:x0+colW-margin,y});y-=20;};
+  T('~ Specials ~    '+menu.label,'italic',13);y-=24;
+  const items=(list,gap)=>list.forEach(it=>{T(it.name,'bolditalic',13.5);y-=P.nameGap;
+    spWrap(it.desc,'normal',12,descW,measure).forEach(l=>{T(l,'normal',12);y-=15;});
+    y-=P.descGap;T(it.price,'italic',13);y-=gap;});
+  if(menu.apps.length){sec('Appetizer');items(menu.apps,P.appGap);}
+  if(menu.entrees.length){y-=P.secPad;sec('Entree');items(menu.entrees,P.entGap);}
+  if(menu.soups.length){y-=P.secPad;sec('Special Soup Homemade');
+    menu.soups.forEach((s,i)=>{if(i)y-=P.entGap;T(s.name,'bold',13.5);y-=20;T(s.price,'italic',13);});}
+  return y;   // baseline of the last thing printed (the soup price)
+}
+function spFit(menu,measure){
+  for(let step=0;step<SP_FIT.length;step++){const ops=[];const P=SP_FIT[step];
+    const bottom=spColumn(menu,0,SP_PAGE.w/2,P,measure,ops);
+    if(bottom>=SP_BOTTOM){spColumn(menu,SP_PAGE.w/2,SP_PAGE.w/2,P,measure,ops);return {ok:true,step,ops,bottom};}}
+  return {ok:false};
+}
+
+// ── STORE ───────────────────────────────────────────────────────────────────────────────────
+function spLocal(){try{const j=JSON.parse(localStorage.getItem('ct_specials')||'null');return j&&j.v?j:{v:null,at:0}}catch(e){return {v:null,at:0}}}
+function spSaveLocal(){try{localStorage.setItem('ct_specials',JSON.stringify({v:spS.db,at:Date.now()}))}catch(e){}}
+function spSave(){spSaveLocal();if(typeof kvPush==='function')kvPush('ct_specials',spS.db,Date.now());}
+function spPut(kind,rec){rec.at=Date.now();if(!spS.db)spS.db={items:{},rotations:{}};spS.db[kind][rec.id]=rec;spSave();}
+async function spSheet(){const out={};
+  for(const [tab] of SPEC_TABS){const r=await fetch(SPEC_SHEET+encodeURIComponent(tab)+'&cb='+Date.now());
+    if(!r.ok)throw new Error('sheet '+r.status);out[tab]=spCSV(await r.text());}
+  return out;}
+async function spPull(force){
+  if(spS.pulling)return;spS.pulling=true;
+  try{
+    const local=spLocal();const r=await kvGet('ct_specials');
+    if(kvFailed(r)){
+      spS.offline=true;spS.db=spMerge(local.v,spS.db);
+      if(!spCount(spS.db)){spS.db=null;spStatus('Could not reach the shared store. Check the Sync key in Settings, then press Try again.',true);}
+      spS.loaded=!!spS.db;spRender();return;}
+    spS.offline=false;
+    const remote=(r&&r.v)||null;
+    let merged=spMerge(remote,spMerge(local.v,spS.db));
+    if(!spCount(merged)){
+      // Empty everywhere: seed. The store answered "nothing here" — this can never seed over real data.
+      spStatus('Setting up the database from the specials sheet…');spRender();
+      let sheet=null;try{sheet=await spSheet();}catch(e){sheet=null;}
+      merged=spSeedBuild(sheet,SPEC_HISTORY);
+      spStatus(sheet?'Database set up from the specials sheet and '+SPEC_HISTORY.length+' past rotations.':'Could not read the specials sheet — set up from the past rotations only. Press “Pull new dishes from the sheet” to try again.',!sheet);
+    }
+    const changed=spSig(merged)!==spSig(spS.db);
+    spS.db=merged;spS.loaded=true;spSaveLocal();
+    if(spSig(merged)!==spSig(remote))kvPush('ct_specials',merged,Date.now());   // this device had something newer
+    if(changed||force)spRender();
+  }finally{spS.pulling=false;}
+}
+// Adds dishes the sheet has and the database doesn't (by name, same type). Never changes a dish
+// that is already here — the database is the one being edited now; the sheet is only read.
+async function spPullSheet(){
+  if(!spS.db)return;spStatus('Reading the specials sheet…');spRender();
+  let sheet;try{sheet=await spSheet();}catch(e){spStatus('Could not read the specials sheet. Try again in a minute.',true);spRender();return;}
+  const have=new Set(Object.values(spS.db.items).map(i=>i.type+'|'+spNorm(i.name)));let n=0;const now=Date.now();
+  SPEC_TABS.forEach(([tab,type,cols])=>{Object.values(spItemsFromSheet(sheet[tab],type,cols,now)).forEach(it=>{
+    if(have.has(type+'|'+spNorm(it.name)))return;
+    let id=it.id;while(spS.db.items[id])id+='-2';it.id=id;spS.db.items[id]=it;have.add(type+'|'+spNorm(it.name));n++;});});
+  if(n)spSave();spStatus(n?'Added '+n+' new dish'+(n>1?'es':'')+' from the sheet.':'Nothing new on the sheet.');spRender();
+}
+function spStatus(t,bad){spS.status=t||'';spS.statusBad=!!bad;}
+
+// ── DRAFT (the rotation being made) — kept on this device between visits ───────────────────
+function spBlankDraft(){return {rid:null,from:'',to:'',label:'',labelHand:false,apps:[],entrees:[],soups:[{...SPEC_SOUP_DEFAULT}]};}
+function spDraft(){if(spS.draft)return spS.draft;try{const d=JSON.parse(localStorage.getItem('ct_specials_draft')||'null');if(d&&Array.isArray(d.apps))spS.draft=d;}catch(e){}
+  if(!spS.draft)spS.draft=spBlankDraft();return spS.draft;}
+function spDraftSave(){try{localStorage.setItem('ct_specials_draft',JSON.stringify(spS.draft))}catch(e){}}
+function spDraftSet(sec,i,f,v){const d=spDraft();const row=d[sec]&&d[sec][i];if(!row)return;row[f]=v;spDraftSave();
+  spS.review=false;spS.pdf=null;
+  if(f==='price'){const el=document.getElementById('sp-dl-'+sec+'-'+i);if(el){const dv=spDelivery(v);el.textContent=dv?'delivery '+dv:(String(v).trim()?'not a price':'');el.style.color=dv?'var(--text-muted)':'#f87171';}}}
+function spDates(f,v){const d=spDraft();d[f]=v;if(!d.labelHand)d.label=spLabel(d.from,d.to);spDraftSave();spS.review=false;spS.pdf=null;
+  const el=document.getElementById('sp-label');if(el&&!d.labelHand)el.value=d.label;}
+function spLabelSet(v){const d=spDraft();d.label=v;d.labelHand=!!String(v).trim();spDraftSave();spS.review=false;spS.pdf=null;}
+function spRow(sec,item){const r=sec==='soups'?{name:item.name,price:spPrice(item.price)}:{name:item.name,desc:item.desc||'',price:spPrice(item.price)};if(item.id)r.id=item.id;return r;}
+function spAddPick(sec,el){const type={apps:'app',entrees:'entree',soups:'soup'}[sec];const v=String(el.value||'').trim();if(!v)return;
+  const all=Object.values((spS.db&&spS.db.items)||{}).filter(i=>i&&!i.retired);
+  const it=all.find(i=>i.type===type&&spNorm(i.name)===spNorm(v))||all.find(i=>spNorm(i.name)===spNorm(v));
+  if(!it){spStatus('“'+v+'” is not in the database. Use ＋ New dish to type it in.',true);spRender();return;}
+  spDraft()[sec].push(spRow(sec,it));spDraftSave();spS.review=false;spS.pdf=null;spStatus('');spRender();}
+function spAddSoupOpt(i){const o=(spS.soupOpts||[])[i];if(!o)return;spDraft().soups.push({...o});spDraftSave();spS.review=false;spS.pdf=null;spRender();}
+function spAddNew(sec){spDraft()[sec].push(sec==='soups'?{name:'',price:''}:{name:'',desc:'',price:''});spDraftSave();spS.review=false;spS.pdf=null;spRender();}
+function spMove(sec,i,dir){const L=spDraft()[sec],j=i+dir;if(j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];spDraftSave();spS.review=false;spS.pdf=null;spRender();}
+function spDrop(sec,i){spDraft()[sec].splice(i,1);spDraftSave();spS.review=false;spS.pdf=null;spRender();}
+function spFresh(){if(!confirm('Start a new rotation? What is on screen now is cleared (saved rotations stay in Past rotations).'))return;spS.draft=spBlankDraft();spDraftSave();spS.review=false;spS.pdf=null;spStatus('');spRender();}
+function spLoadRotation(id,copy){const r=spS.db&&spS.db.rotations[id];if(!r)return;
+  const d=spBlankDraft();d.rid=copy?null:r.id;d.from=copy?'':r.from;d.to=copy?'':r.to;d.label=copy?'':r.label;d.labelHand=!copy&&r.label!==spLabel(r.from,r.to);
+  d.apps=(r.apps||[]).map(x=>({...x}));d.entrees=(r.entrees||[]).map(x=>({...x}));d.soups=(r.soups||[]).map(x=>({name:x.name,price:x.price,...(x.id?{id:x.id}:{})}));
+  spS.draft=d;spDraftSave();spS.view='make';spS.review=false;spS.pdf=null;spStatus(copy?'Copied — pick the new dates.':'Opened '+r.label+'. Changes save over it when you make the PDF.');spRender();}
+// What's wrong with the draft, in plain words. Empty = ready to review.
+function spProblems(d){const p=[];
+  if(!String(d.label||'').trim())p.push('Pick the dates (or type the date line).');
+  if(!d.apps.length&&!d.entrees.length)p.push('Add at least one dish.');
+  ['apps','entrees','soups'].forEach(sec=>(d[sec]||[]).forEach((r,i)=>{const w={apps:'Appetizer',entrees:'Entrée',soups:'Soup'}[sec]+' '+(i+1);
+    if(!String(r.name||'').trim())p.push(w+' has no name.');
+    if(!spPrice(r.price))p.push(w+(r.name?' ('+r.name+')':'')+' has no price, or it isn’t a number.');}));
+  return p;}
+function spMenu(d){const c=r=>({name:String(r.name).trim(),desc:String(r.desc||'').trim(),price:spPrice(r.price)});
+  return {label:String(d.label).trim(),apps:d.apps.map(c),entrees:d.entrees.map(c),soups:d.soups.map(c)};}
+function spReview(){const p=spProblems(spDraft());if(p.length){spStatus(p.join(' '),true);spS.review=false;spRender();return;}spStatus('');spS.review=true;spS.pdf=null;spRender();}
+
+// Saving a rotation: the rotation keeps exactly what was printed, and each dish's database row is
+// brought up to what was just printed (the database holds the latest version of every dish — the
+// job the sheet used to need a hand edit for). A dish typed in fresh becomes a database row.
+function spSaveRotation(d){const db=spS.db;if(!db)return null;const now=Date.now();
+  const link=(sec,type)=>d[sec].map(r=>{const row=spRow(sec,r);let id=r.id&&db.items[r.id]?r.id:null;
+    if(!id){const hit=Object.values(db.items).find(i=>i.type===type&&spNorm(i.name)===spNorm(row.name));id=hit?hit.id:null;}
+    if(!id){id=spKey(type,row.name);while(db.items[id])id+='-2';db.items[id]={id,type,name:row.name,desc:row.desc||'',price:row.price,src:'tab',at:now};}
+    else{const it=db.items[id];const nd=type==='soup'?it.desc:(row.desc||'');
+      if(it.name!==row.name||it.price!==row.price||(type!=='soup'&&it.desc!==nd)||it.retired)db.items[id]={...it,name:row.name,desc:nd,price:row.price,retired:false,at:now};}
+    row.id=id;r.id=id;return row;});
+  const rid=d.rid||('r-'+now);
+  db.rotations[rid]={id:rid,from:d.from,to:d.to,label:String(d.label).trim(),apps:link('apps','app'),entrees:link('entrees','entree'),soups:link('soups','soup'),at:now};
+  d.rid=rid;spDraftSave();spSave();return rid;}
+
+// ── PDF ─────────────────────────────────────────────────────────────────────────────────────
+function spLoadJsPDF(){if(window.jspdf&&window.jspdf.jsPDF)return Promise.resolve(window.jspdf.jsPDF);
+  return new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+    s.onload=()=>window.jspdf&&window.jspdf.jsPDF?res(window.jspdf.jsPDF):rej(new Error('PDF maker did not load'));s.onerror=()=>rej(new Error('could not load the PDF maker'));document.head.appendChild(s);});}
+let spLogoCache=null;
+async function spLogo(){if(spLogoCache)return spLogoCache;const r=await fetch('specials-logo.png');if(!r.ok)throw new Error('logo');const b=await r.blob();
+  const url=await new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(f.result);f.onerror=rej;f.readAsDataURL(b);});
+  const dim=await new Promise(res=>{const im=new Image();im.onload=()=>res({w:im.naturalWidth,h:im.naturalHeight});im.onerror=()=>res({w:729,h:328});im.src=url;});
+  spLogoCache={url,...dim};return spLogoCache;}
+function spDraw(doc,ops,logo){const H=SP_PAGE.h,C={black:[0,0,0],red:[139,0,0]};
+  ops.forEach(o=>{
+    if(o.k==='logo'){if(!logo)return;const ratio=logo.w/logo.h;let w=o.w,h=w/ratio;if(h>o.h){h=o.h;w=h*ratio;}
+      const x=o.x+(o.w-w)/2,bottom=o.y+(o.h-h)/2;doc.addImage(logo.url,'PNG',x,H-(bottom+h),w,h);}
+    else if(o.k==='line'){doc.setDrawColor(204,0,0);doc.setLineWidth(1.2);doc.line(o.x1,H-o.y,o.x2,H-o.y);}
+    else{doc.setFont('times',o.font);doc.setFontSize(o.size);const c=C[o.color]||C.black;doc.setTextColor(c[0],c[1],c[2]);
+      const w=doc.getStringUnitWidth(o.t)*o.size;doc.text(o.t,o.cx-w/2,H-o.y);}});}
+async function spMakePDF(){
+  const d=spDraft();const p=spProblems(d);if(p.length){spStatus(p.join(' '),true);spRender();return;}
+  if(spS.busy)return;spS.busy=true;spStatus('Making the PDF…');spRender();
+  try{
+    const J=await spLoadJsPDF();const doc=new J({unit:'pt',format:'letter'});
+    const measure=(t,font,size)=>{doc.setFont('times',font);return doc.getStringUnitWidth(t)*size;};
+    const menu=spMenu(d);const L=spFit(menu,measure);
+    if(!L.ok){spStatus('Too much to fit on the page, even with the spacing tightened (the fonts never shrink). Take a dish off or shorten a description.',true);return;}
+    let logo=null;try{logo=await spLogo();}catch(e){logo=null;}
+    spDraw(doc,L.ops,logo);
+    const name=spFileName(d.from,d.to);const blob=doc.output('blob');
+    if(spS.pdf&&spS.pdf.url)try{URL.revokeObjectURL(spS.pdf.url)}catch(e){}
+    spSaveRotation(d);
+    spS.pdf={url:URL.createObjectURL(blob),name,step:L.step,logo:!!logo};
+    spStatus('PDF ready and the rotation is saved to Past rotations.'+(L.step?' (Spacing tightened to fit everything on the page.)':'')+(logo?'':' ⚠ The logo could not be loaded.'),!logo);
+  }catch(e){spStatus('Could not make the PDF: '+(e&&e.message||e),true);}
+  finally{spS.busy=false;spRender();}
+}
+
+// ── DATABASE EDITS ──────────────────────────────────────────────────────────────────────────
+function spEditStart(id){spS.edit=id||'new';spRender();}
+function spEditSave(){const g=k=>{const el=document.getElementById('sp-e-'+k);return el?el.value:'';};
+  const name=g('name').trim().replace(/\s+/g,' '),type=g('type'),desc=g('desc').trim().replace(/\s+/g,' '),price=spPrice(g('price'));
+  if(!name){alert('Give the dish a name.');return;}
+  if(String(g('price')).trim()&&!price){alert('The price has to be a number, like 29.95.');return;}
+  const db=spS.db;if(!db)return;
+  const clash=Object.values(db.items).find(i=>i.id!==spS.edit&&i.type===type&&spNorm(i.name)===spNorm(name));
+  if(clash&&!confirm('There is already a '+SPEC_TYPES[type].toLowerCase()+' called “'+clash.name+'”'+(clash.retired?' (retired)':'')+'. Save this one as well?'))return;
+  if(spS.edit==='new'){let id=spKey(type,name);while(db.items[id])id+='-2';spPut('items',{id,type,name,desc:type==='soup'?'':desc,price,src:'tab'});}
+  else{const it=db.items[spS.edit];if(!it)return;spPut('items',{...it,type,name,desc:type==='soup'?'':desc,price});}
+  spS.edit=null;spRender();}
+function spRetire(id,on){const it=spS.db&&spS.db.items[id];if(!it)return;
+  if(on&&!confirm('Retire “'+it.name+'”? It leaves the pickers but keeps its history. You can bring it back any time.'))return;
+  spPut('items',{...it,retired:!!on});spRender();}
+function spToggleHist(id){spS.open[id]=!spS.open[id];spRender();}
+
+// ── SCREENS ─────────────────────────────────────────────────────────────────────────────────
+const spBtn=(bg)=>`background:${bg||'var(--surface2)'};border:1px solid var(--border);color:${bg?'#111':'var(--text)'};font-weight:700;border-radius:9px;padding:8px 13px;cursor:pointer;font-size:14px;font-family:inherit`;
+const spFld='padding:8px 10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:8px;font-size:15px;font-family:inherit;box-sizing:border-box';
+function spHTML(){
+  const db=spS.db,n=db?Object.values(db.items).filter(i=>!i.retired).length:0,nr=db?Object.keys(db.rotations).length:0;
+  const tab=(k,t)=>`<button onclick="spS.view='${k}';spS.edit=null;spRender()" style="${spBtn(spS.view===k?'var(--accent)':'')}">${t}</button>`;
+  const st=spS.status?`<div style="margin:10px 0;padding:9px 12px;border-radius:9px;border:1px solid ${spS.statusBad?'#f87171':'var(--border)'};color:${spS.statusBad?'#fca5a5':'var(--text-dim)'};font-size:14px">${esc(spS.status)}</div>`:'';
+  let body='';
+  if(!db)body=`<div style="color:var(--text-dim);margin-top:14px">${spS.offline?'':'Loading the specials…'}</div>${spS.offline?`<button onclick="spPull(true)" style="${spBtn()}">Try again</button>`:''}`;
+  else if(spS.view==='db')body=spDbHTML();
+  else if(spS.view==='past')body=spPastHTML();
+  else body=spMakeHTML();
+  return `<div style="max-width:1100px;margin:0 auto;padding:14px 16px 60px">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div style="font-size:20px;font-weight:800;margin-right:8px">🍝 Specials</div>
+      ${tab('make','Make specials')}${tab('db','Database'+(db?' ('+n+')':''))}${tab('past','Past rotations'+(db?' ('+nr+')':''))}
+      ${spS.offline&&db?'<span style="color:#fbbf24;font-size:12px">⚠ offline — changes stay on this device until the store answers</span>':''}
+    </div>${st}<div id="sp-body">${body}</div></div>`;
+}
+function spRender(){if(activeTab!==SPEC)return;const vp=document.getElementById('viewport');if(!vp)return;
+  const a=document.activeElement;if(a&&a.id&&/^sp-/.test(a.id)&&a.tagName!=='BUTTON'&&spS.pulling)return;   // never yank a field out from under typing
+  const y=vp.scrollTop;vp.innerHTML=spHTML();vp.scrollTop=y;}
+function spDatalists(){const by={app:[],entree:[],soup:[]};Object.values((spS.db&&spS.db.items)||{}).forEach(i=>{if(i&&!i.retired&&by[i.type])by[i.type].push(i.name);});
+  return Object.keys(by).map(t=>`<datalist id="sp-dl-${t}">${by[t].sort((a,b)=>a.localeCompare(b)).map(nm=>`<option value="${esc(nm)}"></option>`).join('')}</datalist>`).join('');}
+function spMakeHTML(){const d=spDraft();
+  const editing=d.rid&&spS.db.rotations[d.rid];
+  const rows=(sec,label,type)=>{const L=d[sec];
+    const row=(r,i)=>{const dv=spDelivery(r.price);
+      return `<div style="border:1px solid var(--border);border-radius:10px;padding:9px;margin-bottom:8px;background:var(--surface)">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <input id="sp-n-${sec}-${i}" value="${esc(String(r.name||''))}" placeholder="Name" oninput="spDraftSet('${sec}',${i},'name',this.value)" style="${spFld};flex:1;min-width:180px;font-weight:700">
+          <input id="sp-p-${sec}-${i}" value="${esc(String(r.price||''))}" placeholder="Price" inputmode="decimal" oninput="spDraftSet('${sec}',${i},'price',this.value)" style="${spFld};width:92px">
+          <span id="sp-dl-${sec}-${i}" style="font-size:12px;color:${dv||!String(r.price||'').trim()?'var(--text-muted)':'#f87171'};min-width:90px">${dv?'delivery '+dv:(String(r.price||'').trim()?'not a price':'')}</span>
+          <button onclick="spMove('${sec}',${i},-1)" style="${spBtn()};padding:6px 9px" title="Up">▲</button>
+          <button onclick="spMove('${sec}',${i},1)" style="${spBtn()};padding:6px 9px" title="Down">▼</button>
+          <button onclick="spDrop('${sec}',${i})" style="${spBtn()};padding:6px 9px;color:#f87171" title="Take off this rotation">✕</button>
+        </div>
+        ${sec==='soups'?'':`<textarea id="sp-d-${sec}-${i}" rows="2" placeholder="Description" oninput="spDraftSet('${sec}',${i},'desc',this.value)" style="${spFld};width:100%;margin-top:6px;resize:vertical;font-size:14px">${esc(String(r.desc||''))}</textarea>`}
+      </div>`;};
+    const soupQuick=sec!=='soups'?'':(()=>{const seen=new Set(L.map(r=>spNorm(r.name)));const opts=[SPEC_SOUP_DEFAULT];
+      Object.values(spS.db.rotations).sort((a,b)=>String(b.from).localeCompare(String(a.from))).forEach(r=>(r.soups||[]).forEach(s=>{if(opts.length<5&&!opts.some(o=>spNorm(o.name)===spNorm(s.name)))opts.push(s);}));
+      spS.soupOpts=opts.filter(o=>!seen.has(spNorm(o.name))).map(o=>({name:o.name,price:spPrice(o.price)}));
+      return spS.soupOpts.map((o,i)=>`<button onclick="spAddSoupOpt(${i})" style="${spBtn()};font-size:12px;padding:5px 9px">＋ ${esc(o.name)} ${esc(o.price)}</button>`).join(' ');})();
+    return `<div style="margin-top:16px">
+      <div style="font-weight:800;color:#c0504d;font-style:italic;font-size:17px;border-bottom:2px solid #cc0000;padding-bottom:3px;margin-bottom:8px">${label} <span style="color:var(--text-muted);font-weight:500;font-style:normal;font-size:13px">${L.length}</span></div>
+      ${L.map(row).join('')}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <input id="sp-add-${sec}" list="sp-dl-${type}" placeholder="${sec==='soups'?'Find a soup…':'Find a dish in the database…'}" onchange="spAddPick('${sec}',this)" style="${spFld};flex:1;min-width:200px">
+        <button onclick="spAddPick('${sec}',document.getElementById('sp-add-${sec}'))" style="${spBtn()}">Add</button>
+        <button onclick="spAddNew('${sec}')" style="${spBtn()}">＋ New ${sec==='soups'?'soup':'dish'}</button>
+      </div>${soupQuick?`<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${soupQuick}</div>`:''}
+    </div>`;};
+  const rev=spS.review?spReviewHTML(d):'';
+  return `${spDatalists()}
+    <div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:12px;background:var(--surface)">
+      ${editing?`<div style="font-size:13px;color:#fbbf24;margin-bottom:8px">Editing the saved rotation ${esc(editing.label)}</div>`:''}
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+        <label style="font-size:12px;color:var(--text-dim)">From<br><input id="sp-from" type="date" value="${esc(d.from)}" onchange="spDates('from',this.value)" style="${spFld}"></label>
+        <label style="font-size:12px;color:var(--text-dim)">To<br><input id="sp-to" type="date" value="${esc(d.to)}" onchange="spDates('to',this.value)" style="${spFld}"></label>
+        <label style="font-size:12px;color:var(--text-dim);flex:1;min-width:220px">Date line on the sheet<br><input id="sp-label" value="${esc(d.label)}" placeholder="November 17 - December 6" oninput="spLabelSet(this.value)" style="${spFld};width:100%"></label>
+        <button onclick="spFresh()" style="${spBtn()}">Start fresh</button>
+      </div>
+    </div>
+    ${rows('apps','Appetizer','app')}${rows('entrees','Entree','entree')}${rows('soups','Special Soup Homemade','soup')}
+    <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">
+      <button onclick="spReview()" style="${spBtn('var(--accent)')}">Review before printing</button>
+    </div>${rev}`;
+}
+function spReviewHTML(d){const m=spMenu(d);
+  const tr=(sec,r)=>`<tr><td style="padding:6px 8px;color:var(--text-dim);white-space:nowrap">${sec}</td><td style="padding:6px 8px;font-weight:700">${esc(r.name)}</td><td style="padding:6px 8px;font-size:13px;color:var(--text-dim)">${esc(r.desc||'')}</td><td style="padding:6px 8px;text-align:right">${esc(r.price)}</td><td style="padding:6px 8px;text-align:right;color:var(--text-muted)">${esc(spDelivery(r.price))}</td></tr>`;
+  const pdf=spS.pdf?`<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <a href="${spS.pdf.url}" download="${esc(spS.pdf.name)}" style="${spBtn('#4ade80')};text-decoration:none">⬇ Download ${esc(spS.pdf.name)}</a>
+      <a href="${spS.pdf.url}" target="_blank" rel="noopener" style="${spBtn()};text-decoration:none">Open to print</a></div>`:'';
+  return `<div style="margin-top:16px;border:2px solid var(--accent);border-radius:12px;padding:12px;background:var(--surface)">
+    <div style="font-weight:800;font-size:16px;margin-bottom:4px">Check this before printing</div>
+    <div style="color:var(--text-dim);font-size:13px;margin-bottom:8px">~ Specials ~ ${esc(m.label)} · Delivery = menu + 26%, for entering in Otter (not printed)</div>
+    <div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px">
+      <tr style="color:var(--text-muted);font-size:11px;text-align:left"><th style="padding:4px 8px">SECTION</th><th style="padding:4px 8px">NAME</th><th style="padding:4px 8px">DESCRIPTION</th><th style="padding:4px 8px;text-align:right">PRICE</th><th style="padding:4px 8px;text-align:right">DELIVERY</th></tr>
+      ${m.apps.map(r=>tr('Appetizer',r)).join('')}${m.entrees.map(r=>tr('Entree',r)).join('')}${m.soups.map(r=>tr('Soup',r)).join('')}
+    </table></div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button onclick="spMakePDF()" ${spS.busy?'disabled':''} style="${spBtn('var(--accent)')}">${spS.busy?'Making…':'Looks right — make the PDF'}</button>
+      <button onclick="spS.review=false;spS.pdf=null;spRender()" style="${spBtn()}">Back to editing</button>
+    </div>${pdf}</div>`;}
+function spDbHTML(){const db=spS.db;const q=spNorm(spS.q);
+  const list=Object.values(db.items).filter(i=>i&&(spS.retired?true:!i.retired)&&(spS.type==='all'||i.type===spS.type)&&(!q||spNorm(i.name+' '+i.desc).includes(q)))
+    .sort((a,b)=>a.type===b.type?a.name.localeCompare(b.name):['app','entree','soup'].indexOf(a.type)-['app','entree','soup'].indexOf(b.type));
+  const fb=(k,t)=>`<button onclick="spS.type='${k}';spRender()" style="${spBtn(spS.type===k?'var(--accent)':'')};padding:6px 11px;font-size:13px">${t}</button>`;
+  const form=(it)=>{it=it||{type:spS.type==='all'?'entree':spS.type,name:'',desc:'',price:''};
+    return `<div style="border:2px solid var(--accent);border-radius:10px;padding:10px;margin:8px 0;background:var(--surface)">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <select id="sp-e-type" style="${spFld}">${Object.keys(SPEC_TYPES).map(t=>`<option value="${t}" ${it.type===t?'selected':''}>${SPEC_TYPES[t]}</option>`).join('')}</select>
+        <input id="sp-e-name" value="${esc(it.name)}" placeholder="Name" style="${spFld};flex:1;min-width:180px;font-weight:700">
+        <input id="sp-e-price" value="${esc(it.price||'')}" placeholder="Price" inputmode="decimal" style="${spFld};width:100px"></div>
+      <textarea id="sp-e-desc" rows="2" placeholder="Description (not used for soups)" style="${spFld};width:100%;margin-top:6px;font-size:14px">${esc(it.desc||'')}</textarea>
+      <div style="margin-top:6px;display:flex;gap:6px"><button onclick="spEditSave()" style="${spBtn('var(--accent)')}">Save</button><button onclick="spS.edit=null;spRender()" style="${spBtn()}">Cancel</button></div></div>`;};
+  const row=(it)=>{if(spS.edit===it.id)return form(it);const h=spHistoryOf(db,it);const dv=spDelivery(it.price);
+    return `<div style="border-top:1px solid var(--border);padding:9px 2px;${it.retired?'opacity:.55':''}">
+      <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap">
+        <span style="font-weight:800;font-style:italic">${esc(it.name)}</span>
+        <span style="font-size:11px;color:var(--text-muted);border:1px solid var(--border);border-radius:6px;padding:1px 6px">${esc(SPEC_TYPES[it.type]||it.type)}</span>
+        ${it.retired?'<span style="font-size:11px;color:#fbbf24">retired</span>':''}
+        <span style="margin-left:auto;font-weight:700">${esc(it.price||'—')}</span>
+        <span style="font-size:12px;color:var(--text-muted);min-width:92px;text-align:right">${dv?'delivery '+dv:''}</span></div>
+      ${it.desc?`<div style="font-size:13px;color:var(--text-dim);margin-top:2px">${esc(it.desc)}</div>`:''}
+      <div style="display:flex;gap:6px;align-items:center;margin-top:5px;flex-wrap:wrap;font-size:12px;color:var(--text-muted)">
+        <span>${h.length?'Ran '+h.length+' time'+(h.length>1?'s':'')+' · last '+esc(h[0].label):'Not run in a saved rotation yet'}</span>
+        ${h.length?`<button onclick="spToggleHist('${esc(it.id)}')" style="${spBtn()};padding:3px 8px;font-size:12px">${spS.open[it.id]?'Hide':'History'}</button>`:''}
+        <button onclick="spEditStart('${esc(it.id)}')" style="${spBtn()};padding:3px 8px;font-size:12px">Edit</button>
+        <button onclick="spRetire('${esc(it.id)}',${!it.retired})" style="${spBtn()};padding:3px 8px;font-size:12px">${it.retired?'Bring back':'Retire'}</button></div>
+      ${spS.open[it.id]&&h.length?`<div style="margin-top:5px;font-size:13px;color:var(--text-dim)">${h.map(r=>`<div>· ${esc(r.label)} <span style="color:var(--text-muted)">(${esc(spDateShort(r.from))}${r.to?' – '+esc(spDateShort(r.to)):''})</span></div>`).join('')}</div>`:''}
+    </div>`;};
+  return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px">
+      <input id="sp-q" value="${esc(spS.q)}" placeholder="Search dishes…" oninput="spS.q=this.value;clearTimeout(spS.qt);spS.qt=setTimeout(()=>{spRender();const e=document.getElementById('sp-q');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},250)" style="${spFld};flex:1;min-width:200px">
+      ${fb('all','All')}${fb('app','Appetizers')}${fb('entree','Entrées')}${fb('soup','Soups')}
+      <label style="font-size:13px;color:var(--text-dim);display:flex;gap:4px;align-items:center"><input type="checkbox" ${spS.retired?'checked':''} onchange="spS.retired=this.checked;spRender()"> Show retired</label></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">
+      <button onclick="spEditStart()" style="${spBtn('var(--accent)')}">＋ Add a dish</button>
+      <button onclick="spPullSheet()" style="${spBtn()}">Pull new dishes from the sheet</button></div>
+    ${spS.edit==='new'?form():''}
+    <div style="font-size:12px;color:var(--text-muted)">${list.length} dish${list.length===1?'':'es'}</div>
+    <div>${list.map(row).join('')}</div>`;}
+function spPastHTML(){const L=Object.values(spS.db.rotations).filter(r=>r&&!r.hidden).sort((a,b)=>String(b.from).localeCompare(String(a.from)));
+  if(!L.length)return '<div style="color:var(--text-dim);margin-top:14px">No rotations saved yet.</div>';
+  return L.map(r=>`<div style="border:1px solid var(--border);border-radius:12px;padding:11px;margin-top:10px;background:var(--surface)">
+    <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-weight:800">${esc(r.label)}</span>
+      <span style="font-size:12px;color:var(--text-muted)">${esc(spDateShort(r.from))}${r.to?' – '+esc(spDateShort(r.to)):''}</span>
+      <span style="margin-left:auto;display:flex;gap:6px"><button onclick="spLoadRotation('${esc(r.id)}',false)" style="${spBtn()};padding:5px 10px;font-size:13px">Open</button>
+      <button onclick="spLoadRotation('${esc(r.id)}',true)" style="${spBtn()};padding:5px 10px;font-size:13px">Use again</button></span></div>
+    <div style="font-size:13px;color:var(--text-dim);margin-top:5px;line-height:1.6">
+      ${(r.apps||[]).length?'<b>Apps:</b> '+r.apps.map(x=>esc(x.name)+' '+esc(x.price)).join(' · ')+'<br>':''}
+      ${(r.entrees||[]).length?'<b>Entrées:</b> '+r.entrees.map(x=>esc(x.name)+' '+esc(x.price)).join(' · ')+'<br>':''}
+      ${(r.soups||[]).length?'<b>Soup:</b> '+r.soups.map(x=>esc(x.name)+' '+esc(x.price)).join(' · '):''}</div></div>`).join('');}
+
 // ── XMAS EVE: pickup time sheet ───────────────────────────────────
 // Fills itself from the catering orders for Dec 24. Hot/cold marks, notes and hand-added pickups live
 // on the server behind the sync key (`ct_kv_key`, the Sync key). Ported from control-tower 5f40a3b; both towers
@@ -19427,6 +19841,7 @@ function loadTabData(id){
   if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();}
   if(id===BANK){bankPull();}
   if(id===XMAS)xmLoad();
+  if(id===SPEC)spPull(true);
   if(id===MAIL){if(mailx.accts===null||mailx.accts==='error')loadMailAccounts();else if(mailx.acct)loadMailList();}
   if(gmailValid()){
     if(id===3&&!gmailTab.selectedEmail&&!gmailTab.loading)loadGmailTab();
@@ -19726,6 +20141,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{
   if(activeTab===WED){wedFetchFeed();wedPullSync();}
   if(activeTab===LIQ)liqPull();
   if(activeTab===BANK)bankPull();
+  if(activeTab===SPEC)spPull(true);
   if(activeTab===DOCS)docsPullSync();
   wedMetaPull(); // tiny + holds the customer-email links — always sync at boot
   // ⛔ ALSO always at boot, same reasoning as wedMetaPull above, added 11/19/26: a fixed
@@ -19752,6 +20168,7 @@ setInterval(()=>{
   mailx.accts.forEach(a=>{if(a.id!==mailx.acct)mailPrefetch(a.id);});
 },25000);
 setInterval(()=>{if(activeTab===XMAS&&!document.hidden)xmLoadMarks()},15000);
+setInterval(()=>{if(activeTab===SPEC&&!document.hidden)spPull(false)},60000);   // another device's edits show up within a minute
 setInterval(()=>{if(activeTab===XMAS&&!document.hidden)xmLoadOrders()},60000);
 // Keep catering orders fresh while the dashboard is open
 setInterval(()=>{if(activeTab===DASH)loadCateringOrders()},60000);

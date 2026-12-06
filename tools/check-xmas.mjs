@@ -65,7 +65,7 @@ ok('⛔ never writes the whole sheet through /api/kv, and never writes an order'
 // hooks
 const rv = src.slice(src.indexOf('function renderViewport(){'), src.indexOf('if(activeTab===WED)', src.indexOf('function renderViewport(){')));
 const st = { cls: null }, e2 = { 'xm-page': {}, viewport: {} };
-const run = (tab) => new Function('document', 'activeTab', `const XMAS='xmas';function xmPaint(){} ${rv} }renderViewport();`)({ body: { classList: { toggle: (c, on) => { st.cls = on; } } }, getElementById: (i) => e2[i] }, tab);
+const run = (tab) => new Function('document', 'activeTab', `const XMAS='xmas',SPEC='specials';function xmPaint(){}function spHTML(){return '';} ${rv} }renderViewport();`)({ body: { classList: { toggle: (c, on) => { st.cls = on; } } }, getElementById: (i) => e2[i] }, tab);
 run('xmas'); ok('its tab draws the sheet and prints sideways', st.cls === true && /landscape/.test(e2['xm-page'].textContent) && /xm-body/.test(e2.viewport.innerHTML));
 run('pos'); ok('⛔ every other tab prints as before', st.cls === false && e2['xm-page'].textContent === '' && !/@page\{size:landscape;margin:8mm\}/.test(src.slice(0, src.indexOf('</style>'))));
 ok('opening the tab, or reloading on it, loads it', /if\(id===XMAS\)xmLoad\(\);/.test(src.slice(src.indexOf('function loadTabData('), src.indexOf('function reloadActive('))));
