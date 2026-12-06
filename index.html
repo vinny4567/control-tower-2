@@ -18907,16 +18907,31 @@ function spDateLong(ymd){const a=spYMD(ymd);if(!a)return '';const d=new Date(a.y
 function spUpcoming(db){const t=spToday();
   return Object.values((db&&db.rotations)||{}).filter(r=>spLive(r)&&(!r.to||r.to>=t))
     .sort((a,b)=>(a.from||'9999').localeCompare(b.from||'9999')||String(a.id).localeCompare(String(b.id)));}
+// Vinny 12/05 "wire this up" — he read an empty Specials button as not wired. The empty line says
+// what fills it, and a sheet on screen whose dates include today can go up WITHOUT making the PDF
+// (spPutDraftNow: the same rotation record the PDF save makes, then spToRegister → the same marker).
+const SP_REG_EMPTY='nothing yet — make this week’s sheet below with dates that include today, and when you make the PDF its appetizers and entrées go on here.';
+const spRegSame=(L,N)=>!!(L&&L.list&&N&&N.items&&L.list.length===N.items.length&&L.list.every(w=>N.items.some(n=>n.name===w.name&&n.cents===w.cents)));
+function spDraftReadyNow(d,today){return !!(d&&d.from&&d.to&&d.from<=today&&d.to>=today
+  &&((d.apps||[]).length||(d.entrees||[]).length)&&!spProblems(d).length&&!spRegList(d).err);}
+async function spPutDraftNow(){const d=spDraft();
+  if(spS.busy||spS.regBusy)return;
+  if(!spDraftReadyNow(d,spToday())){spStatus(spProblems(d).join(' ')||'The dates have to include today.',true);spRender();return;}
+  const rid=spSaveRotation(d);if(!rid)return;
+  spStatus('Saved to Upcoming rotations.');
+  await spToRegister(rid,'hand');}
 function spRegHTML(){const d=spDraft(),rot=d.rid&&spS.db&&spS.db.rotations[d.rid];const N=spS.regNow,M=spS.regMsg;
   const money=c=>(c/100).toFixed(2);
   const now=!N?'<span style="color:var(--text-muted)">checking…</span>':N.err?'<span style="color:#f87171">couldn’t check</span>'
-    :N.items.length?N.items.map(i=>esc(i.name)+' <span style="color:var(--text-muted)">'+money(i.cents)+'</span>').join(' · '):'<span style="color:var(--text-muted)">nothing</span>';
+    :N.items.length?N.items.map(i=>esc(i.name)+' <span style="color:var(--text-muted)">'+money(i.cents)+'</span>').join(' · ')
+    :'<span style="color:var(--text-muted)">'+(spOnNow(spS.db,spToday())?'nothing':SP_REG_EMPTY)+'</span>';
   const want=spLive(rot)?spRegList(rot):null;
-  const same=!!(want&&want.list&&N&&N.items&&want.list.length===N.items.length&&want.list.every((w,i)=>N.items.some(n=>n.name===w.name&&n.cents===w.cents)));
+  const same=spRegSame(want,N);
+  const draftNow=!!(N&&!N.err&&spDraftReadyNow(d,spToday())&&!spRegSame(spRegList(d),N));
   return `<div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:12px;background:var(--surface);font-size:13.5px">
-    <div><b>On the register</b> (Specials button): ${now}</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>On the register</b> (Specials button): ${now}</div>${draftNow?`<button onclick="spPutDraftNow()" ${spS.regBusy||spS.busy?'disabled':''} style="${spBtn('var(--accent)')}">Put these on the register now</button>`:''}</div>
     ${M?`<div style="margin-top:6px;color:${M.bad?'#f87171':'var(--text-dim)'}">${esc(M.t)}</div>`:''}${spAppliedHTML()}
-    ${spLive(rot)&&!same?(spIsFuture(rot)?`<div style="margin-top:6px;color:var(--text-dim)">${esc(rot.label||'This rotation')} is scheduled — goes on the register ${esc(spDateLong(rot.from))}.</div>`
+    ${spLive(rot)&&!same&&!draftNow?(spIsFuture(rot)?`<div style="margin-top:6px;color:var(--text-dim)">${esc(rot.label||'This rotation')} is scheduled — goes on the register ${esc(spDateLong(rot.from))}.</div>`
       :`<button onclick="spToRegister('${esc(rot.id)}','hand')" ${spS.regBusy?'disabled':''} style="${spBtn()};margin-top:8px">Put ${esc(rot.label||'this rotation')} on the register</button>`):''}
   </div>`;}
 
