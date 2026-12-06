@@ -219,5 +219,18 @@ ok('⛔ one kv key, ct_specials — the store is never written under another nam
 ok('⛔ no standing "pull from the sheet" — the import button shows only while no sheet dish exists (Vinny: off Google)', !/Pull new dishes from the sheet/.test(SRC) && /some\(i=>i&&i\.src==='sheet'\)\?'':`<button onclick="spPullSheet\(\)"/.test(SRC));
 ok('⛔ the sheet is only READ (no POST to Google anywhere in the tab)', !/docs\.google\.com[^'"]*'[^;]*method:'POST'/.test(SRC) && /SPEC_SHEET=/.test(SRC));
 
+// ── SAFARI CONTACT AUTOFILL (Vinny 12/05: "this is pulling up my contacts") ──────────────────
+{
+  const mod = SRC.slice(SRC.indexOf('const SPEC_SHEET'), SRC.indexOf('// ── XMAS EVE: pickup time sheet'));
+  const tags = (mod.match(/<(input|textarea)\b[^>]*>/g) || []).filter((t) => !/type="(checkbox|date)"/.test(t));
+  const noFill = (t) => /\$\{spNoFill\}|\$\{spNoFillText\}/.test(t);
+  ok('every Specials text box (' + tags.length + ') turns off AutoFill + autocorrect', tags.length >= 9 && tags.every(noFill), tags.filter((t) => !noFill(t)));
+  // strip the value="${…}" expression (that is the dish text, not an attribute Safari reads as a hint)
+  const hints = tags.map((t) => t.replace(/value="\$\{[^}]*\}[^"]*"/g, '').replace(/\$\{esc\([^)]*\)\}/g, ''));
+  ok('⛔ no Specials text box has "name" in any attribute (Safari reads it as a person\'s name)', hints.every((t) => !/name/i.test(t)), hints.filter((t) => /name/i.test(t)));
+  const NF = (SRC.match(/const spNoFill='([^']*)'/) || [])[1] || '', NFT = (SRC.match(/const spNoFillText='([^']*)'/) || [])[1] || '';
+  ok('…the flags are autocomplete=off + autocorrect=off on both kinds', [NF, NFT].every((x) => /autocomplete="off"/.test(x) && /autocorrect="off"/.test(x)));
+}
+
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

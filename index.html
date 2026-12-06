@@ -18621,7 +18621,7 @@ function spBlankDraft(){return {rid:null,from:'',to:'',label:'',labelHand:false,
 function spDraft(){if(spS.draft)return spS.draft;try{const d=JSON.parse(localStorage.getItem('ct_specials_draft')||'null');if(d&&Array.isArray(d.apps))spS.draft=d;}catch(e){}
   if(!spS.draft)spS.draft=spBlankDraft();return spS.draft;}
 function spDraftSave(){try{localStorage.setItem('ct_specials_draft',JSON.stringify(spS.draft))}catch(e){}}
-function spDraftSet(sec,i,f,v){const d=spDraft();const row=d[sec]&&d[sec][i];if(!row)return;row[f]=v;spDraftSave();
+function spDraftSet(sec,i,f,v){if(f==='dish')f='name';const d=spDraft();const row=d[sec]&&d[sec][i];if(!row)return;row[f]=v;spDraftSave();
   spS.review=false;spS.pdf=null;
   if(f==='price'){const el=document.getElementById('sp-dl-'+sec+'-'+i);if(el){const dv=spDelivery(v);el.textContent=dv?'delivery '+dv:(String(v).trim()?'not a price':'');el.style.color=dv?'var(--text-muted)':'#f87171';}}}
 function spDates(f,v){const d=spDraft();d[f]=v;if(!d.labelHand)d.label=spLabel(d.from,d.to);spDraftSave();spS.review=false;spS.pdf=null;
@@ -18706,7 +18706,7 @@ async function spMakePDF(){
 // ── DATABASE EDITS ──────────────────────────────────────────────────────────────────────────
 function spEditStart(id){spS.edit=id||'new';spRender();}
 function spEditSave(){const g=k=>{const el=document.getElementById('sp-e-'+k);return el?el.value:'';};
-  const name=g('name').trim().replace(/\s+/g,' '),type=g('type'),desc=g('desc').trim().replace(/\s+/g,' '),price=spPrice(g('price'));
+  const name=g('dish').trim().replace(/\s+/g,' '),type=g('type'),desc=g('desc').trim().replace(/\s+/g,' '),price=spPrice(g('price'));
   if(!name){alert('Give the dish a name.');return;}
   if(String(g('price')).trim()&&!price){alert('The price has to be a number, like 29.95.');return;}
   const db=spS.db;if(!db)return;
@@ -18723,6 +18723,12 @@ function spToggleHist(id){spS.open[id]=!spS.open[id];spRender();}
 // ── SCREENS ─────────────────────────────────────────────────────────────────────────────────
 const spBtn=(bg)=>`background:${bg||'var(--surface2)'};border:1px solid var(--border);color:${bg?'#111':'var(--text)'};font-weight:700;border-radius:9px;padding:8px 13px;cursor:pointer;font-size:14px;font-family:inherit`;
 const spFld='padding:8px 10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:8px;font-size:15px;font-family:inherit;box-sizing:border-box';
+// Vinny 12/05 (Mac Safari): typing a dish popped his CONTACTS (AutoFill) and an autocorrect bubble.
+// Every text box in this tab carries these, and no attribute says "name" — Safari guesses a person's-name
+// field from id/name/placeholder/label text and ignores autocomplete=off when it does. Descriptions keep
+// spellcheck (just no autocorrect/AutoFill).
+const spNoFill=' autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
+const spNoFillText=' autocomplete="off" autocorrect="off" autocapitalize="sentences"';
 function spHTML(){
   const db=spS.db,n=db?Object.values(db.items).filter(i=>!i.retired).length:0,nr=db?Object.values(db.rotations).filter(spLive).length:0;
   const tab=(k,t)=>`<button onclick="spS.view='${k}';spS.edit=null;spRender()" style="${spBtn(spS.view===k?'var(--accent)':'')}">${t}</button>`;
@@ -18750,14 +18756,14 @@ function spMakeHTML(){const d=spDraft();
     const row=(r,i)=>{const dv=spDelivery(r.price);
       return `<div style="border:1px solid var(--border);border-radius:10px;padding:9px;margin-bottom:8px;background:var(--surface)">
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-          <input id="sp-n-${sec}-${i}" value="${esc(String(r.name||''))}" placeholder="Name" oninput="spDraftSet('${sec}',${i},'name',this.value)" style="${spFld};flex:1;min-width:180px;font-weight:700">
-          <input id="sp-p-${sec}-${i}" value="${esc(String(r.price||''))}" placeholder="Price" inputmode="decimal" oninput="spDraftSet('${sec}',${i},'price',this.value)" style="${spFld};width:92px">
+          <input id="sp-n-${sec}-${i}" value="${esc(String(r.name||''))}" placeholder="${sec==='soups'?'Soup':'Dish'}"${spNoFill} oninput="spDraftSet('${sec}',${i},'dish',this.value)" style="${spFld};flex:1;min-width:180px;font-weight:700">
+          <input id="sp-p-${sec}-${i}" value="${esc(String(r.price||''))}" placeholder="Price" inputmode="decimal"${spNoFill} oninput="spDraftSet('${sec}',${i},'price',this.value)" style="${spFld};width:92px">
           <span id="sp-dl-${sec}-${i}" style="font-size:12px;color:${dv||!String(r.price||'').trim()?'var(--text-muted)':'#f87171'};min-width:90px">${dv?'delivery '+dv:(String(r.price||'').trim()?'not a price':'')}</span>
           <button onclick="spMove('${sec}',${i},-1)" style="${spBtn()};padding:6px 9px" title="Up">▲</button>
           <button onclick="spMove('${sec}',${i},1)" style="${spBtn()};padding:6px 9px" title="Down">▼</button>
           <button onclick="spDrop('${sec}',${i})" style="${spBtn()};padding:6px 9px;color:#f87171" title="Take off this rotation">✕</button>
         </div>
-        ${sec==='soups'?'':`<textarea id="sp-d-${sec}-${i}" rows="2" placeholder="Description" oninput="spDraftSet('${sec}',${i},'desc',this.value)" style="${spFld};width:100%;margin-top:6px;resize:vertical;font-size:14px">${esc(String(r.desc||''))}</textarea>`}
+        ${sec==='soups'?'':`<textarea id="sp-d-${sec}-${i}" rows="2" placeholder="Description"${spNoFillText} oninput="spDraftSet('${sec}',${i},'desc',this.value)" style="${spFld};width:100%;margin-top:6px;resize:vertical;font-size:14px">${esc(String(r.desc||''))}</textarea>`}
       </div>`;};
     const soupQuick=sec!=='soups'?'':(()=>{const seen=new Set(L.map(r=>spNorm(r.name)));const opts=[SPEC_SOUP_DEFAULT];
       Object.values(spS.db.rotations).filter(spLive).sort((a,b)=>String(b.from).localeCompare(String(a.from))).forEach(r=>(r.soups||[]).forEach(s=>{if(opts.length<5&&!opts.some(o=>spNorm(o.name)===spNorm(s.name)))opts.push(s);}));
@@ -18768,7 +18774,7 @@ function spMakeHTML(){const d=spDraft();
       <div style="font-weight:800;color:#c0504d;font-style:italic;font-size:17px;border-bottom:2px solid #cc0000;padding-bottom:3px;margin-bottom:8px">${label} <span style="color:var(--text-muted);font-weight:500;font-style:normal;font-size:13px">${L.length}</span></div>
       ${L.map(row).join('')}
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <input id="sp-add-${sec}" list="sp-dl-${type}" placeholder="${sec==='soups'?'Find a soup…':'Find a dish in the database…'}" onchange="spAddPick('${sec}',this)" style="${spFld};flex:1;min-width:200px">
+        <input id="sp-add-${sec}" list="sp-dl-${type}"${spNoFill} placeholder="${sec==='soups'?'Find a soup…':'Find a dish in the database…'}" onchange="spAddPick('${sec}',this)" style="${spFld};flex:1;min-width:200px">
         <button onclick="spAddPick('${sec}',document.getElementById('sp-add-${sec}'))" style="${spBtn()}">Add</button>
         <button onclick="spAddNew('${sec}')" style="${spBtn()}">＋ New ${sec==='soups'?'soup':'dish'}</button>
       </div>${soupQuick?`<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${soupQuick}</div>`:''}
@@ -18780,7 +18786,7 @@ function spMakeHTML(){const d=spDraft();
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
         <label style="font-size:12px;color:var(--text-dim)">From<br><input id="sp-from" type="date" value="${esc(d.from)}" onchange="spDates('from',this.value)" style="${spFld}"></label>
         <label style="font-size:12px;color:var(--text-dim)">To<br><input id="sp-to" type="date" value="${esc(d.to)}" onchange="spDates('to',this.value)" style="${spFld}"></label>
-        <label style="font-size:12px;color:var(--text-dim);flex:1;min-width:220px">Date line on the sheet<br><input id="sp-label" value="${esc(d.label)}" placeholder="November 17 - December 6" oninput="spLabelSet(this.value)" style="${spFld};width:100%"></label>
+        <label style="font-size:12px;color:var(--text-dim);flex:1;min-width:220px">Date line on the sheet<br><input id="sp-label" value="${esc(d.label)}"${spNoFill} placeholder="November 17 - December 6" oninput="spLabelSet(this.value)" style="${spFld};width:100%"></label>
         <button onclick="spFresh()" style="${spBtn()}">Start fresh</button>
       </div>
     </div>
@@ -18813,9 +18819,9 @@ function spDbHTML(){const db=spS.db;const q=spNorm(spS.q);
     return `<div style="border:2px solid var(--accent);border-radius:10px;padding:10px;margin:8px 0;background:var(--surface)">
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <select id="sp-e-type" style="${spFld}">${Object.keys(SPEC_TYPES).map(t=>`<option value="${t}" ${it.type===t?'selected':''}>${SPEC_TYPES[t]}</option>`).join('')}</select>
-        <input id="sp-e-name" value="${esc(it.name)}" placeholder="Name" style="${spFld};flex:1;min-width:180px;font-weight:700">
-        <input id="sp-e-price" value="${esc(it.price||'')}" placeholder="Price" inputmode="decimal" style="${spFld};width:100px"></div>
-      <textarea id="sp-e-desc" rows="2" placeholder="Description (not used for soups)" style="${spFld};width:100%;margin-top:6px;font-size:14px">${esc(it.desc||'')}</textarea>
+        <input id="sp-e-dish" value="${esc(it.name)}" placeholder="Dish"${spNoFill} style="${spFld};flex:1;min-width:180px;font-weight:700">
+        <input id="sp-e-price" value="${esc(it.price||'')}" placeholder="Price" inputmode="decimal"${spNoFill} style="${spFld};width:100px"></div>
+      <textarea id="sp-e-desc" rows="2"${spNoFillText} placeholder="Description (not used for soups)" style="${spFld};width:100%;margin-top:6px;font-size:14px">${esc(it.desc||'')}</textarea>
       <div style="margin-top:6px;display:flex;gap:6px"><button onclick="spEditSave()" style="${spBtn('var(--accent)')}">Save</button><button onclick="spS.edit=null;spRender()" style="${spBtn()}">Cancel</button></div></div>`;};
   const row=(it)=>{if(spS.edit===it.id)return form(it);const h=spHistoryOf(db,it);const dv=spDelivery(it.price);
     return `<div style="border-top:1px solid var(--border);padding:9px 2px;${it.retired?'opacity:.55':''}">
@@ -18834,7 +18840,7 @@ function spDbHTML(){const db=spS.db;const q=spNorm(spS.q);
       ${spS.open[it.id]&&h.length?`<div style="margin-top:5px;font-size:13px;color:var(--text-dim)">${h.map(r=>`<div>· ${esc(r.label)} <span style="color:var(--text-muted)">(${esc(spDateShort(r.from))}${r.to?' – '+esc(spDateShort(r.to)):''})</span></div>`).join('')}</div>`:''}
     </div>`;};
   return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px">
-      <input id="sp-q" value="${esc(spS.q)}" placeholder="Search dishes…" oninput="spS.q=this.value;clearTimeout(spS.qt);spS.qt=setTimeout(()=>{spRender();const e=document.getElementById('sp-q');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},250)" style="${spFld};flex:1;min-width:200px">
+      <input id="sp-q" value="${esc(spS.q)}"${spNoFill} placeholder="Search dishes…" oninput="spS.q=this.value;clearTimeout(spS.qt);spS.qt=setTimeout(()=>{spRender();const e=document.getElementById('sp-q');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},250)" style="${spFld};flex:1;min-width:200px">
       ${fb('all','All')}${fb('app','Appetizers')}${fb('entree','Entrées')}${fb('soup','Soups')}
       <label style="font-size:13px;color:var(--text-dim);display:flex;gap:4px;align-items:center"><input type="checkbox" ${spS.retired?'checked':''} onchange="spS.retired=this.checked;spRender()"> Show retired</label></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">
