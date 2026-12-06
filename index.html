@@ -2721,11 +2721,17 @@ function kvPush(k,v,at){
   try{ if(/^ct_pos_/.test(k) && k!=='ct_pos_live' && k!=='ct_pos_buttons') posLiveSoon(); }catch(e){}
   kvPending[k]={v,at};clearTimeout(kvPushTimers[k]);kvPushTimers[k]=setTimeout(()=>{const p=kvPending[k];delete kvPending[k];if(!p)return;
     // ⛔ Never write this device's stale Specials back over a newer rotation (Jarvis review of 67aea67).
-    if(Object.prototype.hasOwnProperty.call(posSpSeen,k)){
-      posSpFresh().then(f=>{const q=posSpApply(k,p,f);posSpSeen[k]=Math.max(posSpSeen[k],+q.at||0);kvSend(k,q,false);})
-        .catch(()=>{posSpSeen[k]=Math.max(posSpSeen[k],+p.at||0);kvSend(k,p,false);});
-      return;}
+    if(Object.prototype.hasOwnProperty.call(posSpSeen,k)){posSpSave(k,p,false);return;}
     kvSend(k,p,false)},1200)}
+// Save ct_pos_new_items / ct_pos_routing only AFTER a fresh read of both (posSpFresh). ⛔ If that
+// read fails it is NOT sent unchecked (a flaky read + a good write would land a stale device's
+// last-week Specials with a newer `at`) — it goes back in the queue and is tried again in 10s,
+// unless a newer edit of the same store is already queued (that one carries this one's change).
+function posSpSave(k,p,keepalive){
+  const again=()=>{if(kvPending[k])return;kvPending[k]=p;clearTimeout(kvPushTimers[k]);
+    kvPushTimers[k]=setTimeout(()=>{const q=kvPending[k];delete kvPending[k];if(q)posSpSave(k,q,false);},10000);};
+  posSpFresh().then(f=>{if((f.failed||[]).includes(k))return again();
+    const q=posSpApply(k,p,f);posSpSeen[k]=Math.max(posSpSeen[k],+q.at||0);kvSend(k,q,keepalive);}).catch(again);}
 // Closing/backgrounding the app used to kill pending pushes (the 1.2s debounce) — edits made right
 // before putting the iPad down stayed device-only. Flush everything the moment we lose the foreground.
 function kvFlushNow(keepalive){for(const k in kvPending){const p=kvPending[k];delete kvPending[k];clearTimeout(kvPushTimers[k]);
@@ -2733,9 +2739,7 @@ function kvFlushNow(keepalive){for(const k in kvPending){const p=kvPending[k];de
   // raw, a stale device's last-week Specials would land with a NEWER `at` and every other device
   // would then adopt them. If the page dies before the read answers, the save is lost — the same
   // fate as the register publish (posLiveSoon), which is never flushed either.
-  if(Object.prototype.hasOwnProperty.call(posSpSeen,k)){
-    posSpFresh().then(f=>{const q=posSpApply(k,p,f);posSpSeen[k]=Math.max(posSpSeen[k],+q.at||0);kvSend(k,q,keepalive);}).catch(()=>{});
-    continue;}
+  if(Object.prototype.hasOwnProperty.call(posSpSeen,k)){posSpSave(k,p,keepalive);continue;}
   kvSend(k,p,keepalive)}}
 window.addEventListener('pagehide',()=>kvFlushNow(true));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')kvFlushNow(false)});
@@ -8316,11 +8320,16 @@ function posSpTakeRoutes(local,store){const out={};
 // replies ({key: {v,at}}) so a pending save can fix its own payload. A failed read adopts nothing.
 async function posSpFresh(){
   const [ni,rt]=await Promise.all([kvGet('ct_pos_new_items'),kvGet('ct_pos_routing')]);const out={};
+  out.failed=[[ni,'ct_pos_new_items'],[rt,'ct_pos_routing']].filter(([g])=>kvFailed(g)).map(([,k])=>k);
   if(ni&&!kvFailed(ni)&&Array.isArray(ni.v)&&(+ni.at||0)>posSpSeen.ct_pos_new_items){
     posNewItems=posSpTake(posNewItems,ni.v);posSpSeen.ct_pos_new_items=+ni.at;out.ct_pos_new_items=ni;}
   if(rt&&!kvFailed(rt)&&rt.v&&typeof rt.v==='object'&&(+rt.at||0)>posSpSeen.ct_pos_routing){
     posRouting=posSpTakeRoutes(posRouting,rt.v);posSpSeen.ct_pos_routing=+rt.at;out.ct_pos_routing=rt;}
   return out;}
+// For a register publish: a failed read STOPS it (the error shows where a failed publish always
+// shows) rather than publishing Specials nobody could check.
+async function posSpFreshOrThrow(){const f=await posSpFresh();
+  if(f.failed.length)throw new Error('could not check the specials on the register ('+f.failed.join(', ')+') — nothing was sent');return f;}
 // A queued save of one of the two stores, corrected by what posSpFresh found newer.
 function posSpApply(k,p,f){const g=f&&f[k];if(!g)return p;
   return {v:k==='ct_pos_new_items'?posSpTake(p.v,g.v):posSpTakeRoutes(p.v,g.v),at:Math.max(+p.at||0,(+g.at||0)+1)};}
@@ -9065,7 +9074,7 @@ function posLiveSoon(){
       return;
     }
     try{
-      try{await posSpFresh();}catch(e){}   // ⛔ a newer Specials rotation wins over this device's stale copy
+      await posSpFreshOrThrow();   // ⛔ a newer Specials rotation wins over this device's stale copy; a failed read = 'failed'
       await posPublishSend(posBuildLive());
       posS.liveState='sent';posS.liveAt=Date.now();posS.liveErr='';
       miniPoke();   // transitional: stop the mini waiting to notice. Dies with the Publish button.
@@ -9374,7 +9383,7 @@ async function posPublishSend(blob){
 }
 async function posPublish(){
   if(!KV_TOKEN()){alert('No sync key on this device — open ⚙ and paste it first.');return}
-  try{await posSpFresh();}catch(e){}   // ⛔ see posSpFresh
+  try{await posSpFreshOrThrow();}catch(e){posS.publishErr=String((e&&e.message)||e);posRedraw();return;}   // ⛔ see posSpFresh
   const blob=posBuildLive();
   const n=Object.keys(blob.items).length+blob.deleted.length+blob.added.length
     +Object.keys(blob.groups||{}).length+Object.keys(blob.attach||{}).length
@@ -18247,7 +18256,7 @@ async function posBtnSend(revert){
   if(!ok)return;
   posBtnS.busy=true;posBtnS.sent='Sending…';posRegButtonsRefresh();
   try{
-    try{await posSpFresh();}catch(e){}   // ⛔ see posSpFresh
+    await posSpFreshOrThrow();   // ⛔ see posSpFresh — a failed read lands in the catch below
     await posPublishSend(posBuildLive());
     miniPoke();
     posBtnS.sent=await posBtnReceipt(revert?null:at);

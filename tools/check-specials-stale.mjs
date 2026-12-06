@@ -34,13 +34,13 @@ const grabConst = (src, name) => {
   if (c === '[' || c === '{') return src.slice(i, scanEnd(src, j, c, c === '[' ? ']' : '}') + 1) + ';\n';
   return src.slice(i, src.indexOf(';', j) + 1) + '\n';
 };
-const FNS = ['posSpTake', 'posSpTakeRoutes', 'posSpFresh', 'posSpApply'];
+const FNS = ['posSpTake', 'posSpTakeRoutes', 'posSpFresh', 'posSpFreshOrThrow', 'posSpApply', 'posSpSave'];
 const CONSTS = ['posSpIs', 'posSpKeyIs'];
 const build = (src) => new Function(`
   const KV_FAIL=Object.freeze({fail:true});const kvFailed=r=>r===KV_FAIL;let STORE={};const kvGet=async k=>STORE[k]===KV_FAIL?KV_FAIL:(STORE[k]||null);
-  let posNewItems=[],posRouting={};const posSpSeen={ct_pos_new_items:0,ct_pos_routing:0};
-  ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => (f === 'posSpFresh' ? 'async ' : '') + grab(src, f)).join('')}
-  return {${FNS.join(',')},KV_FAIL,posSpSeen,set:(s,ni,rt)=>{STORE=s;posNewItems=ni;posRouting=rt;},get:()=>({posNewItems,posRouting})};`)();
+  let posNewItems=[],posRouting={};const kvPending={},kvPushTimers={},SENT=[];const kvSend=(k,p,ka)=>SENT.push({k,p});const posSpSeen={ct_pos_new_items:0,ct_pos_routing:0};
+  ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => (f === 'posSpFresh' || f === 'posSpFreshOrThrow' ? 'async ' : '') + grab(src, f)).join('')}
+  return {${FNS.join(',')},KV_FAIL,posSpSeen,set:(s,ni,rt)=>{STORE=s;posNewItems=ni;posRouting=rt;},get:()=>({posNewItems,posRouting}),SENT,kvPending,kvPushTimers};`)();
 
 let bad = 0;
 const ok = (t, c, got) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t + (c || got === undefined ? '' : '  → ' + JSON.stringify(got))); };
@@ -79,6 +79,21 @@ const checks = async (B) => {
   B.posSpSeen.ct_pos_new_items = 0; B.posSpSeen.ct_pos_routing = 0;
   const f3 = await B.posSpFresh();
   t('⛔ a failed read adopts nothing (never treated as an empty list)', !f3.ct_pos_new_items && !f3.ct_pos_routing && B.get().posNewItems.length === 3 && B.get().posRouting['m:Seafood:Y']);
+  // 5) ⛔ a failed read: a save is NOT sent unchecked — it waits in the queue for a retry
+  t('the failed reads are reported', JSON.stringify(f3.failed) === '["ct_pos_new_items","ct_pos_routing"]', f3.failed);
+  B.SENT.length = 0;
+  B.posSpSave('ct_pos_new_items', { v: A_ITEMS, at: 900 }, false); await new Promise((r) => setTimeout(r, 5));
+  t('⛔ a save whose fresh read failed is not sent; it is queued again', B.SENT.length === 0 && B.kvPending.ct_pos_new_items && B.kvPending.ct_pos_new_items.at === 900, B.SENT);
+  clearTimeout(B.kvPushTimers.ct_pos_new_items); delete B.kvPending.ct_pos_new_items;
+  let threw = false; try { await B.posSpFreshOrThrow(); } catch (e) { threw = /nothing was sent/.test(e.message); }
+  t('⛔ a register publish stops on a failed read', threw);
+  // …and with good reads the save goes out corrected
+  B.set({ ct_pos_new_items: { v: B_ITEMS, at: 500 }, ct_pos_routing: { v: B_ROUTES, at: 500 } }, A_ITEMS.map((x) => ({ ...x })), { ...A_ROUTES });
+  B.posSpSeen.ct_pos_new_items = 100; B.posSpSeen.ct_pos_routing = 100; B.SENT.length = 0;
+  B.posSpSave('ct_pos_new_items', { v: A_ITEMS, at: 300 }, false); await new Promise((r) => setTimeout(r, 5));
+  t('a save whose read worked goes out once, with the newer Specials', B.SENT.length === 1 && B.SENT[0].p.at === 501 && B.SENT[0].p.v.some((a) => a.name === 'Veal Pesto'), B.SENT);
+  let ok2 = true; try { await B.posSpFreshOrThrow(); } catch (e) { ok2 = false; }
+  t('…and a publish goes ahead when both reads work', ok2);
   return r;
 };
 
@@ -90,6 +105,8 @@ const MUT = [
   ['old special route kept', "for(const k of Object.keys(local||{}))if(!posSpKeyIs(k))out[k]=local[k];", "for(const k of Object.keys(local||{}))out[k]=local[k];"],
   ['always adopts (no at check)', "&&(+ni.at||0)>posSpSeen.ct_pos_new_items){", "){"],
   ['routing always adopts (no at check)', "&&(+rt.at||0)>posSpSeen.ct_pos_routing){", "){"],
+  ['failed read sent anyway', "if((f.failed||[]).includes(k))return again();", ""],
+  ['publish ignores a failed read', "if(f.failed.length)throw new Error(", "if(false)throw new Error("],
   ['adopted at not remembered', "posSpSeen.ct_pos_new_items=+ni.at;", ""],
   ['queued save keeps its old at', "at:Math.max(+p.at||0,(+g.at||0)+1)}", "at:p.at}"],
 ];
@@ -106,11 +123,11 @@ console.log(`  ${killed}/${MUT.length} mutants killed`);
 const stripC = (s) => s.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
 const code = stripC(SRC);
 const builds = [...code.matchAll(/posPublishSend\(posBuildLive\(\)\)|const blob=posBuildLive\(\);/g)];
-ok('⛔ every publish built from posBuildLive is preceded by posSpFresh (' + builds.length + ')', builds.length === 3 && builds.every((m) => /await posSpFresh\(\)/.test(code.slice(Math.max(0, m.index - 260), m.index))));
+ok('⛔ every publish built from posBuildLive is preceded by posSpFresh (' + builds.length + ')', builds.length === 3 && builds.every((m) => /await posSpFreshOrThrow\(\)/.test(code.slice(Math.max(0, m.index - 260), m.index))) && !/try\{await posSpFreshOrThrow\(\);\}catch\(e\)\{\}/.test(code));
 const kp = code.slice(code.indexOf('function kvPush(k,v,at){'), code.indexOf('function kvFlushNow('));
-ok('⛔ a debounced save of ct_pos_new_items / ct_pos_routing goes through posSpFresh + posSpApply', /hasOwnProperty\.call\(posSpSeen,k\)/.test(kp) && /posSpFresh\(\)\.then\(f=>\{const q=posSpApply\(k,p,f\)/.test(kp));
+ok('⛔ a debounced save of ct_pos_new_items / ct_pos_routing goes through posSpFresh + posSpApply', /hasOwnProperty\.call\(posSpSeen,k\)\)\{posSpSave\(k,p,false\);return;\}/.test(kp));
 const fl = code.slice(code.indexOf('function kvFlushNow('), code.indexOf("window.addEventListener('pagehide'"));
-ok('⛔ the page-hide/background flush of those two stores also goes through posSpFresh (never sent raw)', /hasOwnProperty\.call\(posSpSeen,k\)\)\{\s*posSpFresh\(\)\.then\(f=>\{const q=posSpApply\(k,p,f\)/.test(fl) && /continue;\}\s*kvSend\(k,p,keepalive\)/.test(fl));
+ok('⛔ the page-hide/background flush of those two stores also goes through posSpFresh (never sent raw)', /hasOwnProperty\.call\(posSpSeen,k\)\)\{posSpSave\(k,p,keepalive\);continue;\}/.test(fl));
 ok('…posSpSeen covers exactly those two stores', /const posSpSeen=\{ct_pos_new_items:0,ct_pos_routing:0\};/.test(code));
 ok('loading the POS stores records what was seen', /posSpSeen\.ct_pos_new_items=Math\.max\(posSpSeen\.ct_pos_new_items,Number\(ni\.at\)\|\|0\)/.test(code) && /posSpSeen\.ct_pos_routing=Math\.max\(posSpSeen\.ct_pos_routing,Number\(rt\.at\)\|\|0\)/.test(code));
 ok('the Specials tab\'s own write counts as seen on that device', /posSpSeen\.ct_pos_new_items=Math\.max\(posSpSeen\.ct_pos_new_items,now\)/.test(code));
