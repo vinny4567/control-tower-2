@@ -35,7 +35,7 @@ const grabConst = (src, name) => {
 };
 const FNS = ['spNorm', 'spKey', 'spPrice', 'spDelivery', 'spCSV', 'spYMD', 'spLabel', 'spFileName', 'spDateShort', 'spMerge', 'spSig', 'spCount',
   'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spRegList', 'spRegPatch', 'spUpcoming', 'spDateLong', 'spOnNow', 'spSwitchDue', 'spChicago', 'spSugFilter', 'spDraftReadyNow'];
-const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_REG_CAT', 'spRegKey', 'spIsFuture', 'spIsOn', 'SP_GATE', 'SP_REG_EMPTY', 'spRegSame', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
+const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_REG_CAT', 'spRegKey', 'spIsFuture', 'spIsOn', 'SP_GATE', 'SP_REG_EMPTY', 'spRegSame', 'SP_MONTHS', 'SP_FIT', 'SP_ITEM_GAP_MIN', 'spSoupOnePrice', 'SP_BOTTOM', 'SP_PAGE'];
 const build = (src) => new Function(`
   const spS={db:null,draft:null};let saved=0;function spToday(){return '2026-12-05';}function spSave(){saved++;} function spDraftSave(){}
   ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => grab(src, f)).join('')}
@@ -174,6 +174,30 @@ const checks = (B) => {
   t('names bold italic, descriptions regular, prices italic, headers maroon', L.ok && L.ops.some((o) => o.t === 'Crab Rotolo' && o.font === 'bolditalic' && o.size === 13.5)
     && L.ops.some((o) => o.t === 'Entree' && o.color === 'red' && o.font === 'bolditalic' && o.size === 14) && L.ops.some((o) => o.t === '39.95' && o.font === 'italic'));
   t('the date line reads "~ Specials ~    <dates>"', L.ok && L.ops.some((o) => o.t === '~ Specials ~    November 17 - December 6' && o.font === 'italic' && o.size === 13));
+  // ── Vinny 12/06: "we dont need the price listed twice" + "the 44.95 price of the rotolo is right on top of the scallops" ──
+  t('⛔ every spacing step leaves ≥ 22pt from a price to the next dish\'s name (the tightest was 12)', B.SP_ITEM_GAP_MIN === 22 && B.SP_FIT.every((P) => P.appGap >= B.SP_ITEM_GAP_MIN && P.entGap >= B.SP_ITEM_GAP_MIN));
+  const gapsOf = (ops) => { const tx = ops.filter((o) => o.k === 'text' && o.cx < 306), g = [];
+    for (let i = 0; i < tx.length - 1; i++) if (tx[i].font === 'italic' && tx[i].size === 13 && tx[i + 1].size === 13.5) g.push(tx[i].y - tx[i + 1].y); return g; };
+  const two = (n) => 'Sauteed with garlic, white wine and fresh herbs, served over angel hair pasta ' + n;   // 2 lines in this check's widths
+  const six = B.spMenu({ label: 'December 8 - December 27', apps: [1, 2].map((i) => ({ name: 'App ' + i, price: '19.95', desc: two(i) })),
+    entrees: [1, 2, 3, 4, 5, 6].map((i) => ({ name: 'Entree ' + i, price: i === 1 ? '44.95' : '34.95', desc: two(i) })),
+    soups: [{ name: 'New England Style Clam Chowder', price: '5.95' }, { name: 'Mushroom Bisque', price: '5.95' }] });
+  const SIX = B.spFit(six, meas);
+  const sixG = SIX.ok ? gapsOf(SIX.ops) : [];
+  t('⛔ 6 entrées + 2 apps + 2 soups fits, and the soup price is still ON page 1', SIX.ok && SIX.ops.filter((o) => o.t === '5.95').every((o) => o.y >= B.SP_BOTTOM), SIX.ok && [SIX.step, SIX.bottom]);
+  t('⛔ …with ≥ 22pt after every price, before the next name (44.95 → Entree 2 included)', sixG.length === 6 && sixG.every((g) => g >= 22), sixG);
+  t('⛔ the fonts still never shrink on the tightest step', SIX.ok && SIX.ops.filter((o) => o.k === 'text').every((o) => [12, 13, 13.5, 14].includes(o.size)));
+  const three = (n) => two(n) + ' with a side of seasonal vegetables and garlic bread ' + n;
+  const SIX3 = B.spFit({ ...six, entrees: six.entrees.map((e, i) => (i ? e : { ...e, desc: three(1) })) }, meas);
+  t('…and one with a longer description still fits (the last, tightest step: smaller logo, never smaller type)', SIX3.ok && SIX3.step === B.SP_FIT.length - 1 && SIX3.bottom >= B.SP_BOTTOM && gapsOf(SIX3.ops).every((g) => g >= 22), SIX3.ok && [SIX3.step, SIX3.bottom]);
+  const sp = SIX.ok ? SIX.ops.filter((o) => o.k === 'text' && o.cx < 306) : [];
+  const chow = sp.find((o) => o.t === 'New England Style Clam Chowder'), bis = sp.find((o) => o.t === 'Mushroom Bisque'), price = sp.filter((o) => o.t === '5.95');
+  t('⛔ soups at one price: each name, then the price ONCE, under the last soup', price.length === 1 && chow && bis && chow.y > bis.y && price[0].y < bis.y && SIX.ops.filter((o) => o.t === '5.95').length === 2);
+  const diff = B.spFit(B.spMenu({ label: 'x', apps: [], entrees: [six.entrees[0]], soups: [{ name: 'Chowder', price: '5.95' }, { name: 'Bisque', price: '6.95' }] }), meas);
+  const dt = diff.ok ? diff.ops.filter((o) => o.k === 'text' && o.cx < 306) : [];
+  t('…different prices: a price under each soup', dt.filter((o) => o.t === '5.95').length === 1 && dt.filter((o) => o.t === '6.95').length === 1
+    && dt.find((o) => o.t === '5.95').y < dt.find((o) => o.t === 'Chowder').y && dt.find((o) => o.t === 'Bisque').y < dt.find((o) => o.t === '5.95').y);
+  t('…one soup: its own price', B.spSoupOnePrice([{ price: '5.95' }]) === false && B.spSoupOnePrice([{ price: '5.95' }, { price: '5.95' }]) === true && B.spSoupOnePrice([{ price: '5.95' }, { price: '6.95' }]) === false);
   // ── the register's Specials button ──
   const rotR = { apps: [{ name: ' Crab  Cakes ', price: '19.95' }], entrees: [{ name: 'Veal Pesto', price: '32.95' }, { name: 'crab cakes', price: '1' }], soups: [{ name: 'Chowder', price: '5.95' }] };
   const RL = B.spRegList(rotR);
@@ -282,7 +306,11 @@ const MUT = [
   ['put-now: the last day not counted', "d.from<=today&&d.to>=today", "d.from<=today&&d.to>today"],
   ['put-now ignores the sheet\'s problems', "&&!spProblems(d).length&&!spRegList(d).err);}", "&&!spRegList(d).err);}"],
   ['register "same" ignores the price', "N.items.some(n=>n.name===w.name&&n.cents===w.cents)", "N.items.some(n=>n.name===w.name)"],
-  ['soup price lost a line', "T(s.name,'bold',13.5);y-=20;T(s.price,'italic',13);", "T(s.name+' '+s.price,'bold',13.5);"],
+  ['soup price lost a line', "if(!one||i===menu.soups.length-1){y-=20;T(s.price,'italic',13);}", "if(!one||i===menu.soups.length-1){T(s.price,'italic',13);}"],
+  ['soup price printed under every soup again', "if(!one||i===menu.soups.length-1){y-=20;", "if(true){y-=20;"],
+  ['soups merged even at different prices', "soups.every(x=>x.price===soups[0].price)", "soups.every(x=>true)"],
+  ['price → next name back to 12 on the tightest step', "descGap:3,appGap:22,entGap:22,secPad:0}", "descGap:3,appGap:22,entGap:12,secPad:0}"],
+  ['the extra tight step dropped (6 entrées no longer fit)', "  {logoW:85,logoH:38,start:62,date:20,sec:18,nameGap:16,line:14,descGap:3,appGap:22,entGap:22,secPad:0},\n", ""],
 ];
 let killed = 0;
 for (const [name, a, b] of MUT) {

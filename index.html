@@ -18591,31 +18591,44 @@ function spHistoryOf(db,item){if(!db||!item)return [];const nn=spNorm(item.name)
 // TOO LONG FOR THE PAGE (a 6-item rotation pushed the soup price off the bottom of the old
 // script — it was in the PDF text but not on the paper): step through tighter SPACING and a
 // smaller logo, NEVER smaller fonts (Vinny). If even the tightest step doesn't fit, refuse.
+// Vinny 12/06: "this line spacing is a bit tight, see how the 44.95 price of the rotolo is right on
+// top of the scallops". appGap/entGap = a price's baseline → the NEXT dish's name baseline. It was 12
+// at the tightest step (a 6-entrée sheet lands there) — ~3pt of white under the price. ⛔ It never
+// goes under 22 now (~13pt clear: each dish reads as its own block); the room comes from the logo, the
+// top margin, the price sitting closer under its own description (descGap) and the description's
+// line pitch (line 15 → 14, same 12pt type).
 const SP_FIT=[
-  {logoW:150,logoH:75,start:100,nameGap:18,descGap:8,appGap:28,entGap:24,secPad:4},
-  {logoW:135,logoH:62,start:84,nameGap:18,descGap:8,appGap:22,entGap:18,secPad:4},
-  {logoW:120,logoH:54,start:76,nameGap:17,descGap:7,appGap:18,entGap:15,secPad:2},
-  {logoW:100,logoH:45,start:64,nameGap:16,descGap:6,appGap:14,entGap:12,secPad:0},
+  {logoW:150,logoH:75,start:100,date:24,sec:20,nameGap:18,line:15,descGap:8,appGap:28,entGap:26,secPad:4},
+  {logoW:135,logoH:62,start:84,date:24,sec:20,nameGap:18,line:15,descGap:6,appGap:26,entGap:24,secPad:4},
+  {logoW:120,logoH:54,start:76,date:22,sec:19,nameGap:17,line:15,descGap:5,appGap:24,entGap:23,secPad:2},
+  {logoW:100,logoH:45,start:64,date:20,sec:18,nameGap:16,line:14,descGap:4,appGap:23,entGap:22,secPad:0},
+  {logoW:85,logoH:38,start:62,date:20,sec:18,nameGap:16,line:14,descGap:3,appGap:22,entGap:22,secPad:0},
 ];
+const SP_ITEM_GAP_MIN=22;
 const SP_BOTTOM=24;      // the soup price's baseline must sit at least this far above the paper edge
 const SP_PAGE={w:612,h:792};
 function spWrap(text,font,size,maxW,measure){const words=String(text||'').split(/\s+/).filter(Boolean),lines=[];let cur='';
   words.forEach(w=>{const t=cur?cur+' '+w:w;if(measure(t,font,size)<=maxW)cur=t;else{if(cur)lines.push(cur);cur=w;}});
   if(cur)lines.push(cur);return lines;}
+const spSoupOnePrice=soups=>soups.length>1&&soups.every(x=>x.price===soups[0].price);
 function spColumn(menu,x0,colW,P,measure,ops){
   const margin=18,usable=colW-2*margin,cx=x0+colW/2,descW=usable*0.96,H=SP_PAGE.h;
   ops.push({k:'logo',x:cx-P.logoW/2,y:H-15-P.logoH,w:P.logoW,h:P.logoH});
   let y=H-P.start;
   const T=(t,font,size,color)=>ops.push({k:'text',t:String(t),font,size,color:color||'black',cx,y});
-  const sec=(title)=>{T(title,'bolditalic',14,'red');y-=5;ops.push({k:'line',x1:x0+margin,x2:x0+colW-margin,y});y-=20;};
-  T('~ Specials ~    '+menu.label,'italic',13);y-=24;
+  const sec=(title)=>{T(title,'bolditalic',14,'red');y-=5;ops.push({k:'line',x1:x0+margin,x2:x0+colW-margin,y});y-=P.sec;};
+  T('~ Specials ~    '+menu.label,'italic',13);y-=P.date;
   const items=(list,gap)=>list.forEach(it=>{T(it.name,'bolditalic',13.5);y-=P.nameGap;
-    spWrap(it.desc,'normal',12,descW,measure).forEach(l=>{T(l,'normal',12);y-=15;});
+    spWrap(it.desc,'normal',12,descW,measure).forEach(l=>{T(l,'normal',12);y-=P.line;});
     y-=P.descGap;T(it.price,'italic',13);y-=gap;});
   if(menu.apps.length){sec('Appetizer');items(menu.apps,P.appGap);}
   if(menu.entrees.length){y-=P.secPad;sec('Entree');items(menu.entrees,P.entGap);}
+  // Vinny 12/06 "we dont need the price listed twice": soups that all cost the same → each name, then
+  // the price ONCE under the last (as the old sheet did). Different prices → a price under each.
   if(menu.soups.length){y-=P.secPad;sec('Special Soup Homemade');
-    menu.soups.forEach((s,i)=>{if(i)y-=P.entGap;T(s.name,'bold',13.5);y-=20;T(s.price,'italic',13);});}
+    const one=spSoupOnePrice(menu.soups);
+    menu.soups.forEach((s,i)=>{if(i)y-=one?P.nameGap:P.entGap;T(s.name,'bold',13.5);
+      if(!one||i===menu.soups.length-1){y-=20;T(s.price,'italic',13);}});}
   return y;   // baseline of the last thing printed (the soup price)
 }
 function spFit(menu,measure){
