@@ -35,7 +35,7 @@ const grabConst = (src, name) => {
 };
 const FNS = ['spNorm', 'spKey', 'spPrice', 'spDelivery', 'spCSV', 'spYMD', 'spLabel', 'spFileName', 'spDateShort', 'spMerge', 'spSig', 'spCount',
   'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation'];
-const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_HISTORY', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
+const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
 const build = (src) => new Function(`
   const spS={db:null,draft:null};let saved=0;function spSave(){saved++;} function spDraftSave(){}
   ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => grab(src, f)).join('')}
@@ -85,16 +85,17 @@ const checks = (B) => {
   t('appetizers tab has no ID column: 3 dishes, prices with or without $', Object.keys(A).length === 3 && A['app-crab-cakes'].price === '19.95' && A['app-pesto-burrata'].price === '17.95');
   t('a dish with no price on the sheet comes in with a blank price, not a made-up one', A['app-artichoke-and-spinach-fried-ravioli'] && A['app-artichoke-and-spinach-fried-ravioli'].price === '');
   // seed
-  const seed = B.spSeedBuild({ Entrees: B.spCSV(ENT), Appetizers: B.spCSV(APP) }, B.SPEC_HISTORY);
+  const seed = B.spSeedBuild({ Entrees: B.spCSV(ENT), Appetizers: B.spCSV(APP) }, B.SPEC_EXTRA);
   const rots = Object.values(seed.rotations);
-  t('the seed carries all ' + B.SPEC_HISTORY.length + ' past rotations', rots.length === B.SPEC_HISTORY.length && B.SPEC_HISTORY.length >= 12, rots.length);
-  t('⛔ every seeded record is at:1 (the Nov 17 fixes at:2), so any real edit beats it in a merge', Object.values(seed.items).every((i) => i.at === 1 || (i.at === 2 && B.SPEC_FIXES.some((f) => f.id === i.id))) && rots.every((r) => r.at === 1));
-  t('a past dish the sheet lacks is added from the PDFs (Stuffed Puff Pastry, 19.95)', seed.items['app-stuffed-puff-pastry'] && seed.items['app-stuffed-puff-pastry'].price === '19.95' && seed.items['app-stuffed-puff-pastry'].src === 'history');
-  t('…a sheet dish keeps the SHEET\'s text, not the PDF\'s (Chicken Kalina 29.95, not the May PDF\'s 27.95)', seed.items['entree-chicken-kalina'].price === '29.95' && seed.items['entree-chicken-kalina'].src === 'sheet');
-  t('…and a history-only dish takes its LATEST printing (Crab Rotolo, Nov 17 wording)', seed.items['entree-crab-rotolo'] && /rolled up/.test(seed.items['entree-crab-rotolo'].desc));
-  const nov = seed.rotations['r-2026-11-17'];
-  t('Nov 17 – Dec 6 rotation: 2 apps, 4 entrées, the chowder at 5.95', nov && nov.apps.length === 2 && nov.entrees.length === 4 && nov.soups.length === 1 && nov.soups[0].price === '5.95' && nov.label === 'November 17 - December 6');
-  t('rotation dishes are linked to database rows (Crab Cakes → the sheet\'s row)', nov.apps.some((x) => x.id === 'app-crab-cakes'));
+  t('⛔ Vinny 12/05 "i dont need the past rotations": the seed has NO live rotation', rots.filter(B.spLive).length === 0, rots.filter(B.spLive).map((x) => x.id));
+  t('…only the 12 tombstones, so an old seeded copy can never come back', rots.length === 12 && rots.every((x) => x.gone === true && x.at === 3) && B.SPEC_DROPPED_ROTATIONS.every((id) => seed.rotations[id]), rots.length);
+  t('the baked-in list is dishes only (no dates, no rotations)', B.SPEC_EXTRA.length > 0 && B.SPEC_EXTRA.every((x) => !('from' in x) && !('apps' in x) && x.type && x.name));
+  t('⛔ every seeded dish is at:1 (the Nov 17 fixes at:2), so any real edit beats it in a merge', Object.values(seed.items).every((i) => i.at === 1 || (i.at === 2 && B.SPEC_FIXES.some((f) => f.id === i.id))));
+  t('a past dish the sheet lacks is still in the database (Crab Claws, from the printed sheets)', seed.items['app-crab-claws'] && seed.items['app-crab-claws'].price === '29.95' && seed.items['app-crab-claws'].src === 'pdf');
+  t('…a sheet dish keeps the SHEET\'s text (Chicken Kalina 29.95, src sheet)', seed.items['entree-chicken-kalina'].price === '29.95' && seed.items['entree-chicken-kalina'].src === 'sheet');
+  const clash = B.spSeedBuild({ Entrees: B.spCSV(ENT), Appetizers: B.spCSV(APP) }, [{ type: 'entree', name: 'Chicken Kalina', desc: 'old PDF wording', price: '27.95' }]);
+  t('⛔ a past-PDF dish never overwrites the sheet\'s row of the same name (Kalina stays 29.95)', clash.items['entree-chicken-kalina'].price === '29.95' && clash.items['entree-chicken-kalina'].src === 'sheet');
+  t('…and with no rotations, no dish has any history', Object.values(seed.items).every((i) => B.spHistoryOf(seed, i).length === 0));
   t('soups become database rows too', seed.items['soup-new-england-style-clam-chowder'] && seed.items['soup-new-england-style-clam-chowder'].type === 'soup');
   // the Nov 17 sheet edits nobody typed
   t('⛔ fix: Veal Pesto is 32.95 (the sheet still says 34.95)', seed.items['entree-veal-pesto'].price === '32.95' && seed.items['entree-veal-pesto'].at === 2, seed.items['entree-veal-pesto'].price);
@@ -107,13 +108,18 @@ const checks = (B) => {
   t('⛔ a fix never undoes a hand edit', handEdited.items['entree-veal-pesto'].price === '36.95');
   const old = { items: { 'entree-veal-pesto': { id: 'entree-veal-pesto', type: 'entree', name: 'Veal Pesto', price: '34.95', at: 1 } }, rotations: {} };
   const nFix = B.spApplyFixes(old);
-  t('a store seeded BEFORE the fixes gets them on its next pull (and only adds what has a name)', old.items['entree-veal-pesto'].price === '32.95' && old.items['app-stuffed-puff-pastry'] && !old.items['entree-chicken-trinetta'] && nFix === 3, nFix);
+  t('a store seeded BEFORE the fixes gets them on its next pull (and only adds what has a name)', old.items['entree-veal-pesto'].price === '32.95' && old.items['app-stuffed-puff-pastry'] && !old.items['entree-chicken-trinetta'] && nFix === 15, nFix);
   t('applying twice changes nothing', B.spApplyFixes(old) === 0);
-  // history
-  const kal = B.spHistoryOf(seed, seed.items['entree-chicken-kalina']);
-  t('Chicken Kalina\'s history: the May 20 rotation', kal.length === 1 && kal[0].from === '2026-05-20', kal.map((x) => x.from));
-  const sa = B.spHistoryOf(seed, seed.items['entree-shrimp-angelo']);
-  t('Shrimp Angelo ran twice, newest first', sa.length === 2 && sa[0].from > sa[1].from, sa.map((x) => x.from));
+  // tombstones
+  const staleRot = (id) => ({ id, from: id.slice(2), to: id.slice(2), label: 'old', apps: [], entrees: [], soups: [], at: 1 });
+  const stale = { items: {}, rotations: Object.fromEntries(B.SPEC_DROPPED_ROTATIONS.map((id) => [id, staleRot(id)])) };
+  const nDrop = B.spApplyFixes(stale);
+  t('⛔ a store that already holds the 12 seeded rotations gets them tombstoned on its next pull', B.SPEC_DROPPED_ROTATIONS.every((id) => stale.rotations[id]?.gone === true && stale.rotations[id]?.at === 3) && nDrop === 14, nDrop);   // 12 tombstones + the 2 named fixes this empty store lacked
+  t('⛔ a device still holding an at:1 copy loses the merge to the tombstone (either side)', B.SPEC_DROPPED_ROTATIONS.every((id) => B.spMerge(stale, { items: {}, rotations: { [id]: staleRot(id) } }).rotations[id]?.gone && B.spMerge({ items: {}, rotations: { [id]: staleRot(id) } }, stale).rotations[id]?.gone));
+  const resaved = { items: {}, rotations: { 'r-2026-11-17': { ...staleRot('r-2026-11-17'), label: 'Saved for real', at: 1733000000000 } } };
+  B.spApplyFixes(resaved);
+  t('…but a rotation somebody actually saved in the tab (newer at) is left alone', !resaved.rotations['r-2026-11-17'].gone && resaved.rotations['r-2026-11-17'].label === 'Saved for real');
+  t('tombstones are hidden from history', B.spHistoryOf({ items: {}, rotations: { 'r-2026-11-17': { id: 'r-2026-11-17', gone: true, apps: [{ id: 'x', name: 'X' }], at: 3 } } }, { id: 'x', type: 'app', name: 'X' }).length === 0);
   // merge
   const mine = { items: { a: { id: 'a', name: 'Mine', at: 50 }, b: { id: 'b', name: 'Only mine', at: 5 } }, rotations: {} };
   const theirs = { items: { a: { id: 'a', name: 'Theirs', at: 40 }, c: { id: 'c', name: 'Only theirs', at: 1 } }, rotations: { r: { id: 'r', at: 3 } } };
@@ -141,7 +147,14 @@ const checks = (B) => {
   d.apps[0].price = '22.95'; const rid2 = B.spSaveRotation(d);
   t('saving the same rotation again updates it, never a second copy', rid2 === rid && Object.keys(db.rotations).length === n && db.rotations[rid].apps[0].price === '22.95');
   t('the new rotation shows in the dish\'s history', B.spHistoryOf(db, db.items['app-crab-cakes']).some((x) => x.id === rid));
-  // layout (stand-in widths: ~0.47em per character)
+  const dOld = { ...d, rid: 'r-2026-11-17', apps: d.apps.map((x) => ({ ...x })), entrees: d.entrees.map((x) => ({ ...x })), soups: d.soups.map((x) => ({ ...x })) };
+  const rid3 = B.spSaveRotation(dOld);
+  t('⛔ a draft opened from a dropped rotation saves under a NEW id (the tombstone stays)', rid3 !== 'r-2026-11-17' && db.rotations['r-2026-11-17']?.gone === true && db.rotations[rid3] && !db.rotations[rid3].gone);
+  // layout (stand-in widths: ~0.47em per character) — the Nov 17 sheet, typed in as a fixture
+  const nov = { label: 'November 17 - December 6',
+    apps: [{ name: 'Stuffed Puff Pastry', price: '19.95', desc: 'Stuffed with red and yellow bell peppers, yellow squash, goat cheese, served with a pesto sauce and aged balsamic' }, { name: 'Crab Cakes', price: '19.95', desc: '2 lump crab cakes baked and served with sauteed spinach and a lemon butter sauce' }],
+    entrees: [{ name: 'Crab Rotolo', price: '39.95', desc: 'Homemade pasta rolled up and stuffed with fresh crabmeat and ricotta cheese, three portions topped with shrimp, smothered in our own lobster cream sauce' }, { name: 'Shrimp Angelo', price: '34.95', desc: 'Shrimp and roasted gnocchi with pine nuts, sun-dried tomatoes, and Brussels sprouts in a light lemon garlic sauce' }, { name: 'Stuffed Chicken Trinetta', price: '32.95', desc: 'Stuffed with spinach, mushrooms, topped with Asiago cheese, served in a garlic white wine sauce over angel hair' }, { name: 'Veal Pesto', price: '32.95', desc: 'Tender veal medallions sauteed in a pesto sauce with sun-dried tomatoes, pine nuts, and goat cheese, served over pasta with vegetables' }],
+    soups: [{ name: 'New England Style Clam Chowder', price: '5.95' }] };
   const meas = (s, font, size) => String(s).length * size * 0.47;
   const menu = B.spMenu({ label: 'November 17 - December 6', apps: nov.apps, entrees: nov.entrees, soups: nov.soups });
   const L = B.spFit(menu, meas);
@@ -176,10 +189,15 @@ const MUT = [
   ['fit ignores the page bottom', 'if(bottom>=SP_BOTTOM)', 'if(true)'],
   ['refusal removed (prints the tightest step anyway)', "  return {ok:false};\n}", "  {const ops=[];const P=SP_FIT[SP_FIT.length-1];const bottom=spColumn(menu,0,SP_PAGE.w/2,P,measure,ops);return {ok:true,step:SP_FIT.length-1,ops,bottom};}\n}"],
   ['saving does not update the database row', "if(it.name!==row.name||it.price!==row.price", "if(false&&it.name!==row.name||false&&it.price!==row.price"],
-  ['re-save makes a new rotation', "const rid=d.rid||('r-'+now);", "const rid='r-'+now+'-'+Math.random();"],
+  ['re-save makes a new rotation', "?d.rid:('r-'+now);", "?'r-'+now+'-'+Math.random():('r-'+now);"],
   ['sheet row with no name guessed from the description', "if(!name||/^name$/i.test(name))return;", "if(/^name$/i.test(name))return;"],
-  ['history-only dish keeps its OLDEST printing', "if(!id||items[id].src==='history'){", "if(!id){"],
-  ['fixes skipped in the seed', "const db={items,rotations};spApplyFixes(db);return db;}", "const db={items,rotations};return db;}"],
+  ['fixes skipped in the seed', "const db={items,rotations:{}};spApplyFixes(db);return db;}", "const db={items,rotations:{}};return db;}"],
+  ['tombstones never written', "db.rotations[id]={id,gone:true,at:3};n++;", "n+=0;"],
+  ['tombstone at:1 (ties a stale copy)', "db.rotations[id]={id,gone:true,at:3};", "db.rotations[id]={id,gone:true,at:1};"],
+  ['tombstone overwrites a real re-save', "if(cur&&((+cur.at||0)>1))return;", "if(false)return;"],
+  ['gone rotations shown', "const spLive=r=>!!r&&!r.gone&&!r.hidden;", "const spLive=r=>!!r&&!r.hidden;"],
+  ['extra dish overwrites the sheet row', "const id=spKey(x.type,x.name);if(items[id])return;", "const id=spKey(x.type,x.name);"],
+  ['draft from a dropped rotation resurrects it', "(d.rid&&!SPEC_DROPPED_ROTATIONS.includes(d.rid))?d.rid:", "d.rid?d.rid:"],
   ['fix overwrites hand edits', "if(cur&&(+cur.at||0)>=2)return;", "if(false)return;"],
   ['soup price lost a line', "T(s.name,'bold',13.5);y-=20;T(s.price,'italic',13);", "T(s.name+' '+s.price,'bold',13.5);"],
 ];
