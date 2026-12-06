@@ -18859,8 +18859,9 @@ async function spToRegister(rid,by,rotObj){by=by||'hand';
 function spAfterSave(rid){const r=spS.db&&spS.db.rotations[rid];if(!spLive(r))return;
   if(spIsFuture(r)){spS.regMsg={t:'Scheduled — goes on the register '+spDateLong(r.from)+'. Tonight’s specials stay on until then.'+SP_SWITCH_NOTE};spRender();return;}
   spToRegister(rid,'hand');}
-// ⏳ Until Jarvis says the mini's 04:00 job is live, this says only what the PAGE runner does.
-const SP_SWITCH_NOTE=' It switches by itself after 4:15am that day, as soon as any Watch Tower page is open.';
+// The mini's 04:00 job is live (angelis-pos-server-live 678447a, server/specialsswitch.js); the pages
+// back it up from 04:15.
+const SP_SWITCH_NOTE=' It switches automatically at 4am that day.';
 
 // ── THE START-DATE SWITCH (part 3) ──────────────────────────────────────────────────────────
 // One marker, kv ct_specials_applied = {rid, at, by:'wt'|'mini'|'hand', names}. A rotation is put up
