@@ -34,8 +34,8 @@ const grabConst = (src, name) => {
   return src.slice(i, src.indexOf(';', j) + 1) + '\n';
 };
 const FNS = ['spNorm', 'spKey', 'spPrice', 'spDelivery', 'spCSV', 'spYMD', 'spLabel', 'spFileName', 'spDateShort', 'spMerge', 'spSig', 'spCount',
-  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spRegList', 'spRegPatch', 'spUpcoming', 'spDateLong'];
-const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_REG_CAT', 'spRegKey', 'spIsFuture', 'spIsOn', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
+  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spRegList', 'spRegPatch', 'spUpcoming', 'spDateLong', 'spOnNow', 'spSwitchDue', 'spChicago'];
+const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_REG_CAT', 'spRegKey', 'spIsFuture', 'spIsOn', 'SP_GATE', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
 const build = (src) => new Function(`
   const spS={db:null,draft:null};let saved=0;function spToday(){return '2026-12-05';}function spSave(){saved++;} function spDraftSave(){}
   ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => grab(src, f)).join('')}
@@ -214,6 +214,16 @@ const checks = (B) => {
   t('…ended rotations are still STORED (the dish history reads them)', !!RR.rotations.past);
   t('on now = started and not ended (the last day counts)', B.spIsOn(RR.rotations.now) && B.spIsOn(RR.rotations.open) && !B.spIsOn(RR.rotations.next) && !B.spIsOn(RR.rotations.past));
   t('future = starts after today', B.spIsFuture(RR.rotations.next) && B.spIsFuture(RR.rotations.soon) && !B.spIsFuture(RR.rotations.now));
+  // ── the start-date switch ──
+  const SW = { rotations: { a: { id: 'a', from: '2026-12-01', to: '2026-12-20', at: 9 }, b: { id: 'b', from: '2026-12-08', to: '2026-12-27', at: 9 }, x: { id: 'x', from: '2026-12-09', gone: true, at: 3 } } };
+  t('on now = the LATEST start that has begun (Dec 8: b, not a)', B.spOnNow(SW, '2026-12-08').id === 'b' && B.spOnNow(SW, '2026-12-07').id === 'a' && B.spOnNow(SW, '2026-12-28') === null);
+  t('⛔ nothing switches before 4:15am Chicago (a page left open overnight must not flip it mid-close)', B.spSwitchDue(SW, { rid: 'a' }, { ymd: '2026-12-08', hm: '04:14' }) === null && B.spSwitchDue(SW, { rid: 'a' }, { ymd: '2026-12-08', hm: '00:05' }) === null);
+  t('…from 4:15 on its first day it is due', (B.spSwitchDue(SW, { rid: 'a' }, { ymd: '2026-12-08', hm: '04:15' }) || {}).id === 'b');
+  t('⛔ a rotation the marker already names is never put up again (a hand edit afterwards is not fought)', B.spSwitchDue(SW, { rid: 'b' }, { ymd: '2026-12-10', hm: '12:00' }) === null);
+  t('no marker yet → due (the runner then only RECORDS it if the register already matches)', (B.spSwitchDue(SW, null, { ymd: '2026-12-10', hm: '12:00' }) || {}).id === 'b');
+  t('a rotation that ended with nothing after it → nothing due (old specials stay up)', B.spSwitchDue(SW, { rid: 'b' }, { ymd: '2026-12-28', hm: '12:00' }) === null);
+  const c1 = B.spChicago(new Date('2026-12-08T10:15:00Z')), c2 = B.spChicago(new Date('2026-12-08T05:59:00Z'));
+  t('the clock is Chicago\'s whatever the device\'s (10:15Z = 04:15 Dec 8; 05:59Z = 23:59 Dec 7)', c1.ymd === '2026-12-08' && c1.hm === '04:15' && c2.ymd === '2026-12-07' && c2.hm === '23:59', [c1, c2]);
   t('"goes on the register Tuesday December 8"', B.spDateLong('2026-12-08') === 'Tuesday December 8', B.spDateLong('2026-12-08'));
   return r;
 };
@@ -249,6 +259,9 @@ const MUT = [
   ['ended rotations listed', "filter(r=>spLive(r)&&(!r.to||r.to>=t))", "filter(r=>spLive(r))"],
   ['upcoming sorted latest first', "(a.from||'9999').localeCompare(b.from||'9999')", "(b.from||'').localeCompare(a.from||'')"],
   ['last day not counted as on', "(!r.to||r.to>=spToday())", "(!r.to||r.to>spToday())"],
+  ['runner not gated', "if(!clock||clock.hm<SP_GATE)return null;", "if(!clock)return null;"],
+  ['marker ignored', "if(!r||(marker&&marker.rid===r.id))return null;", "if(!r)return null;"],
+  ['on now picks the EARLIEST start', ".sort((a,b)=>b.from.localeCompare(a.from)||", ".sort((a,b)=>a.from.localeCompare(b.from)||"],
   ['soup price lost a line', "T(s.name,'bold',13.5);y-=20;T(s.price,'italic',13);", "T(s.name+' '+s.price,'bold',13.5);"],
 ];
 let killed = 0;
@@ -298,6 +311,11 @@ ok('⛔ …but soup RECORDS stay for the template\'s soup picks (datalist + quic
   ok('…the published blob\'s at always goes up (newest-wins on the mini)', /P\.live\.at=posLiveAt=Math\.max\(now,\(\+lv\.v\.at\|\|0\)\+1,\(posLiveAt\|\|0\)\+1\)/.test(TR));
   ok('…the rotation goes up after the PDF save, via spAfterSave; one that starts later is only SCHEDULED', /const rid=spSaveRotation\(d\);/.test(SRC) && /setTimeout\(\(\)=>spAfterSave\(rid\),0\)/.test(SRC)
     && /if\(spIsFuture\(r\)\)\{spS\.regMsg=\{t:'Scheduled — goes on the register '\+spDateLong\(r\.from\)/.test(SRC) && !/r\.from>spToday\(\)&&!confirm\(/.test(SRC));
+  ok('⛔ every put-up writes the switch marker, AFTER the publish', /await posPublishSend\(P\.live\);[\s\S]{0,600}await spMarkApplied\(rot,by,L\.list,now\);/.test(TR));
+  const AS = fn('spAutoSwitch');
+  ok('⛔ the page runner: gated at 04:15, skips on any failed read, goes through spToRegister as \'wt\'', /if\(clock\.hm<SP_GATE\)return;/.test(AS) && /if\(kvFailed\(sp\)\|\|kvFailed\(mk\)\)return;/.test(AS) && /await spToRegister\(r\.id,'wt',r\);/.test(AS) && /const SP_APPLIED='ct_specials_applied';\nconst SP_GATE='04:15';/.test(SRC));
+  ok('…runs on every page, at load and every 10 minutes', /setTimeout\(\(\)=>\{try\{spAutoSwitch\(\);\}catch\(e\)\{\}\},8000\);/.test(SRC) && /setInterval\(\(\)=>\{try\{spAutoSwitch\(\);\}catch\(e\)\{\}\},600000\);/.test(SRC));
+  ok('the hand paths say so (by \'hand\')', /spToRegister\(rid,'hand'\);\}/.test(SRC) && (SRC.match(/onclick="spToRegister\('\$\{esc\([a-z.]+\)\}','hand'\)"/g) || []).length === 3);
   ok('the tab shows what the register has (read only)', /On the register<\/b> \(Specials button\)/.test(SRC) && /async function spRegLoad\(\)/.test(SRC));
 }
 
