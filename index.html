@@ -18600,6 +18600,7 @@ async function spPull(force){
     if(spSig(merged)!==spSig(remote))kvPush('ct_specials',merged,Date.now());   // this device had something newer
     if(changed||force)spRender();
   }finally{spS.pulling=false;}
+  if(force)spRegLoad().then(()=>{if(activeTab===SPEC)spRender();}).catch(()=>{});
 }
 // ONE-TIME IMPORT ONLY. Vinny 12/05: "the point is to get off google" — this tab REPLACES the
 // sheet; after the seed nothing here depends on Google. The button shows only while the database
@@ -18624,8 +18625,11 @@ function spDraftSave(){try{localStorage.setItem('ct_specials_draft',JSON.stringi
 function spDraftSet(sec,i,f,v){if(f==='dish')f='name';const d=spDraft();const row=d[sec]&&d[sec][i];if(!row)return;row[f]=v;spDraftSave();
   spS.review=false;spS.pdf=null;
   if(f==='price'){const el=document.getElementById('sp-dl-'+sec+'-'+i);if(el){const dv=spDelivery(v);el.textContent=dv?'delivery '+dv:(String(v).trim()?'not a price':'');el.style.color=dv?'var(--text-muted)':'#f87171';}}}
-function spDates(f,v){const d=spDraft();d[f]=v;if(!d.labelHand)d.label=spLabel(d.from,d.to);spDraftSave();spS.review=false;spS.pdf=null;
-  const el=document.getElementById('sp-label');if(el&&!d.labelHand)el.value=d.label;}
+function spDates(f,v){const d=spDraft();const was=spLabel(d.from,d.to);d[f]=v;
+  if(d.labelHand&&String(d.label).trim()===was)d.labelHand=false;     // it was the old dates' line, not typed text
+  if(!d.labelHand)d.label=spLabel(d.from,d.to);spDraftSave();spS.review=false;spS.pdf=null;
+  const el=document.getElementById('sp-label');if(el&&!d.labelHand)el.value=d.label;spRender();}
+function spLabelMatch(){const d=spDraft();d.label=spLabel(d.from,d.to);d.labelHand=false;spDraftSave();spS.review=false;spS.pdf=null;spRender();}
 function spLabelSet(v){const d=spDraft();d.label=v;d.labelHand=!!String(v).trim();spDraftSave();spS.review=false;spS.pdf=null;}
 function spRow(sec,item){const r=sec==='soups'?{name:item.name,price:spPrice(item.price)}:{name:item.name,desc:item.desc||'',price:spPrice(item.price)};if(item.id)r.id=item.id;return r;}
 function spAddPick(sec,el){const type={apps:'app',entrees:'entree',soups:'soup'}[sec];const v=String(el.value||'').trim();if(!v)return;
@@ -18644,7 +18648,8 @@ function spLoadRotation(id,copy){const r=spS.db&&spS.db.rotations[id];if(!spLive
   spS.draft=d;spDraftSave();spS.view='make';spS.review=false;spS.pdf=null;spStatus(copy?'Copied — pick the new dates.':'Opened '+r.label+'. Changes save over it when you make the PDF.');spRender();}
 // What's wrong with the draft, in plain words. Empty = ready to review.
 function spProblems(d){const p=[];
-  if(!String(d.label||'').trim())p.push('Pick the dates (or type the date line).');
+  if(!d.from||!d.to)p.push('Pick the From and To dates (Safari shows today’s date in an empty box — pick them anyway).');
+  else if(!String(d.label||'').trim())p.push('Type the date line.');
   if(!d.apps.length&&!d.entrees.length)p.push('Add at least one dish.');
   ['apps','entrees','soups'].forEach(sec=>(d[sec]||[]).forEach((r,i)=>{const w={apps:'Appetizer',entrees:'Entrée',soups:'Soup'}[sec]+' '+(i+1);
     if(!String(r.name||'').trim())p.push(w+' has no name.');
@@ -18696,12 +18701,104 @@ async function spMakePDF(){
     spDraw(doc,L.ops,logo);
     const name=spFileName(d.from,d.to);const blob=doc.output('blob');
     if(spS.pdf&&spS.pdf.url)try{URL.revokeObjectURL(spS.pdf.url)}catch(e){}
-    spSaveRotation(d);
+    const rid=spSaveRotation(d);
     spS.pdf={url:URL.createObjectURL(blob),name,step:L.step,logo:!!logo};
     spStatus('PDF ready and the rotation is saved to Past rotations.'+(L.step?' (Spacing tightened to fit everything on the page.)':'')+(logo?'':' ⚠ The logo could not be loaded.'),!logo);
+    if(rid)setTimeout(()=>spAfterSave(rid),0);
   }catch(e){spStatus('Could not make the PDF: '+(e&&e.message||e),true);}
   finally{spS.busy=false;spRender();}
 }
+
+// ── SPECIALS → THE REGISTER ─────────────────────────────────────────────────────────────────
+// Vinny 12/05: "whatever specials are set here i want to automatically populate in the register
+// in the specials button". When a rotation is made (the PDF save) its appetizers + entrées, name and
+// dine-in price as printed, REPLACE everything under the register's 'Specials' category. Nothing
+// outside cat 'Specials' is touched. Soup stays off: the register already sells CUP/BOWL SOUP.
+//
+// ⛔ WHY THIS PATCHES THE PUBLISHED BLOB INSTEAD OF CALLING posLiveSoon(): posBuildLive() rebuilds
+// the register's WHOLE overlay (prices, deletions, groups, discounts, the rail…) from what THIS
+// device holds in memory. From the Specials tab the POS stores may never have loaded, so that
+// rebuild would publish an empty overlay and every register would lose every back-office edit.
+// So: read the three stores fresh (ct_pos_live, ct_pos_new_items, ct_pos_routing), refuse if ANY
+// read fails (a failed read is not an empty one), change only the Specials entries, and write
+// them back. The stores go through kvSend, NOT kvPush — kvPush('ct_pos_*') arms posLiveSoon().
+//
+// Routing: a dish that is staying keeps its route; a dish that never had one gets the register's
+// default for an added item (Main, same as a hand-added special). A dish coming OFF keeps its
+// route in ct_pos_routing so it comes back routed next time — EXCEPT an explicit "prints nowhere"
+// ([]), which is dropped, so a returning special can never silently print nowhere.
+const SP_REG_CAT='Specials';                         // EXACTLY as the register spells it
+const spRegKey=n=>'m:'+SP_REG_CAT+':'+n;            // = posNewItemKey for cat 'Specials'
+function spToday(){const t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');}
+// The rotation's dishes as the register will get them. Refuses a blank name or a missing price.
+function spRegList(rot){const out=[],seen=new Set();
+  for(const sec of ['apps','entrees'])for(const r of ((rot&&rot[sec])||[])){
+    const name=String((r&&r.name)||'').trim().replace(/\s+/g,' '),p=spPrice(r&&r.price);
+    if(!name)return {err:'a dish has no name'};
+    if(!p)return {err:'“'+name+'” has no price'};
+    const k=name.toLowerCase();if(seen.has(k))continue;seen.add(k);
+    out.push({name,cents:Math.round(+p*100)});}
+  if(!out.length)return {err:'the rotation has no appetizers or entrées'};
+  return {list:out};}
+function spRegPatch(live,newItems,routing,list){
+  const isSp=a=>!!a&&a.cat===SP_REG_CAT,own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+  const oldKeys=new Set([...((live&&live.added)||[]),...(newItems||[])].filter(isSp).map(a=>spRegKey(a.name)));
+  const newKeys=new Set(list.map(i=>spRegKey(i.name)));
+  const R={...(routing||{})},items={...((live&&live.items)||{})};
+  const unroute=k=>{if(!items[k]||!own(items[k],'printers'))return;const {printers,...rest}=items[k];if(Object.keys(rest).length)items[k]=rest;else delete items[k];};
+  oldKeys.forEach(k=>{if(newKeys.has(k))return;if(Array.isArray(R[k])&&!R[k].length)delete R[k];unroute(k);});
+  list.forEach(i=>{const k=spRegKey(i.name);if(own(R,k))items[k]={...(items[k]||{}),printers:R[k]||[]};else unroute(k);});
+  const mk=i=>({cat:SP_REG_CAT,name:i.name,cents:i.cents});
+  return {live:{...live,items,added:((live&&live.added)||[]).filter(a=>!isSp(a)).concat(list.map(mk))},
+          newItems:(newItems||[]).filter(a=>!isSp(a)).concat(list.map(mk)),routing:R};}
+async function spKvWrite(k,v,at){
+  const r=await fetch(KV_URL+encodeURIComponent(k),{method:'POST',headers:{'Content-Type':'application/json','x-sync-token':KV_TOKEN()},body:JSON.stringify({v,at})});
+  if(!r.ok)throw new Error(k+': server said '+r.status);
+  try{kvSendMini(k,{v,at});}catch(e){}}
+// What the register's Specials button holds right now (read only).
+async function spRegLoad(){if(!KV_TOKEN()){spS.regNow=null;return;}
+  const r=await kvGet(POS_LIVE_KEY);
+  spS.regNow=kvFailed(r)?{err:true}:{items:(((r&&r.v&&r.v.added)||[]).filter(a=>a&&a.cat===SP_REG_CAT)).map(a=>({name:a.name,cents:+a.cents||0}))};}
+async function spToRegister(rid){
+  const rot=spS.db&&spS.db.rotations[rid];if(!spLive(rot))return false;
+  const L=spRegList(rot);
+  if(L.err){spS.regMsg={bad:true,t:'Not put on the register: '+L.err+'.'};spRender();return false;}
+  if(!KV_TOKEN()){spS.regMsg={bad:true,t:'Not put on the register: no sync key on this device (⚙ Settings).'};spRender();return false;}
+  if(spS.regBusy)return false;spS.regBusy=true;spS.regMsg={t:'Putting '+(rot.label||'the specials')+' on the register…'};spRender();
+  try{
+    const [lv,ni,rt]=await Promise.all([kvGet(POS_LIVE_KEY),kvGet('ct_pos_new_items'),kvGet('ct_pos_routing')]);
+    if([lv,ni,rt].some(kvFailed))throw new Error('could not read the register settings — nothing was changed');
+    if(!lv||!lv.v||typeof lv.v!=='object'||!Array.isArray(lv.v.added))throw new Error('the register has no published menu to add to — nothing was changed');
+    const P=spRegPatch(lv.v,(ni&&Array.isArray(ni.v))?ni.v:[],(rt&&rt.v&&typeof rt.v==='object')?rt.v:{},L.list);
+    const now=Date.now();
+    await spKvWrite('ct_pos_new_items',P.newItems,now);
+    await spKvWrite('ct_pos_routing',P.routing,now);
+    P.live.at=posLiveAt=Math.max(now,(+lv.v.at||0)+1,(posLiveAt||0)+1);   // newest-wins on the mini: must go up
+    await posPublishSend(P.live);
+    try{miniPoke();}catch(e){}
+    posNewItems=P.newItems;posRouting=P.routing;                         // this device's POS screen agrees
+    spS.regNow={items:L.list.map(i=>({name:i.name,cents:i.cents}))};
+    spS.regMsg={t:'✓ On the register now: '+L.list.map(i=>i.name).join(', ')+'.'};
+    return true;
+  }catch(e){spS.regMsg={bad:true,t:'Not put on the register: '+((e&&e.message)||e)+'.'};return false;}
+  finally{spS.regBusy=false;spRender();}}
+// After the PDF save. A rotation that starts later asks first, so making next week's sheet early
+// doesn't take tonight's specials off the register.
+function spAfterSave(rid){const r=spS.db&&spS.db.rotations[rid];if(!spLive(r))return;
+  if(r.from&&r.from>spToday()&&!confirm('This rotation starts '+spLabel(r.from,'')+'. Put it on the register NOW?\n\nOK = now. Cancel = keep the current specials on the register (press “Put on the register” when it starts).')){
+    spS.regMsg={t:'The register still has the current specials. Press “Put on the register” when '+(r.label||'this rotation')+' starts.'};spRender();return;}
+  spToRegister(rid);}
+function spRegHTML(){const d=spDraft(),rot=d.rid&&spS.db&&spS.db.rotations[d.rid];const N=spS.regNow,M=spS.regMsg;
+  const money=c=>(c/100).toFixed(2);
+  const now=!N?'<span style="color:var(--text-muted)">checking…</span>':N.err?'<span style="color:#f87171">couldn’t check</span>'
+    :N.items.length?N.items.map(i=>esc(i.name)+' <span style="color:var(--text-muted)">'+money(i.cents)+'</span>').join(' · '):'<span style="color:var(--text-muted)">nothing</span>';
+  const want=spLive(rot)?spRegList(rot):null;
+  const same=!!(want&&want.list&&N&&N.items&&want.list.length===N.items.length&&want.list.every((w,i)=>N.items.some(n=>n.name===w.name&&n.cents===w.cents)));
+  return `<div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:12px;background:var(--surface);font-size:13.5px">
+    <div><b>On the register</b> (Specials button): ${now}</div>
+    ${M?`<div style="margin-top:6px;color:${M.bad?'#f87171':'var(--text-dim)'}">${esc(M.t)}</div>`:''}
+    ${spLive(rot)&&!same?`<button onclick="spToRegister('${esc(rot.id)}')" ${spS.regBusy?'disabled':''} style="${spBtn()};margin-top:8px">Put ${esc(rot.label||'this rotation')} on the register</button>`:''}
+  </div>`;}
 
 // ── DATABASE EDITS ──────────────────────────────────────────────────────────────────────────
 function spEditStart(id){spS.edit=id||'new';spRender();}
@@ -18789,7 +18886,10 @@ function spMakeHTML(){const d=spDraft();
         <label style="font-size:12px;color:var(--text-dim);flex:1;min-width:220px">Date line on the sheet<br><input id="sp-label" value="${esc(d.label)}"${spNoFill} placeholder="November 17 - December 6" oninput="spLabelSet(this.value)" style="${spFld};width:100%"></label>
         <button onclick="spFresh()" style="${spBtn()}">Start fresh</button>
       </div>
+      ${(!d.from||!d.to)?'<div style="font-size:12.5px;color:#fbbf24;margin-top:6px">Pick both dates — an empty date box can show today’s date in grey.</div>'
+        :(String(d.label).trim()!==spLabel(d.from,d.to)?`<div style="font-size:12.5px;color:#fbbf24;margin-top:6px">The date line doesn’t match the dates (${esc(spLabel(d.from,d.to))}). <button onclick="spLabelMatch()" style="${spBtn()};padding:4px 9px;font-size:12px">Use the dates</button></div>`:'')}
     </div>
+    ${spRegHTML()}
     ${rows('apps','Appetizer','app')}${rows('entrees','Entree','entree')}${rows('soups','Special Soup Homemade','soup')}
     <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">
       <button onclick="spReview()" style="${spBtn('var(--accent)')}">Review before printing</button>

@@ -34,8 +34,8 @@ const grabConst = (src, name) => {
   return src.slice(i, src.indexOf(';', j) + 1) + '\n';
 };
 const FNS = ['spNorm', 'spKey', 'spPrice', 'spDelivery', 'spCSV', 'spYMD', 'spLabel', 'spFileName', 'spDateShort', 'spMerge', 'spSig', 'spCount',
-  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation'];
-const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
+  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spRegList', 'spRegPatch'];
+const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_REG_CAT', 'spRegKey', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
 const build = (src) => new Function(`
   const spS={db:null,draft:null};let saved=0;function spSave(){saved++;} function spDraftSave(){}
   ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => grab(src, f)).join('')}
@@ -174,6 +174,33 @@ const checks = (B) => {
   t('names bold italic, descriptions regular, prices italic, headers maroon', L.ok && L.ops.some((o) => o.t === 'Crab Rotolo' && o.font === 'bolditalic' && o.size === 13.5)
     && L.ops.some((o) => o.t === 'Entree' && o.color === 'red' && o.font === 'bolditalic' && o.size === 14) && L.ops.some((o) => o.t === '39.95' && o.font === 'italic'));
   t('the date line reads "~ Specials ~    <dates>"', L.ok && L.ops.some((o) => o.t === '~ Specials ~    November 17 - December 6' && o.font === 'italic' && o.size === 13));
+  // ── the register's Specials button ──
+  const rotR = { apps: [{ name: ' Crab  Cakes ', price: '19.95' }], entrees: [{ name: 'Veal Pesto', price: '32.95' }, { name: 'crab cakes', price: '1' }], soups: [{ name: 'Chowder', price: '5.95' }] };
+  const RL = B.spRegList(rotR);
+  t('register list: apps + entrées, names tidied, dine-in cents, soup left off, a repeated name once', RL.list && RL.list.length === 2 && RL.list[0].name === 'Crab Cakes' && RL.list[0].cents === 1995 && RL.list[1].cents === 3295, RL);
+  t('⛔ a blank dish name never goes to the register', !!B.spRegList({ apps: [{ name: '  ', price: '17.95', desc: 'Sauteed in Garlic & Oil' }], entrees: [] }).err);
+  t('⛔ …nor a dish with no price', !!B.spRegList({ apps: [], entrees: [{ name: 'X', price: '' }] }).err);
+  t('…nor an empty rotation', !!B.spRegList({ apps: [], entrees: [], soups: [{ name: 'Soup', price: '5.95' }] }).err);
+  const LIVE = { v: 1, at: 100, base: 'b', deleted: ['m:Pasta:OLD'], groups: { g: 1 }, buttons: { v: 1 },
+    added: [{ cat: 'Pasta', name: 'Gnocchi', cents: 1800 }, { cat: 'Specials', name: 'Old One', cents: 2995 }, { cat: 'Specials', name: 'Old Nowhere', cents: 100 }, { cat: 'Specials', name: 'Veal Pesto', cents: 3495 }],
+    items: { 'm:Pasta:Gnocchi': { printers: ['Main'] }, 'm:Chicken:X': { cents: 999 }, 'm:Specials:Old One': { printers: ['Salad'] }, 'm:Specials:Old Nowhere': { printers: [] }, 'm:Specials:Veal Pesto': { printers: ['Pizza'] } } };
+  const NI = [{ cat: 'Pasta', name: 'Gnocchi', cents: 1800 }, { cat: 'Specials', name: 'Old One', cents: 2995 }, { cat: 'Specials', name: 'Old Nowhere', cents: 100 }, { cat: 'Specials', name: 'Veal Pesto', cents: 3495 }];
+  const RT = { 'm:Pasta:Gnocchi': ['Main'], 'm:Specials:Old One': ['Salad'], 'm:Specials:Old Nowhere': [], 'm:Specials:Veal Pesto': ['Pizza'], 'm:Seafood:Y': ['Main'] };
+  const snap = JSON.stringify([LIVE, NI, RT]);
+  const P = B.spRegPatch(LIVE, NI, RT, RL.list);
+  const spA = P.live.added.filter((a) => a.cat === 'Specials');
+  t('⛔ the register\'s Specials become exactly the rotation (old ones gone)', JSON.stringify(spA) === JSON.stringify([{ cat: 'Specials', name: 'Crab Cakes', cents: 1995 }, { cat: 'Specials', name: 'Veal Pesto', cents: 3295 }]), spA);
+  t('⛔ nothing outside Specials is touched (added, items, routing, the rest of the blob)', JSON.stringify(P.live.added.filter((a) => a.cat !== 'Specials')) === JSON.stringify([{ cat: 'Pasta', name: 'Gnocchi', cents: 1800 }])
+    && JSON.stringify(P.live.items['m:Pasta:Gnocchi']) === '{"printers":["Main"]}' && P.live.items['m:Chicken:X'].cents === 999 && P.routing['m:Pasta:Gnocchi'][0] === 'Main' && P.routing['m:Seafood:Y'][0] === 'Main'
+    && P.live.deleted[0] === 'm:Pasta:OLD' && P.live.groups.g === 1 && P.live.buttons.v === 1 && P.live.base === 'b' && P.newItems[0].name === 'Gnocchi');
+  t('a dish staying on keeps its kitchen route (Veal Pesto → Pizza), at the NEW price', P.live.items['m:Specials:Veal Pesto']?.printers?.[0] === 'Pizza' && spA[1].cents === 3295);
+  t('a new dish gets no route = the register\'s Main default, same as a hand-added special', !P.live.items['m:Specials:Crab Cakes'] && !('m:Specials:Crab Cakes' in P.routing));
+  t('a dish coming off: off the register\'s items, but its route stays for next time', !P.live.items['m:Specials:Old One'] && P.routing['m:Specials:Old One'][0] === 'Salad');
+  t('⛔ …except an explicit "prints nowhere", which is dropped so it can\'t come back silently', !('m:Specials:Old Nowhere' in P.routing) && !P.live.items['m:Specials:Old Nowhere']);
+  t('the back office list matches the register', JSON.stringify(P.newItems.filter((a) => a.cat === 'Specials')) === JSON.stringify(spA));
+  t('the inputs are not mutated', JSON.stringify([LIVE, NI, RT]) === snap);
+  t('register key = the register\'s own m:Specials:<name>', B.spRegKey('Veal Pesto') === 'm:Specials:Veal Pesto' && B.SP_REG_CAT === 'Specials');
+  t('⛔ dates are required (Safari shows today in an EMPTY date box)', B.spProblems({ ...d, from: '' }).some((x) => /From and To/.test(x)));
   return r;
 };
 
@@ -199,6 +226,12 @@ const MUT = [
   ['extra dish overwrites the sheet row', "const id=spKey(x.type,x.name);if(items[id])return;", "const id=spKey(x.type,x.name);"],
   ['draft from a dropped rotation resurrects it', "(d.rid&&!SPEC_DROPPED_ROTATIONS.includes(d.rid))?d.rid:", "d.rid?d.rid:"],
   ['fix overwrites hand edits', "if(cur&&(+cur.at||0)>=2)return;", "if(false)return;"],
+  ['blank name allowed to the register', "if(!name)return {err:'a dish has no name'};", ""],
+  ['old Specials kept on the register', ".filter(a=>!isSp(a)).concat(list.map(mk))},", ".concat(list.map(mk))},"],
+  ['prints-nowhere route inherited', "if(Array.isArray(R[k])&&!R[k].length)delete R[k];", ""],
+  ['staying dish loses its route', "if(own(R,k))items[k]={...(items[k]||{}),printers:R[k]||[]};else unroute(k);", "unroute(k);"],
+  ['other categories wiped from the back office list', "newItems:(newItems||[]).filter(a=>!isSp(a)).concat(list.map(mk))", "newItems:list.map(mk)"],
+  ['dates not required', "if(!d.from||!d.to)p.push(", "if(false)p.push("],
   ['soup price lost a line', "T(s.name,'bold',13.5);y-=20;T(s.price,'italic',13);", "T(s.name+' '+s.price,'bold',13.5);"],
 ];
 let killed = 0;
@@ -230,6 +263,17 @@ ok('⛔ the sheet is only READ (no POST to Google anywhere in the tab)', !/docs\
   ok('⛔ no Specials text box has "name" in any attribute (Safari reads it as a person\'s name)', hints.every((t) => !/name/i.test(t)), hints.filter((t) => /name/i.test(t)));
   const NF = (SRC.match(/const spNoFill='([^']*)'/) || [])[1] || '', NFT = (SRC.match(/const spNoFillText='([^']*)'/) || [])[1] || '';
   ok('…the flags are autocomplete=off + autocorrect=off on both kinds', [NF, NFT].every((x) => /autocomplete="off"/.test(x) && /autocorrect="off"/.test(x)));
+}
+
+// ── REGISTER WIRING ──
+{
+  const fn = (n) => { const i = SRC.indexOf('async function ' + n + '('); return i < 0 ? '' : SRC.slice(i, SRC.indexOf('\n}', SRC.indexOf('finally', i)) + 2); };
+  const TR = fn('spToRegister');
+  ok('⛔ the register write refuses if ANY of the three reads failed (a failed read is not an empty one)', /\[lv,ni,rt\]\.some\(kvFailed\)\)throw/.test(TR) && TR.indexOf('some(kvFailed)') < TR.indexOf('spKvWrite('));
+  ok('⛔ …and never goes through kvPush/posLiveSoon/posBuildLive (they rebuild the WHOLE overlay from this device)', TR.length > 200 && !/kvPush\(|posLiveSoon\(|posBuildLive\(/.test(TR));
+  ok('…the published blob\'s at always goes up (newest-wins on the mini)', /P\.live\.at=posLiveAt=Math\.max\(now,\(\+lv\.v\.at\|\|0\)\+1,\(posLiveAt\|\|0\)\+1\)/.test(TR));
+  ok('…the rotation goes up after the PDF save, via spAfterSave (asks first if it starts later)', /const rid=spSaveRotation\(d\);/.test(SRC) && /setTimeout\(\(\)=>spAfterSave\(rid\),0\)/.test(SRC) && /r\.from>spToday\(\)&&!confirm\(/.test(SRC));
+  ok('the tab shows what the register has (read only)', /On the register<\/b> \(Specials button\)/.test(SRC) && /async function spRegLoad\(\)/.test(SRC));
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
