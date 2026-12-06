@@ -18966,12 +18966,39 @@ function spHTML(){
 }
 function spRender(){if(activeTab!==SPEC)return;const vp=document.getElementById('viewport');if(!vp)return;
   const a=document.activeElement;if(a&&a.id&&/^sp-/.test(a.id)&&a.tagName!=='BUTTON'&&spS.pulling)return;   // never yank a field out from under typing
+  if(spS.sug&&a&&a.id==='sp-add-'+spS.sug.sec)return;   // nor the suggestion list out from under a pick (a background pull, the register check)
   // Keep the place on a re-render (the 60s pull, a filter, Edit) — the SCROLLER's place, #sp-scroll,
   // not the viewport's (always 0). Switching Make / Database / rotations starts at the top.
   const sc=document.getElementById('sp-scroll'),y=(sc&&spS.shownView===spS.view)?sc.scrollTop:0;
   vp.innerHTML=spHTML();spS.shownView=spS.view;const sc2=document.getElementById('sp-scroll');if(sc2)sc2.scrollTop=y;}
-function spDatalists(){const by={app:[],entree:[],soup:[]};Object.values((spS.db&&spS.db.items)||{}).forEach(i=>{if(i&&!i.retired&&by[i.type])by[i.type].push(i.name);});
-  return Object.keys(by).map(t=>`<datalist id="sp-dl-${t}">${by[t].sort((a,b)=>a.localeCompare(b)).map(nm=>`<option value="${esc(nm)}"></option>`).join('')}</datalist>`).join('');}
+// ── THE FIND-A-DISH SUGGESTIONS ─────────────────────────────────────────────────────────────
+// Vinny 12/05: "when i hover over these i want it to highlight which one im on". The native <datalist>
+// popup (Safari, Mac) has no hover highlight and can't be styled, so this is our own list: filtered as
+// he types (substring, any case), ~10 rows tall and scrolling, a row lights up under the mouse or with
+// ↑/↓, Enter or a click picks, Esc or clicking elsewhere closes. A pick does what choosing a datalist
+// option did: spAddPick → the dish's row, with its price and description from the database.
+// Rows use MOUSEDOWN (preventDefault), so the field's blur can't close the list before the pick lands.
+const SP_SUG_ROWS=10;
+const SP_SEC_TYPE={apps:'app',entrees:'entree',soups:'soup'};
+function spSugNames(type){return Object.values((spS.db&&spS.db.items)||{}).filter(i=>i&&!i.retired&&i.type===type).map(i=>i.name).sort((a,b)=>a.localeCompare(b));}
+function spSugFilter(names,q){q=spNorm(q);return q?names.filter(n=>spNorm(n).includes(q)):names.slice();}
+function spSugOpen(sec){const el=document.getElementById('sp-add-'+sec),box=document.getElementById('sp-sug-'+sec);if(!el||!box)return;
+  const list=spSugFilter(spSugNames(SP_SEC_TYPE[sec]),el.value);spS.sug={sec,i:-1,list};
+  if(!list.length){box.style.display='none';box.innerHTML='';return;}
+  box.innerHTML=list.map((n,i)=>`<div class="sp-sug-row" role="option" data-i="${i}" onmousedown="event.preventDefault();spSugPick('${sec}',${i})" onmouseenter="spSugHi('${sec}',${i},false)">${esc(n)}</div>`).join('');
+  box.style.display='block';box.scrollTop=0;}
+function spSugHi(sec,i,scroll){const g=spS.sug;if(!g||g.sec!==sec)return;g.i=i;const box=document.getElementById('sp-sug-'+sec);if(!box)return;
+  box.querySelectorAll('.sp-sug-row').forEach(r=>r.classList.toggle('on',+r.dataset.i===i));
+  if(scroll){const r=box.querySelector('.sp-sug-row.on');if(r)r.scrollIntoView({block:'nearest'});}}
+function spSugKey(e,sec){const g=spS.sug&&spS.sug.sec===sec?spS.sug:null;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!g){spSugOpen(sec);return;}if(!g.list.length)return;
+    spSugHi(sec,e.key==='ArrowDown'?Math.min(g.list.length-1,g.i+1):Math.max(0,g.i-1),true);return;}
+  if(e.key==='Enter'){e.preventDefault();if(g&&g.i>=0)spSugPick(sec,g.i);else{spSugClose(sec);spAddPick(sec,document.getElementById('sp-add-'+sec));}return;}
+  if(e.key==='Escape'){spSugClose(sec);}}
+function spSugPick(sec,i){const g=spS.sug,el=document.getElementById('sp-add-'+sec);if(!g||!el||g.list[i]==null)return;
+  el.value=g.list[i];spSugClose(sec);spAddPick(sec,el);}
+function spSugClose(sec){const box=document.getElementById('sp-sug-'+sec);if(box){box.style.display='none';box.innerHTML='';}if(spS.sug&&spS.sug.sec===sec)spS.sug=null;}
+function spSugBlur(sec){setTimeout(()=>{const a=document.activeElement;if(!a||a.id!=='sp-add-'+sec)spSugClose(sec);},120);}
 function spMakeHTML(){const d=spDraft();
   const editing=d.rid&&spS.db.rotations[d.rid];
   const rows=(sec,label,type)=>{const L=d[sec];
@@ -18991,13 +19018,16 @@ function spMakeHTML(){const d=spDraft();
       <div style="font-weight:800;color:#c0504d;font-style:italic;font-size:17px;border-bottom:2px solid #cc0000;padding-bottom:3px;margin-bottom:8px">${label} <span style="color:var(--text-muted);font-weight:500;font-style:normal;font-size:13px">${L.length}</span></div>
       ${L.map(row).join('')}
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <input id="sp-add-${sec}" list="sp-dl-${type}"${spNoFill} placeholder="${sec==='soups'?'Find a soup…':'Find a dish in the database…'}" onchange="spAddPick('${sec}',this)" style="${spFld};flex:1;min-width:200px">
+        <div style="position:relative;flex:1;min-width:200px">
+          <input id="sp-add-${sec}"${spNoFill} placeholder="${sec==='soups'?'Find a soup…':'Find a dish in the database…'}" oninput="spSugOpen('${sec}')" onfocus="spSugOpen('${sec}')" onkeydown="spSugKey(event,'${sec}')" onblur="spSugBlur('${sec}')" style="${spFld};width:100%;box-sizing:border-box">
+          <div id="sp-sug-${sec}" role="listbox" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:60;margin-top:2px;max-height:${SP_SUG_ROWS*35}px;overflow-y:auto;background:var(--surface2);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35)"></div>
+        </div>
         <button onclick="spAddPick('${sec}',document.getElementById('sp-add-${sec}'))" style="${spBtn()}">Add</button>
         <button onclick="spAddNew('${sec}')" style="${spBtn()}">＋ New ${sec==='soups'?'soup':'dish'}</button>
       </div>
     </div>`;};
   const rev=spS.review?spReviewHTML(d):'';
-  return `${spDatalists()}
+  return `<style>.sp-sug-row{padding:7px 10px;cursor:pointer;font-size:14px;color:var(--text);line-height:21px}.sp-sug-row:hover,.sp-sug-row.on{background:var(--accent);color:#111}</style>
     <div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:12px;background:var(--surface)">
       ${editing?`<div style="font-size:13px;color:#fbbf24;margin-bottom:8px">Editing the saved rotation ${esc(editing.label)}</div>`:''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">

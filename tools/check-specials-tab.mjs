@@ -34,7 +34,7 @@ const grabConst = (src, name) => {
   return src.slice(i, src.indexOf(';', j) + 1) + '\n';
 };
 const FNS = ['spNorm', 'spKey', 'spPrice', 'spDelivery', 'spCSV', 'spYMD', 'spLabel', 'spFileName', 'spDateShort', 'spMerge', 'spSig', 'spCount',
-  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spRegList', 'spRegPatch', 'spUpcoming', 'spDateLong', 'spOnNow', 'spSwitchDue', 'spChicago'];
+  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spRegList', 'spRegPatch', 'spUpcoming', 'spDateLong', 'spOnNow', 'spSwitchDue', 'spChicago', 'spSugFilter'];
 const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_REG_CAT', 'spRegKey', 'spIsFuture', 'spIsOn', 'SP_GATE', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
 const build = (src) => new Function(`
   const spS={db:null,draft:null};let saved=0;function spToday(){return '2026-12-05';}function spSave(){saved++;} function spDraftSave(){}
@@ -224,6 +224,8 @@ const checks = (B) => {
   t('a rotation that ended with nothing after it → nothing due (old specials stay up)', B.spSwitchDue(SW, { rid: 'b' }, { ymd: '2026-12-28', hm: '12:00' }) === null);
   const c1 = B.spChicago(new Date('2026-12-08T10:15:00Z')), c2 = B.spChicago(new Date('2026-12-08T05:59:00Z'));
   t('the clock is Chicago\'s whatever the device\'s (10:15Z = 04:15 Dec 8; 05:59Z = 23:59 Dec 7)', c1.ymd === '2026-12-08' && c1.hm === '04:15' && c2.ymd === '2026-12-07' && c2.hm === '23:59', [c1, c2]);
+  const NAMES = ['Scallops Carciofe', 'Scallops Piccata', 'Chicken Moscato', 'Crab Cakes'];
+  t('suggestions: any-case substring ("sCaL" → both scallops; "moscato" → Chicken Moscato; empty → all)', JSON.stringify(B.spSugFilter(NAMES, 'sCaL')) === '["Scallops Carciofe","Scallops Piccata"]' && B.spSugFilter(NAMES, 'moscato')[0] === 'Chicken Moscato' && B.spSugFilter(NAMES, '').length === 4);
   t('"goes on the register Tuesday December 8"', B.spDateLong('2026-12-08') === 'Tuesday December 8', B.spDateLong('2026-12-08'));
   return r;
 };
@@ -300,7 +302,13 @@ ok('⛔ the Specials body sits in its OWN overflow-y:auto scroller (#viewport is
 ok('⛔ a re-render keeps #sp-scroll\'s place (not the viewport\'s, which is always 0)', /const sc=document\.getElementById\('sp-scroll'\),y=\(sc&&spS\.shownView===spS\.view\)\?sc\.scrollTop:0;/.test(SRC) && /const sc2=document\.getElementById\('sp-scroll'\);if\(sc2\)sc2\.scrollTop=y;/.test(SRC));
 ok('no Soups filter on the Database screen, and soups are not listed (under All too)', !/fb\('soup','Soups'\)/.test(SRC) && /const list=Object\.values\(db\.items\)\.filter\(i=>i&&i\.type!=='soup'&&/.test(SRC));
 ok('…the Database badge counts no soups', /n=db\?Object\.values\(db\.items\)\.filter\(i=>!i\.retired&&i\.type!=='soup'\)\.length:0/.test(SRC));
-ok('⛔ …but soup RECORDS stay for the template\'s soup dropdown (sp-dl-soup reads type soup)', /const by=\{app:\[\],entree:\[\],soup:\[\]\}/.test(SRC) && /<input id="sp-add-\$\{sec\}" list="sp-dl-\$\{type\}"/.test(SRC));
+ok('⛔ …but soup RECORDS stay for the template\'s soup picker (the suggestion list reads type soup)', /const SP_SEC_TYPE=\{apps:'app',entrees:'entree',soups:'soup'\};/.test(SRC) && /filter\(i=>i&&!i\.retired&&i\.type===type\)/.test(SRC));
+// ── find-a-dish suggestions (Vinny 12/05: "when i hover over these i want it to highlight which one im on") ──
+ok('the native datalists are gone (Safari showed no hover highlight)', !/<datalist|list="sp-dl-/.test(SRC.slice(SRC.indexOf('const SPEC_SHEET'), SRC.indexOf('// ── XMAS EVE: pickup time sheet')).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')));
+ok('…our own list: rows light up on hover AND on ↑/↓ (.on), readable (dark text on the accent)', /\.sp-sug-row:hover,\.sp-sug-row\.on\{background:var\(--accent\);color:#111\}/.test(SRC) && /onmouseenter="spSugHi\('\$\{sec\}',\$\{i\},false\)"/.test(SRC));
+ok('⛔ rows pick on MOUSEDOWN with preventDefault (the field\'s blur can\'t close the list first)', /onmousedown="event\.preventDefault\(\);spSugPick\('\$\{sec\}',\$\{i\}\)"/.test(SRC));
+ok('⛔ a re-render (pull, register check) never wipes the open list', /if\(spS\.sug&&a&&a\.id==='sp-add-'\+spS\.sug\.sec\)return;/.test(SRC));
+ok('…~10 rows tall and scrolling', /max-height:\$\{SP_SUG_ROWS\*35\}px;overflow-y:auto/.test(SRC) && /const SP_SUG_ROWS=10;/.test(SRC));
 ok('Vinny 12/05 "get rid of all these": no soup quick-pick buttons on Make (default chowder included)', !/soupQuick|spAddSoupOpt|soupOpts/.test(SRC));
 
 ok('"Clear all" sits right after the Upcoming rotations tab, only on Make, plain style', /\$\{tab\('past','Upcoming rotations'\+\(db\?' \('\+nr\+'\)':''\)\)\}\$\{db&&spS\.view==='make'\?`<button onclick="spFresh\(\)" style="\$\{spBtn\(\)\}">Clear all<\/button>`:''\}/.test(SRC));
