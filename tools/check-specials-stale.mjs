@@ -109,6 +109,8 @@ const builds = [...code.matchAll(/posPublishSend\(posBuildLive\(\)\)|const blob=
 ok('⛔ every publish built from posBuildLive is preceded by posSpFresh (' + builds.length + ')', builds.length === 3 && builds.every((m) => /await posSpFresh\(\)/.test(code.slice(Math.max(0, m.index - 260), m.index))));
 const kp = code.slice(code.indexOf('function kvPush(k,v,at){'), code.indexOf('function kvFlushNow('));
 ok('⛔ a debounced save of ct_pos_new_items / ct_pos_routing goes through posSpFresh + posSpApply', /hasOwnProperty\.call\(posSpSeen,k\)/.test(kp) && /posSpFresh\(\)\.then\(f=>\{const q=posSpApply\(k,p,f\)/.test(kp));
+const fl = code.slice(code.indexOf('function kvFlushNow('), code.indexOf("window.addEventListener('pagehide'"));
+ok('⛔ the page-hide/background flush of those two stores also goes through posSpFresh (never sent raw)', /hasOwnProperty\.call\(posSpSeen,k\)\)\{\s*posSpFresh\(\)\.then\(f=>\{const q=posSpApply\(k,p,f\)/.test(fl) && /continue;\}\s*kvSend\(k,p,keepalive\)/.test(fl));
 ok('…posSpSeen covers exactly those two stores', /const posSpSeen=\{ct_pos_new_items:0,ct_pos_routing:0\};/.test(code));
 ok('loading the POS stores records what was seen', /posSpSeen\.ct_pos_new_items=Math\.max\(posSpSeen\.ct_pos_new_items,Number\(ni\.at\)\|\|0\)/.test(code) && /posSpSeen\.ct_pos_routing=Math\.max\(posSpSeen\.ct_pos_routing,Number\(rt\.at\)\|\|0\)/.test(code));
 ok('the Specials tab\'s own write counts as seen on that device', /posSpSeen\.ct_pos_new_items=Math\.max\(posSpSeen\.ct_pos_new_items,now\)/.test(code));

@@ -2728,7 +2728,15 @@ function kvPush(k,v,at){
     kvSend(k,p,false)},1200)}
 // Closing/backgrounding the app used to kill pending pushes (the 1.2s debounce) — edits made right
 // before putting the iPad down stayed device-only. Flush everything the moment we lose the foreground.
-function kvFlushNow(keepalive){for(const k in kvPending){const p=kvPending[k];delete kvPending[k];clearTimeout(kvPushTimers[k]);kvSend(k,p,keepalive)}}
+function kvFlushNow(keepalive){for(const k in kvPending){const p=kvPending[k];delete kvPending[k];clearTimeout(kvPushTimers[k]);
+  // ⛔ ct_pos_new_items / ct_pos_routing go through the same fresh-read as the debounced save. Sent
+  // raw, a stale device's last-week Specials would land with a NEWER `at` and every other device
+  // would then adopt them. If the page dies before the read answers, the save is lost — the same
+  // fate as the register publish (posLiveSoon), which is never flushed either.
+  if(Object.prototype.hasOwnProperty.call(posSpSeen,k)){
+    posSpFresh().then(f=>{const q=posSpApply(k,p,f);posSpSeen[k]=Math.max(posSpSeen[k],+q.at||0);kvSend(k,q,keepalive);}).catch(()=>{});
+    continue;}
+  kvSend(k,p,keepalive)}}
 window.addEventListener('pagehide',()=>kvFlushNow(true));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')kvFlushNow(false)});
 let syncApplying=false;
