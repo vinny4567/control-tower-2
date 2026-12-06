@@ -302,6 +302,9 @@ ok('no Soups filter on the Database screen, and soups are not listed (under All 
 ok('…the Database badge counts no soups', /n=db\?Object\.values\(db\.items\)\.filter\(i=>!i\.retired&&i\.type!=='soup'\)\.length:0/.test(SRC));
 ok('⛔ …but soup RECORDS stay for the template\'s soup picks (datalist + quick picks still read type soup)', /const by=\{app:\[\],entree:\[\],soup:\[\]\}/.test(SRC) && /filter\(i=>i&&i\.type==='soup'&&!i\.retired\)/.test(SRC));
 
+ok('"Clear all" sits right after the Upcoming rotations tab, only on Make, plain style', /\$\{tab\('past','Upcoming rotations'\+\(db\?' \('\+nr\+'\)':''\)\)\}\$\{db&&spS\.view==='make'\?`<button onclick="spFresh\(\)" style="\$\{spBtn\(\)\}">Clear all<\/button>`:''\}/.test(SRC));
+ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start fresh/.test(SRC) && /confirm\('Clear all\? What is on screen now is cleared \(saved rotations stay in Upcoming rotations\)\.'\)/.test(SRC));
+
 // ── REGISTER WIRING ──
 {
   const fn = (n) => { const i = SRC.indexOf('async function ' + n + '('); return i < 0 ? '' : SRC.slice(i, SRC.indexOf('\n}', SRC.indexOf('finally', i)) + 2); };

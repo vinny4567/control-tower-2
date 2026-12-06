@@ -18699,7 +18699,7 @@ function spAddSoupOpt(i){const o=(spS.soupOpts||[])[i];if(!o)return;spDraft().so
 function spAddNew(sec){spDraft()[sec].push(sec==='soups'?{name:'',price:''}:{name:'',desc:'',price:''});spDraftSave();spS.review=false;spS.pdf=null;spRender();}
 function spMove(sec,i,dir){const L=spDraft()[sec],j=i+dir;if(j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];spDraftSave();spS.review=false;spS.pdf=null;spRender();}
 function spDrop(sec,i){spDraft()[sec].splice(i,1);spDraftSave();spS.review=false;spS.pdf=null;spRender();}
-function spFresh(){if(!confirm('Start a new rotation? What is on screen now is cleared (saved rotations stay in Upcoming rotations).'))return;spS.draft=spBlankDraft();spDraftSave();spS.review=false;spS.pdf=null;spStatus('');spRender();}
+function spFresh(){if(!confirm('Clear all? What is on screen now is cleared (saved rotations stay in Upcoming rotations).'))return;spS.draft=spBlankDraft();spDraftSave();spS.review=false;spS.pdf=null;spStatus('');spRender();}
 function spLoadRotation(id,copy){const r=spS.db&&spS.db.rotations[id];if(!spLive(r))return;
   const d=spBlankDraft();d.rid=copy?null:r.id;d.from=copy?'':r.from;d.to=copy?'':r.to;d.label=copy?'':r.label;d.labelHand=!copy&&r.label!==spLabel(r.from,r.to);
   d.apps=(r.apps||[]).map(x=>({...x}));d.entrees=(r.entrees||[]).map(x=>({...x}));d.soups=(r.soups||[]).map(x=>({name:x.name,price:x.price,...(x.id?{id:x.id}:{})}));
@@ -18961,7 +18961,7 @@ function spHTML(){
   return `<div id="sp-scroll" style="height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch"><div style="max-width:1100px;margin:0 auto;padding:14px 16px 60px">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <div style="font-size:20px;font-weight:800;margin-right:8px">🍝 Specials</div>
-      ${tab('make','Make specials')}${tab('db','Database'+(db?' ('+n+')':''))}${tab('past','Upcoming rotations'+(db?' ('+nr+')':''))}
+      ${tab('make','Make specials')}${tab('db','Database'+(db?' ('+n+')':''))}${tab('past','Upcoming rotations'+(db?' ('+nr+')':''))}${db&&spS.view==='make'?`<button onclick="spFresh()" style="${spBtn()}">Clear all</button>`:''}
       ${spS.offline&&db?'<span style="color:#fbbf24;font-size:12px">⚠ offline — changes stay on this device until the store answers</span>':''}
     </div>${st}<div id="sp-body">${body}</div></div></div>`;
 }
@@ -19010,7 +19010,6 @@ function spMakeHTML(){const d=spDraft();
         <label style="font-size:12px;color:var(--text-dim)">From<br><input id="sp-from" type="date" value="${esc(d.from)}" onchange="spDates('from',this.value)" style="${spFld}"></label>
         <label style="font-size:12px;color:var(--text-dim)">To<br><input id="sp-to" type="date" value="${esc(d.to)}" onchange="spDates('to',this.value)" style="${spFld}"></label>
         <label style="font-size:12px;color:var(--text-dim);flex:1;min-width:220px">Date line on the sheet<br><input id="sp-label" value="${esc(d.label)}"${spNoFill} placeholder="November 17 - December 6" oninput="spLabelSet(this.value)" style="${spFld};width:100%"></label>
-        <button onclick="spFresh()" style="${spBtn()}">Start fresh</button>
       </div>
       ${(!d.from||!d.to)?'<div style="font-size:12.5px;color:#fbbf24;margin-top:6px">Pick both dates — an empty date box can show today’s date in grey.</div>'
         :(String(d.label).trim()!==spLabel(d.from,d.to)?`<div style="font-size:12.5px;color:#fbbf24;margin-top:6px">The date line doesn’t match the dates (${esc(spLabel(d.from,d.to))}). <button onclick="spLabelMatch()" style="${spBtn()};padding:4px 9px;font-size:12px">Use the dates</button></div>`:'')}
