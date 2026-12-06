@@ -34,8 +34,8 @@ const grabConst = (src, name) => {
   return src.slice(i, src.indexOf(';', j) + 1) + '\n';
 };
 const FNS = ['spNorm', 'spKey', 'spPrice', 'spDelivery', 'spCSV', 'spYMD', 'spLabel', 'spFileName', 'spDateShort', 'spMerge', 'spSig', 'spCount',
-  'spItemsFromSheet', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation'];
-const CONSTS = ['SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_HISTORY', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
+  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation'];
+const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_HISTORY', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
 const build = (src) => new Function(`
   const spS={db:null,draft:null};let saved=0;function spSave(){saved++;} function spDraftSave(){}
   ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => grab(src, f)).join('')}
@@ -51,6 +51,7 @@ const ENT = `"C2","Name","Description"," Price ",""
 "177","","Smoked Chicken Ravioli             Ravioli stuffed with smoked chicken   $ 29.95 ","",""
 "","Shrimp Angelo","Shrimp & Roasted Gnocchi with Pine Nuts, Sun-Dried Tomatoes, and Brussels Sprouts in a Light Lemon Garlic Sauce","$ 34.95",""
 "","Veal Pesto","Tender veal medallions sauteed in a pesto sauce","34.95",""
+"187","Chicken Trinetta ","Chicken Breast stuffed with spinach, mushrooms, & melted provolone cheese on top. Served in a garlic white wine sauce over angelhair pasta"," $ 32.95 ",""
 "","Stuffed Salmon ","Red bell pepper, Yellow squash, Zucchini in puff pastry topped with lobster cream sauce","39.95",""`;
 const APP = `""," "," Price ",""
 "Crab Cakes","2 lump crab cakes baked and served with sauteed spinach and a lemon butter sauce"," $ 19.95 ",""
@@ -78,7 +79,7 @@ const checks = (B) => {
   // sheet → items
   const E = B.spItemsFromSheet(B.spCSV(ENT), 'entree', { id: 0, name: 1, desc: 2, price: 3 }, 1);
   const A = B.spItemsFromSheet(B.spCSV(APP), 'app', { name: 0, desc: 1, price: 2 }, 1);
-  t('entrées: 4 dishes; the header, a blank row and a whole dish typed in one cell are skipped', Object.keys(E).length === 4, Object.keys(E));
+  t('entrées: 5 dishes; the header, a blank row and a whole dish typed in one cell are skipped', Object.keys(E).length === 5, Object.keys(E));
   t('Chicken Kalina: sheet ID 1, price 29.95, accents kept', E['entree-chicken-kalina'] && E['entree-chicken-kalina'].sheetId === '1' && E['entree-chicken-kalina'].price === '29.95' && /sautéed/.test(E['entree-chicken-kalina'].desc));
   t('a trailing space in a name is trimmed ("Stuffed Salmon ")', E['entree-stuffed-salmon'] && E['entree-stuffed-salmon'].name === 'Stuffed Salmon');
   t('appetizers tab has no ID column: 3 dishes, prices with or without $', Object.keys(A).length === 3 && A['app-crab-cakes'].price === '19.95' && A['app-pesto-burrata'].price === '17.95');
@@ -87,7 +88,7 @@ const checks = (B) => {
   const seed = B.spSeedBuild({ Entrees: B.spCSV(ENT), Appetizers: B.spCSV(APP) }, B.SPEC_HISTORY);
   const rots = Object.values(seed.rotations);
   t('the seed carries all ' + B.SPEC_HISTORY.length + ' past rotations', rots.length === B.SPEC_HISTORY.length && B.SPEC_HISTORY.length >= 12, rots.length);
-  t('⛔ every seeded record is at:1, so any real edit beats it in a merge', Object.values(seed.items).every((i) => i.at === 1) && rots.every((r) => r.at === 1));
+  t('⛔ every seeded record is at:1 (the Nov 17 fixes at:2), so any real edit beats it in a merge', Object.values(seed.items).every((i) => i.at === 1 || (i.at === 2 && B.SPEC_FIXES.some((f) => f.id === i.id))) && rots.every((r) => r.at === 1));
   t('a past dish the sheet lacks is added from the PDFs (Stuffed Puff Pastry, 19.95)', seed.items['app-stuffed-puff-pastry'] && seed.items['app-stuffed-puff-pastry'].price === '19.95' && seed.items['app-stuffed-puff-pastry'].src === 'history');
   t('…a sheet dish keeps the SHEET\'s text, not the PDF\'s (Chicken Kalina 29.95, not the May PDF\'s 27.95)', seed.items['entree-chicken-kalina'].price === '29.95' && seed.items['entree-chicken-kalina'].src === 'sheet');
   t('…and a history-only dish takes its LATEST printing (Crab Rotolo, Nov 17 wording)', seed.items['entree-crab-rotolo'] && /rolled up/.test(seed.items['entree-crab-rotolo'].desc));
@@ -95,6 +96,19 @@ const checks = (B) => {
   t('Nov 17 – Dec 6 rotation: 2 apps, 4 entrées, the chowder at 5.95', nov && nov.apps.length === 2 && nov.entrees.length === 4 && nov.soups.length === 1 && nov.soups[0].price === '5.95' && nov.label === 'November 17 - December 6');
   t('rotation dishes are linked to database rows (Crab Cakes → the sheet\'s row)', nov.apps.some((x) => x.id === 'app-crab-cakes'));
   t('soups become database rows too', seed.items['soup-new-england-style-clam-chowder'] && seed.items['soup-new-england-style-clam-chowder'].type === 'soup');
+  // the Nov 17 sheet edits nobody typed
+  t('⛔ fix: Veal Pesto is 32.95 (the sheet still says 34.95)', seed.items['entree-veal-pesto'].price === '32.95' && seed.items['entree-veal-pesto'].at === 2, seed.items['entree-veal-pesto'].price);
+  const sct = seed.items['entree-stuffed-chicken-trinetta'];
+  t('⛔ fix: Stuffed Chicken Trinetta, Asiago (not provolone), 32.95, sheet ID 187', sct && /Asiago/.test(sct.desc) && !/provolone/i.test(sct.desc) && sct.price === '32.95' && sct.sheetId === '187');
+  t('…and the old "Chicken Trinetta" row is retired, not deleted', seed.items['entree-chicken-trinetta'] && seed.items['entree-chicken-trinetta'].retired === true);
+  t('fix: the veggie Stuffed Puff Pastry 19.95 is its own dish, apart from Puff Pastry With Shrimp', seed.items['app-stuffed-puff-pastry'].price === '19.95' && /bell peppers/.test(seed.items['app-stuffed-puff-pastry'].desc));
+  const handEdited = { items: { 'entree-veal-pesto': { id: 'entree-veal-pesto', type: 'entree', name: 'Veal Pesto', desc: 'x', price: '36.95', at: 1733000000000 } }, rotations: {} };
+  B.spApplyFixes(handEdited);
+  t('⛔ a fix never undoes a hand edit', handEdited.items['entree-veal-pesto'].price === '36.95');
+  const old = { items: { 'entree-veal-pesto': { id: 'entree-veal-pesto', type: 'entree', name: 'Veal Pesto', price: '34.95', at: 1 } }, rotations: {} };
+  const nFix = B.spApplyFixes(old);
+  t('a store seeded BEFORE the fixes gets them on its next pull (and only adds what has a name)', old.items['entree-veal-pesto'].price === '32.95' && old.items['app-stuffed-puff-pastry'] && !old.items['entree-chicken-trinetta'] && nFix === 3, nFix);
+  t('applying twice changes nothing', B.spApplyFixes(old) === 0);
   // history
   const kal = B.spHistoryOf(seed, seed.items['entree-chicken-kalina']);
   t('Chicken Kalina\'s history: the May 20 rotation', kal.length === 1 && kal[0].from === '2026-05-20', kal.map((x) => x.from));
@@ -165,6 +179,8 @@ const MUT = [
   ['re-save makes a new rotation', "const rid=d.rid||('r-'+now);", "const rid='r-'+now+'-'+Math.random();"],
   ['sheet row with no name guessed from the description', "if(!name||/^name$/i.test(name))return;", "if(/^name$/i.test(name))return;"],
   ['history-only dish keeps its OLDEST printing', "if(!id||items[id].src==='history'){", "if(!id){"],
+  ['fixes skipped in the seed', "const db={items,rotations};spApplyFixes(db);return db;}", "const db={items,rotations};return db;}"],
+  ['fix overwrites hand edits', "if(cur&&(+cur.at||0)>=2)return;", "if(false)return;"],
   ['soup price lost a line', "T(s.name,'bold',13.5);y-=20;T(s.price,'italic',13);", "T(s.name+' '+s.price,'bold',13.5);"],
 ];
 let killed = 0;
@@ -182,6 +198,7 @@ ok('a 🍝 Specials tab on the bar', /onclick="switchTab\('\$\{SPEC\}'\)">🍝 S
 ok('…and on the phone', /\{id:SPEC,emoji:'🍝',name:'Specials'\}/.test(SRC));
 ok('opening the tab loads the database', /if\(id===SPEC\)spPull\(true\);/.test(SRC));
 ok('⛔ one kv key, ct_specials — the store is never written under another name', (SRC.match(/kvPush\('ct_specials'/g) || []).length === 2 && !/kvPush\('ct_spec(?!ials')/.test(SRC));
+ok('⛔ no standing "pull from the sheet" — the import button shows only while no sheet dish exists (Vinny: off Google)', !/Pull new dishes from the sheet/.test(SRC) && /some\(i=>i&&i\.src==='sheet'\)\?'':`<button onclick="spPullSheet\(\)"/.test(SRC));
 ok('⛔ the sheet is only READ (no POST to Google anywhere in the tab)', !/docs\.google\.com[^'"]*'[^;]*method:'POST'/.test(SRC) && /SPEC_SHEET=/.test(SRC));
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
