@@ -34,10 +34,10 @@ const grabConst = (src, name) => {
   return src.slice(i, src.indexOf(';', j) + 1) + '\n';
 };
 const FNS = ['spNorm', 'spKey', 'spPrice', 'spDelivery', 'spCSV', 'spYMD', 'spLabel', 'spFileName', 'spDateShort', 'spMerge', 'spSig', 'spCount',
-  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spRegList', 'spRegPatch'];
-const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_REG_CAT', 'spRegKey', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
+  'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spRegList', 'spRegPatch', 'spUpcoming', 'spDateLong'];
+const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'SP_REG_CAT', 'spRegKey', 'spIsFuture', 'spIsOn', 'SP_MONTHS', 'SP_FIT', 'SP_BOTTOM', 'SP_PAGE'];
 const build = (src) => new Function(`
-  const spS={db:null,draft:null};let saved=0;function spSave(){saved++;} function spDraftSave(){}
+  const spS={db:null,draft:null};let saved=0;function spToday(){return '2026-12-05';}function spSave(){saved++;} function spDraftSave(){}
   ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => grab(src, f)).join('')}
   return {${FNS.join(',')},${CONSTS.join(',')},spS,saved:()=>saved};`)();
 
@@ -201,6 +201,20 @@ const checks = (B) => {
   t('the inputs are not mutated', JSON.stringify([LIVE, NI, RT]) === snap);
   t('register key = the register\'s own m:Specials:<name>', B.spRegKey('Veal Pesto') === 'm:Specials:Veal Pesto' && B.SP_REG_CAT === 'Specials');
   t('⛔ dates are required (Safari shows today in an EMPTY date box)', B.spProblems({ ...d, from: '' }).some((x) => /From and To/.test(x)));
+  // ── upcoming rotations (today = 2026-12-05 in this check) ──
+  const RR = { rotations: {
+    past: { id: 'past', from: '2026-11-17', to: '2026-12-04', label: 'past', at: 9 },
+    now: { id: 'now', from: '2026-11-25', to: '2026-12-05', label: 'now', at: 9 },
+    next: { id: 'next', from: '2026-12-08', to: '2026-12-27', label: 'next', at: 9 },
+    soon: { id: 'soon', from: '2026-12-06', to: '2026-12-07', label: 'soon', at: 9 },
+    open: { id: 'open', from: '2026-12-01', label: 'open-ended', at: 9 },
+    gone: { id: 'gone', from: '2026-12-10', to: '2026-12-20', gone: true, at: 3 } } };
+  const up = B.spUpcoming(RR).map((x) => x.id);
+  t('⛔ Upcoming lists only rotations that haven\'t ended, soonest first (ended ones and tombstones out)', JSON.stringify(up) === '["now","open","soon","next"]', up);
+  t('…ended rotations are still STORED (the dish history reads them)', !!RR.rotations.past);
+  t('on now = started and not ended (the last day counts)', B.spIsOn(RR.rotations.now) && B.spIsOn(RR.rotations.open) && !B.spIsOn(RR.rotations.next) && !B.spIsOn(RR.rotations.past));
+  t('future = starts after today', B.spIsFuture(RR.rotations.next) && B.spIsFuture(RR.rotations.soon) && !B.spIsFuture(RR.rotations.now));
+  t('"goes on the register Tuesday December 8"', B.spDateLong('2026-12-08') === 'Tuesday December 8', B.spDateLong('2026-12-08'));
   return r;
 };
 
@@ -232,6 +246,9 @@ const MUT = [
   ['staying dish loses its route', "if(own(R,k))items[k]={...(items[k]||{}),printers:R[k]||[]};else unroute(k);", "unroute(k);"],
   ['other categories wiped from the back office list', "newItems:(newItems||[]).filter(a=>!isSp(a)).concat(list.map(mk))", "newItems:list.map(mk)"],
   ['dates not required', "if(!d.from||!d.to)p.push(", "if(false)p.push("],
+  ['ended rotations listed', "filter(r=>spLive(r)&&(!r.to||r.to>=t))", "filter(r=>spLive(r))"],
+  ['upcoming sorted latest first', "(a.from||'9999').localeCompare(b.from||'9999')", "(b.from||'').localeCompare(a.from||'')"],
+  ['last day not counted as on', "(!r.to||r.to>=spToday())", "(!r.to||r.to>spToday())"],
   ['soup price lost a line', "T(s.name,'bold',13.5);y-=20;T(s.price,'italic',13);", "T(s.name+' '+s.price,'bold',13.5);"],
 ];
 let killed = 0;
@@ -279,7 +296,8 @@ ok('⛔ …but soup RECORDS stay for the template\'s soup picks (datalist + quic
   ok('⛔ the register write refuses if ANY of the three reads failed (a failed read is not an empty one)', /\[lv,ni,rt\]\.some\(kvFailed\)\)throw/.test(TR) && TR.indexOf('some(kvFailed)') < TR.indexOf('spKvWrite('));
   ok('⛔ …and never goes through kvPush/posLiveSoon/posBuildLive (they rebuild the WHOLE overlay from this device)', TR.length > 200 && !/kvPush\(|posLiveSoon\(|posBuildLive\(/.test(TR));
   ok('…the published blob\'s at always goes up (newest-wins on the mini)', /P\.live\.at=posLiveAt=Math\.max\(now,\(\+lv\.v\.at\|\|0\)\+1,\(posLiveAt\|\|0\)\+1\)/.test(TR));
-  ok('…the rotation goes up after the PDF save, via spAfterSave (asks first if it starts later)', /const rid=spSaveRotation\(d\);/.test(SRC) && /setTimeout\(\(\)=>spAfterSave\(rid\),0\)/.test(SRC) && /r\.from>spToday\(\)&&!confirm\(/.test(SRC));
+  ok('…the rotation goes up after the PDF save, via spAfterSave; one that starts later is only SCHEDULED', /const rid=spSaveRotation\(d\);/.test(SRC) && /setTimeout\(\(\)=>spAfterSave\(rid\),0\)/.test(SRC)
+    && /if\(spIsFuture\(r\)\)\{spS\.regMsg=\{t:'Scheduled — goes on the register '\+spDateLong\(r\.from\)/.test(SRC) && !/r\.from>spToday\(\)&&!confirm\(/.test(SRC));
   ok('the tab shows what the register has (read only)', /On the register<\/b> \(Specials button\)/.test(SRC) && /async function spRegLoad\(\)/.test(SRC));
 }
 

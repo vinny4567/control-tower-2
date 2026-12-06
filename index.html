@@ -18699,7 +18699,7 @@ function spAddSoupOpt(i){const o=(spS.soupOpts||[])[i];if(!o)return;spDraft().so
 function spAddNew(sec){spDraft()[sec].push(sec==='soups'?{name:'',price:''}:{name:'',desc:'',price:''});spDraftSave();spS.review=false;spS.pdf=null;spRender();}
 function spMove(sec,i,dir){const L=spDraft()[sec],j=i+dir;if(j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];spDraftSave();spS.review=false;spS.pdf=null;spRender();}
 function spDrop(sec,i){spDraft()[sec].splice(i,1);spDraftSave();spS.review=false;spS.pdf=null;spRender();}
-function spFresh(){if(!confirm('Start a new rotation? What is on screen now is cleared (saved rotations stay in Past rotations).'))return;spS.draft=spBlankDraft();spDraftSave();spS.review=false;spS.pdf=null;spStatus('');spRender();}
+function spFresh(){if(!confirm('Start a new rotation? What is on screen now is cleared (saved rotations stay in Upcoming rotations).'))return;spS.draft=spBlankDraft();spDraftSave();spS.review=false;spS.pdf=null;spStatus('');spRender();}
 function spLoadRotation(id,copy){const r=spS.db&&spS.db.rotations[id];if(!spLive(r))return;
   const d=spBlankDraft();d.rid=copy?null:r.id;d.from=copy?'':r.from;d.to=copy?'':r.to;d.label=copy?'':r.label;d.labelHand=!copy&&r.label!==spLabel(r.from,r.to);
   d.apps=(r.apps||[]).map(x=>({...x}));d.entrees=(r.entrees||[]).map(x=>({...x}));d.soups=(r.soups||[]).map(x=>({name:x.name,price:x.price,...(x.id?{id:x.id}:{})}));
@@ -18761,7 +18761,7 @@ async function spMakePDF(){
     if(spS.pdf&&spS.pdf.url)try{URL.revokeObjectURL(spS.pdf.url)}catch(e){}
     const rid=spSaveRotation(d);
     spS.pdf={url:URL.createObjectURL(blob),name,step:L.step,logo:!!logo};
-    spStatus('PDF ready and the rotation is saved to Past rotations.'+(L.step?' (Spacing tightened to fit everything on the page.)':'')+(logo?'':' ⚠ The logo could not be loaded.'),!logo);
+    spStatus('PDF ready and the rotation is saved to Upcoming rotations.'+(L.step?' (Spacing tightened to fit everything on the page.)':'')+(logo?'':' ⚠ The logo could not be loaded.'),!logo);
     if(rid)setTimeout(()=>spAfterSave(rid),0);
   }catch(e){spStatus('Could not make the PDF: '+(e&&e.message||e),true);}
   finally{spS.busy=false;spRender();}
@@ -18843,10 +18843,21 @@ async function spToRegister(rid){
   finally{spS.regBusy=false;spRender();}}
 // After the PDF save. A rotation that starts later asks first, so making next week's sheet early
 // doesn't take tonight's specials off the register.
+// Vinny 12/05: "change past rotations to future and it will be for scheduling ahead of time". A rotation
+// that starts later is SCHEDULED, not put on now — tonight's specials stay on the register.
+// ⏳ The switch on its first day (part 3, the runner) is not built yet: until it is, the message says so.
 function spAfterSave(rid){const r=spS.db&&spS.db.rotations[rid];if(!spLive(r))return;
-  if(r.from&&r.from>spToday()&&!confirm('This rotation starts '+spLabel(r.from,'')+'. Put it on the register NOW?\n\nOK = now. Cancel = keep the current specials on the register (press “Put on the register” when it starts).')){
-    spS.regMsg={t:'The register still has the current specials. Press “Put on the register” when '+(r.label||'this rotation')+' starts.'};spRender();return;}
+  if(spIsFuture(r)){spS.regMsg={t:'Scheduled — goes on the register '+spDateLong(r.from)+'. Tonight’s specials stay on until then.'+SP_SWITCH_NOTE};spRender();return;}
   spToRegister(rid);}
+const SP_SWITCH_NOTE=' (The automatic switch isn’t built yet — on that day, open this tab and press “Put on the register”.)';
+const spIsFuture=r=>!!(r&&r.from&&r.from>spToday());
+const spIsOn=r=>!!(r&&r.from&&r.from<=spToday()&&(!r.to||r.to>=spToday()));
+function spDateLong(ymd){const a=spYMD(ymd);if(!a)return '';const d=new Date(a.y,a.m-1,a.d);return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]+' '+SP_MONTHS[a.m-1]+' '+a.d;}
+// Rotations that haven't ended (to today or later, or no to), soonest first. Ended ones stay STORED
+// (the dish history reads them) — they just aren't listed. A rotation with no dates sorts last.
+function spUpcoming(db){const t=spToday();
+  return Object.values((db&&db.rotations)||{}).filter(r=>spLive(r)&&(!r.to||r.to>=t))
+    .sort((a,b)=>(a.from||'9999').localeCompare(b.from||'9999')||String(a.id).localeCompare(String(b.id)));}
 function spRegHTML(){const d=spDraft(),rot=d.rid&&spS.db&&spS.db.rotations[d.rid];const N=spS.regNow,M=spS.regMsg;
   const money=c=>(c/100).toFixed(2);
   const now=!N?'<span style="color:var(--text-muted)">checking…</span>':N.err?'<span style="color:#f87171">couldn’t check</span>'
@@ -18856,7 +18867,8 @@ function spRegHTML(){const d=spDraft(),rot=d.rid&&spS.db&&spS.db.rotations[d.rid
   return `<div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:12px;background:var(--surface);font-size:13.5px">
     <div><b>On the register</b> (Specials button): ${now}</div>
     ${M?`<div style="margin-top:6px;color:${M.bad?'#f87171':'var(--text-dim)'}">${esc(M.t)}</div>`:''}
-    ${spLive(rot)&&!same?`<button onclick="spToRegister('${esc(rot.id)}')" ${spS.regBusy?'disabled':''} style="${spBtn()};margin-top:8px">Put ${esc(rot.label||'this rotation')} on the register</button>`:''}
+    ${spLive(rot)&&!same?(spIsFuture(rot)?`<div style="margin-top:6px;color:var(--text-dim)">${esc(rot.label||'This rotation')} is scheduled — goes on the register ${esc(spDateLong(rot.from))}.</div>`
+      :`<button onclick="spToRegister('${esc(rot.id)}')" ${spS.regBusy?'disabled':''} style="${spBtn()};margin-top:8px">Put ${esc(rot.label||'this rotation')} on the register</button>`):''}
   </div>`;}
 
 // ── DATABASE EDITS ──────────────────────────────────────────────────────────────────────────
@@ -18886,7 +18898,7 @@ const spFld='padding:8px 10px;border:1px solid var(--border);background:var(--su
 const spNoFill=' autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
 const spNoFillText=' autocomplete="off" autocorrect="off" autocapitalize="sentences"';
 function spHTML(){
-  const db=spS.db,n=db?Object.values(db.items).filter(i=>!i.retired&&i.type!=='soup').length:0,nr=db?Object.values(db.rotations).filter(spLive).length:0;
+  const db=spS.db,n=db?Object.values(db.items).filter(i=>!i.retired&&i.type!=='soup').length:0,nr=db?spUpcoming(db).length:0;
   const tab=(k,t)=>`<button onclick="spS.view='${k}';spS.edit=null;spRender()" style="${spBtn(spS.view===k?'var(--accent)':'')}">${t}</button>`;
   const st=spS.status?`<div style="margin:10px 0;padding:9px 12px;border-radius:9px;border:1px solid ${spS.statusBad?'#f87171':'var(--border)'};color:${spS.statusBad?'#fca5a5':'var(--text-dim)'};font-size:14px">${esc(spS.status)}</div>`:'';
   let body='';
@@ -18899,7 +18911,7 @@ function spHTML(){
   return `<div id="sp-scroll" style="height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch"><div style="max-width:1100px;margin:0 auto;padding:14px 16px 60px">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <div style="font-size:20px;font-weight:800;margin-right:8px">🍝 Specials</div>
-      ${tab('make','Make specials')}${tab('db','Database'+(db?' ('+n+')':''))}${tab('past','Past rotations'+(db?' ('+nr+')':''))}
+      ${tab('make','Make specials')}${tab('db','Database'+(db?' ('+n+')':''))}${tab('past','Upcoming rotations'+(db?' ('+nr+')':''))}
       ${spS.offline&&db?'<span style="color:#fbbf24;font-size:12px">⚠ offline — changes stay on this device until the store answers</span>':''}
     </div>${st}<div id="sp-body">${body}</div></div></div>`;
 }
@@ -19015,17 +19027,23 @@ function spDbHTML(){const db=spS.db;const q=spNorm(spS.q);if(spS.type==='soup')s
     ${spS.edit==='new'?form():''}
     <div style="font-size:12px;color:var(--text-muted)">${list.length} dish${list.length===1?'':'es'}</div>
     <div>${list.map(row).join('')}</div>`;}
-function spPastHTML(){const L=Object.values(spS.db.rotations).filter(spLive).sort((a,b)=>String(b.from).localeCompare(String(a.from)));
-  if(!L.length)return '<div style="color:var(--text-dim);margin-top:14px">No rotations saved yet. Each one you make a PDF for lands here, so you can open it again or use it again.</div>';
-  return L.map(r=>`<div style="border:1px solid var(--border);border-radius:12px;padding:11px;margin-top:10px;background:var(--surface)">
+function spPastHTML(){const L=spUpcoming(spS.db);const N=spS.regNow;
+  if(!L.length)return '<div style="color:var(--text-dim);margin-top:14px">Nothing scheduled. Each rotation you make a PDF for lands here — make next week’s ahead of time and it waits here until its first day. Rotations drop off after their last day.</div>';
+  const onReg=r=>{const w=spRegList(r);return !!(w.list&&N&&N.items&&w.list.length===N.items.length&&w.list.every(x=>N.items.some(n=>n.name===x.name&&n.cents===x.cents)));};
+  return L.map(r=>{const on=spIsOn(r),fut=spIsFuture(r),reg=onReg(r);
+    return `<div style="border:${on?'2px solid #4ade80':'1px solid var(--border)'};border-radius:12px;padding:11px;margin-top:10px;background:var(--surface)">
     <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-weight:800">${esc(r.label)}</span>
       <span style="font-size:12px;color:var(--text-muted)">${esc(spDateShort(r.from))}${r.to?' – '+esc(spDateShort(r.to)):''}</span>
-      <span style="margin-left:auto;display:flex;gap:6px"><button onclick="spLoadRotation('${esc(r.id)}',false)" style="${spBtn()};padding:5px 10px;font-size:13px">Open</button>
+      ${on?'<span style="font-size:11px;font-weight:800;color:#052e16;background:#4ade80;border-radius:6px;padding:1px 7px">ON NOW</span>':''}
+      ${fut?`<span style="font-size:11px;color:var(--text-muted);border:1px solid var(--border);border-radius:6px;padding:1px 7px">starts ${esc(spDateLong(r.from))}</span>`:''}
+      ${reg?'<span style="font-size:11px;color:#4ade80">✓ on the register</span>':''}
+      <span style="margin-left:auto;display:flex;gap:6px">${on&&!reg&&N&&!N.err?`<button onclick="spToRegister('${esc(r.id)}')" ${spS.regBusy?'disabled':''} style="${spBtn()};padding:5px 10px;font-size:13px">Put on the register</button>`:''}
+      <button onclick="spLoadRotation('${esc(r.id)}',false)" style="${spBtn()};padding:5px 10px;font-size:13px">Open</button>
       <button onclick="spLoadRotation('${esc(r.id)}',true)" style="${spBtn()};padding:5px 10px;font-size:13px">Use again</button></span></div>
     <div style="font-size:13px;color:var(--text-dim);margin-top:5px;line-height:1.6">
       ${(r.apps||[]).length?'<b>Apps:</b> '+r.apps.map(x=>esc(x.name)+' '+esc(x.price)).join(' · ')+'<br>':''}
       ${(r.entrees||[]).length?'<b>Entrées:</b> '+r.entrees.map(x=>esc(x.name)+' '+esc(x.price)).join(' · ')+'<br>':''}
-      ${(r.soups||[]).length?'<b>Soup:</b> '+r.soups.map(x=>esc(x.name)+' '+esc(x.price)).join(' · '):''}</div></div>`).join('');}
+      ${(r.soups||[]).length?'<b>Soup:</b> '+r.soups.map(x=>esc(x.name)+' '+esc(x.price)).join(' · '):''}</div></div>`;}).join('')+(spS.regMsg&&spS.view==='past'?`<div style="margin-top:8px;font-size:13px;color:${spS.regMsg.bad?'#f87171':'var(--text-dim)'}">${esc(spS.regMsg.t)}</div>`:'');}
 
 // ── XMAS EVE: pickup time sheet ───────────────────────────────────
 // Fills itself from the catering orders for Dec 24. Hot/cold marks, notes and hand-added pickups live
