@@ -2694,6 +2694,10 @@ function kvSend(k,p,keepalive){
   try{fetch(KV_URL+encodeURIComponent(k),{method:'POST',headers:{'Content-Type':'application/json','x-sync-token':KV_TOKEN()},body:JSON.stringify({v:p.v,at:p.at}),keepalive:!!keepalive}).catch(()=>{})}catch(e){}
   posWatchMiniEcho(k,kvSendMini(k,p,keepalive));   // after the cloud write, and it can't affect it
 }
+// ct_pos_new_items / ct_pos_routing: the newest `at` THIS device has loaded or written. Lets a
+// stale device notice that the Specials tab (another device) has since put a new rotation on
+// the register, instead of writing last week's specials back over it. See posSpFresh.
+const posSpSeen={ct_pos_new_items:0,ct_pos_routing:0};
 function kvPush(k,v,at){
   // ⚠️ ONE HOOK FOR THE WHOLE BACK OFFICE. Every POS store — prices, routing,
   // groups, mods, discounts, deletions — persists through here under a
@@ -2715,7 +2719,13 @@ function kvPush(k,v,at){
   // not via POS_BTN_STORE, because that const is declared thousands of lines below and a
   // kvPush during script evaluation would hit its temporal dead zone.
   try{ if(/^ct_pos_/.test(k) && k!=='ct_pos_live' && k!=='ct_pos_buttons') posLiveSoon(); }catch(e){}
-  kvPending[k]={v,at};clearTimeout(kvPushTimers[k]);kvPushTimers[k]=setTimeout(()=>{const p=kvPending[k];delete kvPending[k];if(p)kvSend(k,p,false)},1200)}
+  kvPending[k]={v,at};clearTimeout(kvPushTimers[k]);kvPushTimers[k]=setTimeout(()=>{const p=kvPending[k];delete kvPending[k];if(!p)return;
+    // ⛔ Never write this device's stale Specials back over a newer rotation (Jarvis review of 67aea67).
+    if(Object.prototype.hasOwnProperty.call(posSpSeen,k)){
+      posSpFresh().then(f=>{const q=posSpApply(k,p,f);posSpSeen[k]=Math.max(posSpSeen[k],+q.at||0);kvSend(k,q,false);})
+        .catch(()=>{posSpSeen[k]=Math.max(posSpSeen[k],+p.at||0);kvSend(k,p,false);});
+      return;}
+    kvSend(k,p,false)},1200)}
 // Closing/backgrounding the app used to kill pending pushes (the 1.2s debounce) — edits made right
 // before putting the iPad down stayed device-only. Flush everything the moment we lose the foreground.
 function kvFlushNow(keepalive){for(const k in kvPending){const p=kvPending[k];delete kvPending[k];clearTimeout(kvPushTimers[k]);kvSend(k,p,keepalive)}}
@@ -8072,6 +8082,8 @@ async function posLoadPrices(){
   // from a reply we could read: a failure must not reset it to 0 and make the next save
   // look like a first write.
   if(bt&&!kvFailed(bt))posBtnAt=Number(bt.at)||0;
+  if(ni&&!kvFailed(ni))posSpSeen.ct_pos_new_items=Math.max(posSpSeen.ct_pos_new_items,Number(ni.at)||0);
+  if(rt&&!kvFailed(rt))posSpSeen.ct_pos_routing=Math.max(posSpSeen.ct_pos_routing,Number(rt.at)||0);
   if(nd&&!kvFailed(nd))posNewDiscAt.at=Number(nd.at)||0;
   posPruneOrphans();   // redraws itself only if it actually drops something
   if(changed)posRedraw();
@@ -8278,6 +8290,32 @@ const posAddOnlyCats=()=>{
 // Two sides minting a key separately is two keys ([[feedback_one_hold_one_name]]), so
 // this is written to mirror theirs rather than to look tidy here.
 const posNewItemKey=(i)=>'m:'+i.cat+':'+i.name;
+// ⛔ THE 'Specials' CATEGORY BELONGS TO THE SPECIALS TAB (67aea67 puts each rotation there by
+// writing ct_pos_new_items + ct_pos_routing + ct_pos_live directly). This device may have loaded
+// those two stores BEFORE that happened — nothing polls them — and any later edit here would
+// rebuild the register's blob (posBuildLive) and re-save the stores from that stale memory,
+// putting last week's specials back. So before every publish and every save of those two
+// stores: read them fresh, and if one is NEWER than anything this device loaded or wrote, take
+// ITS Specials entries / m:Specials:* routes in place of ours. Everything else stays ours.
+const posSpIs=a=>!!a&&a.cat==='Specials';
+const posSpKeyIs=k=>/^m:Specials:/.test(k);
+function posSpTake(local,store){return (local||[]).filter(a=>!posSpIs(a)).concat((store||[]).filter(posSpIs));}
+function posSpTakeRoutes(local,store){const out={};
+  for(const k of Object.keys(local||{}))if(!posSpKeyIs(k))out[k]=local[k];
+  for(const k of Object.keys(store||{}))if(posSpKeyIs(k))out[k]=store[k];
+  return out;}
+// Reads both stores; adopts a newer one's Specials into posNewItems/posRouting. Returns the newer
+// replies ({key: {v,at}}) so a pending save can fix its own payload. A failed read adopts nothing.
+async function posSpFresh(){
+  const [ni,rt]=await Promise.all([kvGet('ct_pos_new_items'),kvGet('ct_pos_routing')]);const out={};
+  if(ni&&!kvFailed(ni)&&Array.isArray(ni.v)&&(+ni.at||0)>posSpSeen.ct_pos_new_items){
+    posNewItems=posSpTake(posNewItems,ni.v);posSpSeen.ct_pos_new_items=+ni.at;out.ct_pos_new_items=ni;}
+  if(rt&&!kvFailed(rt)&&rt.v&&typeof rt.v==='object'&&(+rt.at||0)>posSpSeen.ct_pos_routing){
+    posRouting=posSpTakeRoutes(posRouting,rt.v);posSpSeen.ct_pos_routing=+rt.at;out.ct_pos_routing=rt;}
+  return out;}
+// A queued save of one of the two stores, corrected by what posSpFresh found newer.
+function posSpApply(k,p,f){const g=f&&f[k];if(!g)return p;
+  return {v:k==='ct_pos_new_items'?posSpTake(p.v,g.v):posSpTakeRoutes(p.v,g.v),at:Math.max(+p.at||0,(+g.at||0)+1)};}
 // What the register will actually be told, for an item added to `section`.
 const posPublishAs=(section,name)=>{
   const w=POS_WINE_SECTIONS[section];
@@ -9019,6 +9057,7 @@ function posLiveSoon(){
       return;
     }
     try{
+      try{await posSpFresh();}catch(e){}   // ⛔ a newer Specials rotation wins over this device's stale copy
       await posPublishSend(posBuildLive());
       posS.liveState='sent';posS.liveAt=Date.now();posS.liveErr='';
       miniPoke();   // transitional: stop the mini waiting to notice. Dies with the Publish button.
@@ -9327,6 +9366,7 @@ async function posPublishSend(blob){
 }
 async function posPublish(){
   if(!KV_TOKEN()){alert('No sync key on this device — open ⚙ and paste it first.');return}
+  try{await posSpFresh();}catch(e){}   // ⛔ see posSpFresh
   const blob=posBuildLive();
   const n=Object.keys(blob.items).length+blob.deleted.length+blob.added.length
     +Object.keys(blob.groups||{}).length+Object.keys(blob.attach||{}).length
@@ -18199,6 +18239,7 @@ async function posBtnSend(revert){
   if(!ok)return;
   posBtnS.busy=true;posBtnS.sent='Sending…';posRegButtonsRefresh();
   try{
+    try{await posSpFresh();}catch(e){}   // ⛔ see posSpFresh
     await posPublishSend(posBuildLive());
     miniPoke();
     posBtnS.sent=await posBtnReceipt(revert?null:at);
@@ -18777,6 +18818,7 @@ async function spToRegister(rid){
     await posPublishSend(P.live);
     try{miniPoke();}catch(e){}
     posNewItems=P.newItems;posRouting=P.routing;                         // this device's POS screen agrees
+    posSpSeen.ct_pos_new_items=Math.max(posSpSeen.ct_pos_new_items,now);posSpSeen.ct_pos_routing=Math.max(posSpSeen.ct_pos_routing,now);
     spS.regNow={items:L.list.map(i=>({name:i.name,cents:i.cents}))};
     spS.regMsg={t:'✓ On the register now: '+L.list.map(i=>i.name).join(', ')+'.'};
     return true;
