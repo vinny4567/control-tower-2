@@ -116,7 +116,14 @@ function page() {
     if (/getElementById\('pos-items-body'\)\.innerHTML\s*=/.test(body)) offenders.push(n + ' (writes the item list directly — use posRerenderList)');
   }
   ok(`⛔ every Tips/Staff/POS redraw goes through the keep-scroll helper (${names.length} functions scanned)` + (offenders.length ? ' — offenders: ' + offenders.join(', ') : ''), names.length > 300 && offenders.length === 0);
-  ok('…posRerenderList itself holds the place while it swaps the list', /posRedrawKeepScroll\(\(\)=>\{el\.innerHTML=posItemsBodyHTML\(\);\}\)/.test(grab('posRerenderList')));
+  // Both Menu lists (the second panel, 12/06/26) swap INSIDE the one keep-scroll callback —
+  // the callback is everything from its opening to the matching `});` at the end.
+  {
+    const rr = grab('posRerenderList'), m = rr.match(/posRedrawKeepScroll\(\(\)=>\{([\s\S]*)\}\);\}$/);
+    ok('…posRerenderList itself holds the place while it swaps the list (both panels)',
+      !!m && /el\.innerHTML=posItemsBodyHTML\(\);/.test(m[1]) && /el2\.innerHTML=posItemsBody2HTML\(\);/.test(m[1])
+      && !/innerHTML=/.test(rr.slice(0, rr.indexOf('posRedrawKeepScroll('))));
+  }
   ok('…and posSec is the ONE deliberate full redraw (navigation to another page)', /renderViewport\(\)/.test(grab('posSec')));
   ok('…and the helpers themselves are the ONLY direct writers', /vp\.innerHTML=tipsHTML\(\)/.test(grab('tipsRedraw')) && /posRedrawKeepScroll\(\(\)=>renderViewport\(\)\)/.test(grab('staffRedrawAll')));
 }

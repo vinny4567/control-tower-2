@@ -350,6 +350,10 @@
     #wed-mailer .wm-sug-row:hover,#wed-mailer .wm-sug-row.on{background:var(--accent);color:#111}
     #wed-mailer .wm-sug-row:hover small,#wed-mailer .wm-sug-row.on small{color:#111}
     #wed-mailer .wm-foot{display:flex;align-items:center;gap:9px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--border)}
+    /* Menu tab, two panels side by side (posP2): the item column gives way so both lists fit */
+    .pos-two .pos-cols{max-width:none!important}
+    .pos-two .pos-cols>span:nth-child(2){width:auto!important;flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+    .pos-two .pos-cols>span:nth-child(4){width:150px!important;flex:none}
     #wed-mailer #wm-status{flex:1;font-size:12px;font-weight:700;color:var(--text-muted)}
     #wed-mailer #wm-status.bad{color:#e5484d}
     #wed-mailer #wm-status.good{color:#3fbf5f}
@@ -6208,6 +6212,9 @@ function posRedrawKeepScroll(fn){
   // a row does not scroll it into view and undo the restore.
   const act=document.activeElement;
   const pf=(act&&act.getAttribute)?act.getAttribute('data-pf'):null;
+  // The same item can be open in both Menu panels — come back to the one being typed in.
+  const pan=(pf&&act.closest)?act.closest('[data-pos-panel]'):null;
+  const panN=pan?pan.getAttribute('data-pos-panel'):null;
   let selA=null,selB=null;if(pf){try{selA=act.selectionStart;selB=act.selectionEnd}catch(e){}}
   const put=()=>{
     posScrollers().forEach(([k,el])=>{if(before[k]!=null&&el.scrollTop!==before[k])el.scrollTop=before[k];});
@@ -6217,7 +6224,9 @@ function posRedrawKeepScroll(fn){
   fn();
   put();
   if(pf){
-    const el=document.querySelector('[data-pf="'+pf.replace(/["\\]/g,'\\$&')+'"]');
+    const sel='[data-pf="'+pf.replace(/["\\]/g,'\\$&')+'"]';
+    const root=panN?document.querySelector('[data-pos-panel="'+panN+'"]'):null;
+    const el=(root&&root.querySelector(sel))||document.querySelector(sel);
     if(el&&el!==document.activeElement){
       try{el.focus({preventScroll:true})}catch(e){el.focus()}
       if(selA!=null){try{el.setSelectionRange(selA,selB)}catch(e){}}
@@ -8044,8 +8053,58 @@ function posItemRows(){
     return true;
   });
 }
-function posSetQ(v){posS.q=v;posRerenderList()}
-function posSetCat(v){posS.catFilter=v;posRerenderList()}
+// Panel 2's controls call posSetQ2/posSetCat2. These two stay for panel 1 — but the "it's
+// in Pasta" link INSIDE a list calls posSetCat too, so it goes to whichever panel was last
+// touched (posPanelActive), or a click in the right-hand list would move the left one.
+function posSetQ(v){if(posPanelActive===2&&posP2.open)posP2.q=v;else posS.q=v;posRerenderList()}
+function posSetCat(v){if(posPanelActive===2&&posP2.open){posP2.catFilter=v;posP2Save();}else posS.catFilter=v;posRerenderList()}
+
+// ─── THE SECOND PANEL (Vinny 12/06/26) ────────────────────────────────
+// "on the right side here i want to be able to pull up a second panel with a second
+// category". The same list, the same editing, its own search + category, side by side
+// with the first on a wide screen and stacked under it on a narrow one.
+//
+// ONE list renderer, not two: panel 2 is posItemsBodyHTML run with panel 2's q/catFilter
+// swapped into posS for the length of the call (posInPanel2). A copied renderer would
+// drift from the first the next time a row gets a new button.
+//
+// ⚠️ IDS. The list carries element ids its handlers look up by name (ni-n-<cat>, nm-name,
+// ga-i-<group>…). The same category open in both panels, or "every category" on the left,
+// puts the same id in the document twice, and getElementById hands back the FIRST — so
+// typing into the right-hand add box would add whatever the left one held. posPanelClaim
+// gives the ids to the panel last touched and parks the other panel's copies.
+const POS_P2_KEY='ct_pos_p2';
+let posP2=(()=>{try{const v=JSON.parse(localStorage.getItem(POS_P2_KEY)||'null');
+  if(v&&typeof v==='object')return{open:!!v.open,q:'',catFilter:String(v.catFilter||'all')};}catch(e){}
+  return{open:false,q:'',catFilter:'all'};})();
+let posPanelActive=1;
+function posP2Save(){try{localStorage.setItem(POS_P2_KEY,JSON.stringify({open:posP2.open,catFilter:posP2.catFilter}))}catch(e){}}
+function posInPanel2(fn){
+  const keep={q:posS.q,catFilter:posS.catFilter};
+  posS.q=posP2.q;posS.catFilter=posP2.catFilter;
+  // …and back, even if the renderer throws. Whatever it wrote (posItemRows resets a
+  // category that no longer exists) is panel 2's, so it is kept as panel 2's.
+  try{return fn()}finally{posP2.q=posS.q;posP2.catFilter=posS.catFilter;posS.q=keep.q;posS.catFilter=keep.catFilter;}
+}
+function posItemsBody2HTML(){return posInPanel2(posItemsBodyHTML)}
+function posSetQ2(v){posP2.q=v;posPanelActive=2;posRerenderList()}
+function posSetCat2(v){posP2.catFilter=v;posPanelActive=2;posP2Save();posRerenderList()}
+function posP2Toggle(){
+  posP2.open=!posP2.open;
+  if(!posP2.open){posPanelActive=1;posP2.q='';}
+  posP2Save();posRedraw();
+}
+function posPanelClaim(n){
+  if(n===1||n===2)posPanelActive=n;
+  if(typeof document==='undefined'||!document.querySelector)return;
+  const a=document.querySelector('[data-pos-panel="1"]'),b=document.querySelector('[data-pos-panel="2"]');
+  if(!a||!b)return;
+  // Un-park everything first, then park the other panel's copies of the ids this one has.
+  [a,b].forEach(p=>p.querySelectorAll('[data-pos-id]').forEach(el=>{el.id=el.getAttribute('data-pos-id');el.removeAttribute('data-pos-id');}));
+  const own=posPanelActive===2&&posP2.open?b:a, other=own===a?b:a;
+  const mine=new Set([...own.querySelectorAll('[id]')].map(el=>el.id));
+  other.querySelectorAll('[id]').forEach(el=>{if(mine.has(el.id)){el.setAttribute('data-pos-id',el.id);el.removeAttribute('id');}});
+}
 
 // Re-rendering the tab throws away the scroll position, because the element that
 // actually scrolls lives INSIDE #viewport and is destroyed with it. Clicking "show
@@ -10043,7 +10102,15 @@ function posSetPrice(enc,str){
 const posEntered=(r)=>Object.prototype.hasOwnProperty.call(posPrices,r.key);
 const posPriceOf=(r)=>posEntered(r)?posPrices[r.key]:r.cents;
 // Re-render only the list so typing in the search box never loses focus.
-function posRerenderList(){const el=document.getElementById('pos-items-body');if(!el){posRedraw();return;}posRedrawKeepScroll(()=>{el.innerHTML=posItemsBodyHTML();});}   // replacing a tall list collapses it for a moment — hold the place
+function posRerenderList(){const el=document.getElementById('pos-items-body');if(!el){posRedraw();return;}posRedrawKeepScroll(()=>{
+  el.innerHTML=posItemsBodyHTML();
+  // Both panels, every time: a price typed on the left is the same item on the right.
+  const el2=document.getElementById('pos-items-body2');if(el2)el2.innerHTML=posItemsBody2HTML();
+  // The pickers follow too — the "it's in Pasta" link changes a category without them.
+  const c1=document.getElementById('pos-cat');if(c1&&c1.value!==posS.catFilter)c1.value=posS.catFilter;
+  const c2=document.getElementById('pos-cat2');if(c2&&c2.value!==posP2.catFilter)c2.value=posP2.catFilter;
+  posPanelClaim();
+});}   // replacing a tall list collapses it for a moment — hold the place
 
 // ⚠️ KEEP THE PLACE IN THE LIST.
 //
@@ -10187,9 +10254,9 @@ function posItemsBodyHTML(){
   const shown=rows.slice(0,POS_ITEM_CAP);
   // Header columns must line up with the row columns below — the widths are the same
   // three numbers in both places.
-  const head=`<div style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;max-width:730px">
+  const head=`<div class="pos-cols" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;max-width:730px">
     <span style="width:14px;flex:none"></span><span style="width:316px">Item</span><span style="width:92px;text-align:right">Price</span>
-    <span style="width:210px;padding-left:14px">Prints at</span></div>`;
+    <span style="width:210px;padding-left:14px">Prints at</span><span style="width:34px;flex:none"></span></div>`;
   // Grouped under category headings rather than run together as one long list. The
   // menu HAS a shape — appetizers, then pasta, then the bar — and a flat list of 776
   // rows hides it. The heading carries the count and how many rows in it still need
@@ -10213,7 +10280,7 @@ function posItemsBodyHTML(){
   }
   // "on 5 items" is a question, not a fact — WHICH five? So it opens. One item is
   // named outright, since a list of one is just the name with extra steps.
-  const rowHTML=r=>`<div data-row="${posEnc(r.key)}" data-cat="${posEnc(r.cat||'')}" style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:16px;align-items:baseline;max-width:${r.cat==='Food Mods'?'800px':'730px'}">
+  const rowHTML=r=>`<div class="pos-cols" data-row="${posEnc(r.key)}" data-cat="${posEnc(r.cat||'')}" style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:16px;align-items:baseline;max-width:${r.cat==='Food Mods'?'800px':'730px'}">
       <span onpointerdown="posDragItem(event)" title="drag to move this item — the registers follow"
         style="width:14px;flex:none;cursor:grab;touch-action:none;color:var(--text-muted);font-size:13px;line-height:1;user-select:none;align-self:center">⠿</span>
       <span style="width:316px">${
@@ -10421,13 +10488,27 @@ function posItemsHTML(){
          grilled calamari price. -->
   </div>
   ${posLiveCardHTML()}
-  <div style="${posCardCss}">
+  <div class="${posP2.open?'pos-two':''}" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+  <div data-pos-panel="1" onpointerdown="posPanelClaim(1)" onfocusin="posPanelClaim(1)" style="${posCardCss};flex:1 1 580px;min-width:0">
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
       <input id="pos-q" value="${esc(posS.q)}" placeholder="search name or category…" style="${posInput};flex:1;min-width:200px" oninput="posSetQ(this.value)">
-      <select onchange="posSetCat(this.value)" style="${posInput}"><option value="all">every category</option>
+      <select id="pos-cat" onchange="posSetCat(this.value)" style="${posInput};max-width:100%;min-width:0"><option value="all">every category</option>
         ${posCatOptions(cats)}</select>
+      ${posP2.open?'':`<button onclick="posP2Toggle()" title="open a second list beside this one, with its own category"
+        style="${posBtn('#3f3f46')};font-size:13px;padding:8px 14px">＋ Second panel</button>`}
     </div>
     <div id="pos-items-body">${posItemsBodyHTML()}</div>
+  </div>
+  ${posP2.open?`<div data-pos-panel="2" onpointerdown="posPanelClaim(2)" onfocusin="posPanelClaim(2)" style="${posCardCss};flex:1 1 580px;min-width:0">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+      <input id="pos-q2" value="${esc(posP2.q)}" placeholder="search name or category…" style="${posInput};flex:1;min-width:200px" oninput="posSetQ2(this.value)">
+      <select id="pos-cat2" onchange="posSetCat2(this.value)" style="${posInput};max-width:100%;min-width:0"><option value="all">every category</option>
+        ${posInPanel2(()=>posCatOptions(cats))}</select>
+      <button onclick="posP2Toggle()" title="close the second panel"
+        style="${posBtn('#3f3f46')};font-size:13px;padding:8px 12px">✕</button>
+    </div>
+    <div id="pos-items-body2">${posItemsBody2HTML()}</div>
+  </div>`:''}
   </div>
   <div style="color:var(--text-muted);font-size:12px;margin-top:10px">Snapshot generated ${esc(String(c.generated_at||'').slice(0,10))} from the register's own menu files. Re-run the exporter after a menu change.${
     posButtons?'':' <b>Register buttons not shown yet</b> — pos-buttons.json has not been exported from the register, so this page will not guess which button opens which category.'}</div>`;
@@ -18528,7 +18609,7 @@ function posHTML(){
       </div>
     </nav>
     <div style="flex:1;min-width:0;overflow-y:auto;-webkit-overflow-scrolling:touch">
-      <div style="max-width:1280px;margin:0;padding:4px 18px 56px">
+      <div style="max-width:${posS.sec==='items'&&posP2.open?'none':'1280px'};margin:0;padding:4px 18px 56px">
         <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px">
           <h2 style="margin:0;font-size:24px;font-weight:800">${esc(here)}</h2>
           <span style="margin-left:auto;display:flex;gap:10px;align-items:center">${who}</span>
