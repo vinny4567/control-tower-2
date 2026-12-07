@@ -354,6 +354,12 @@
     .pos-two .pos-cols{max-width:none!important}
     .pos-two .pos-cols>span:nth-child(2){width:auto!important;flex:1 1 0;min-width:0;overflow-wrap:anywhere}
     .pos-two .pos-cols>span:nth-child(4){width:150px!important;flex:none}
+    /* Side by side, each list scrolls ON ITS OWN (Vinny 12/06: "when i open the second panel
+       categories i cant scroll down on them"). Sharing the page's one scroll, the right list
+       was dragged along by the left — every category on the left is ~14,000px, so the right
+       panel scrolled off the top before it could be read. 1174px = two 580px panels + the gap,
+       the width at which they stop wrapping; stacked (iPad) keeps the one page scroll. */
+    @container (min-width:1174px){.pos-two .pos-split-body{max-height:calc(100vh - 190px);min-height:320px;overflow-y:auto;overscroll-behavior:contain}}
     #wed-mailer #wm-status{flex:1;font-size:12px;font-weight:700;color:var(--text-muted)}
     #wed-mailer #wm-status.bad{color:#e5484d}
     #wed-mailer #wm-status.good{color:#3fbf5f}
@@ -6206,6 +6212,10 @@ function posRedrawKeepScroll(fn){
   // each one back where it was, found again by that name after the nodes are replaced.
   const xs=()=>(typeof document.querySelectorAll==='function')?[...document.querySelectorAll('[data-keep-x]')]:[];
   const beforeX={};xs().forEach(el=>{beforeX[el.getAttribute('data-keep-x')]=el.scrollLeft;});
+  // …AND DOWN, for a box that scrolls on its own (the two Menu lists side by side, 12/06/26):
+  // data-keep-y="<name>" — swapping its contents would otherwise throw it back to the top.
+  const ys=()=>(typeof document.querySelectorAll==='function')?[...document.querySelectorAll('[data-keep-y]')]:[];
+  const beforeY={};ys().forEach(el=>{beforeY[el.getAttribute('data-keep-y')]=el.scrollTop;});
   // AND THE CARET (from the old posKeepScroll): a rebuild destroys the box the cursor is in;
   // put it back on the replacement, matched by its stable data-pf handle (never by index —
   // the list re-sorts). Synchronously, so iOS keeps the keyboard; preventScroll, so focusing
@@ -6219,6 +6229,7 @@ function posRedrawKeepScroll(fn){
   const put=()=>{
     posScrollers().forEach(([k,el])=>{if(before[k]!=null&&el.scrollTop!==before[k])el.scrollTop=before[k];});
     xs().forEach(el=>{const v=beforeX[el.getAttribute('data-keep-x')];if(v!=null&&el.scrollLeft!==v)el.scrollLeft=v;});
+    ys().forEach(el=>{const v=beforeY[el.getAttribute('data-keep-y')];if(v!=null&&el.scrollTop!==v)el.scrollTop=v;});
     if(win&&window.scrollY!==win)window.scrollTo(0,win);
   };
   fn();
@@ -10496,7 +10507,7 @@ function posItemsHTML(){
          grilled calamari price. -->
   </div>
   ${posLiveCardHTML()}
-  <div class="${posP2.open?'pos-two':''}" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+  <div class="${posP2.open?'pos-two':''}" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;container-type:inline-size">
   <div data-pos-panel="1" onpointerdown="posPanelClaim(1)" onfocusin="posPanelClaim(1)" style="${posCardCss};flex:1 1 580px;min-width:0">
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
       <input id="pos-q" value="${esc(posS.q)}" placeholder="search name or category…" style="${posInput};flex:1;min-width:200px" oninput="posSetQ(this.value)">
@@ -10505,7 +10516,7 @@ function posItemsHTML(){
       ${posP2.open?'':`<button onclick="posP2Toggle()" title="open a second list beside this one, with its own category"
         style="${posBtn('#3f3f46')};font-size:13px;padding:8px 14px">＋ Second panel</button>`}
     </div>
-    <div id="pos-items-body">${posItemsBodyHTML()}</div>
+    <div id="pos-items-body" class="pos-split-body" data-keep-y="items1">${posItemsBodyHTML()}</div>
   </div>
   ${posP2.open?`<div data-pos-panel="2" onpointerdown="posPanelClaim(2)" onfocusin="posPanelClaim(2)" style="${posCardCss};flex:1 1 580px;min-width:0">
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
@@ -10515,7 +10526,7 @@ function posItemsHTML(){
       <button onclick="posP2Toggle()" title="close the second panel"
         style="${posBtn('#3f3f46')};font-size:13px;padding:8px 12px">✕</button>
     </div>
-    <div id="pos-items-body2">${posItemsBody2HTML()}</div>
+    <div id="pos-items-body2" class="pos-split-body" data-keep-y="items2">${posItemsBody2HTML()}</div>
   </div>`:''}
   </div>
   <div style="color:var(--text-muted);font-size:12px;margin-top:10px">Snapshot generated ${esc(String(c.generated_at||'').slice(0,10))} from the register's own menu files. Re-run the exporter after a menu change.${

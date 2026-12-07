@@ -108,5 +108,22 @@ ok('the right panel\'s picker marks ITS category, not the left one\'s', /posInPa
 ok('the caret comes back in the panel it was typed in', /closest\('\[data-pos-panel\]'\)/.test(grab('posRedrawKeepScroll'))
   && /\(root&&root\.querySelector\(sel\)\)\|\|document\.querySelector\(sel\)/.test(grab('posRedrawKeepScroll')));
 
+// "when i open the second panel categories i cant scroll down on them" (12/06): side by side,
+// both lists rode ONE page scroll, so the right one went where the 14,000px left one took it.
+ok('side by side, each list scrolls on its own (container query at the width they stop wrapping)',
+  /@container \(min-width:1174px\)\{\.pos-two \.pos-split-body\{max-height:calc\(100vh - 190px\);min-height:320px;overflow-y:auto;overscroll-behavior:contain\}\}/.test(src)
+  && /align-items:flex-start;container-type:inline-size">/.test(html));
+ok('…both lists are the scrolling boxes, each named so a redraw can find it again',
+  /id="pos-items-body" class="pos-split-body" data-keep-y="items1"/.test(html) && /id="pos-items-body2" class="pos-split-body" data-keep-y="items2"/.test(html));
+{
+  // RUN the keeper: a list scrolled to 300 is swapped out for a new node and must come back at 300.
+  const mk = (name, top) => { const el = { scrollTop: top, scrollLeft: 0, getAttribute: (a) => a === 'data-keep-y' ? name : null }; return el; };
+  let nodes = [mk('items1', 2000), mk('items2', 300)];
+  const document = { querySelectorAll: (q) => q === '[data-keep-y]' ? nodes : [], getElementById: () => null, activeElement: null, scrollingElement: null, documentElement: null };
+  const keep = new Function('document', 'window', 'requestAnimationFrame', grab('posScrollers') + grab('posRedrawKeepScroll') + 'return posRedrawKeepScroll;')(document, { scrollY: 0 }, undefined);
+  keep(() => { nodes = [mk('items1', 0), mk('items2', 0)]; });   // the redraw: fresh nodes, at the top
+  ok('…and a redraw puts each list back where it was scrolled (data-keep-y)', nodes[0].scrollTop === 2000 && nodes[1].scrollTop === 300);
+}
+
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);
