@@ -8061,6 +8061,7 @@ function posItemRows(){
     if(POS_HIDDEN_CATS.has(r.cat))return false;
     if(posS.catFilter!=='all'&&posCatOf(r)!==posS.catFilter)return false;
     if(q&&!(r.name||'').toLowerCase().includes(q)&&!String(r.num||'').includes(q))return false;
+    if(posS.noPrice&&!posS.noPrice.has(r.key))return false;   // the "No price" tile — see posNoPriceToggle
     return true;
   });
 }
@@ -8091,11 +8092,12 @@ let posP2=(()=>{try{const v=JSON.parse(localStorage.getItem(POS_P2_KEY)||'null')
 let posPanelActive=1;
 function posP2Save(){try{localStorage.setItem(POS_P2_KEY,JSON.stringify({open:posP2.open,catFilter:posP2.catFilter}))}catch(e){}}
 function posInPanel2(fn){
-  const keep={q:posS.q,catFilter:posS.catFilter};
+  const keep={q:posS.q,catFilter:posS.catFilter,noPrice:posS.noPrice};
   posS.q=posP2.q;posS.catFilter=posP2.catFilter;
+  posS.noPrice=null;   // the "No price" tile filters the LEFT list only
   // …and back, even if the renderer throws. Whatever it wrote (posItemRows resets a
   // category that no longer exists) is panel 2's, so it is kept as panel 2's.
-  try{return fn()}finally{posP2.q=posS.q;posP2.catFilter=posS.catFilter;posS.q=keep.q;posS.catFilter=keep.catFilter;}
+  try{return fn()}finally{posP2.q=posS.q;posP2.catFilter=posS.catFilter;posS.q=keep.q;posS.catFilter=keep.catFilter;posS.noPrice=keep.noPrice;}
 }
 function posItemsBody2HTML(){return posInPanel2(posItemsBodyHTML)}
 function posSetQ2(v){posP2.q=v;posPanelActive=2;posRerenderList()}
@@ -10352,7 +10354,7 @@ function posItemsBodyHTML(){
       ${bulk}</div>`;
   };
   let body;
-  if(posS.catFilter==='Food Mods'&&!posS.q){
+  if(posS.catFilter==='Food Mods'&&!posS.q&&!posS.noPrice){
     posS.openLetters=posS.openLetters||{};
     const byLetter=new Map();
     // The whole list, not the capped slice. The cap exists so a flat 900-row table
@@ -10422,7 +10424,7 @@ function posItemsBodyHTML(){
     // to whichever category the match happened to land in — which is almost never the
     // one somebody had in mind when they typed "butter". Clear the search and the box
     // comes back, under the whole category, where the choice is an informed one.
-    const searching=!!(posS.q||'').trim();
+    const searching=!!(posS.q||'').trim()||!!posS.noPrice;
     const extras=searching?[]:posAddOnlyCats()
       .filter(k=>!groups.includes(k)&&(posS.catFilter==='all'||posS.catFilter===k));
     extrasDrawn=extras.length>0;
@@ -10439,13 +10441,14 @@ function posItemsBodyHTML(){
   // ⚠️ …and `empty` must not swallow a section that has no rows BY DESIGN. Filtering to
   // Specials means shown.length===0, and returning the empty line instead of the body
   // would take the add box with it — the one place a special can be typed.
-  const capped=posS.catFilter==='Food Mods'&&!posS.q?false:rows.length>shown.length;
+  const capped=posS.catFilter==='Food Mods'&&!posS.q&&!posS.noPrice?false:rows.length>shown.length;
   const more=capped?`<div style="padding:10px 0;color:var(--text-dim);font-size:13px">Showing ${shown.length} of ${rows.length} matches — narrow the search to see the rest.</div>`:
     `<div style="padding:10px 0;color:var(--text-muted);font-size:12px">${rows.length} item${rows.length===1?'':'s'}</div>`;
   // AN EMPTY LIST SHOULD SAY WHY. "Nothing matches." over a tab that holds 923 items
   // reads as "everything is gone" — which is exactly how it was read. If the search
   // finds the thing in another category, say so and offer the way there.
   const empty=(()=>{
+    if(posS.noPrice)return `<div style="padding:14px 0;color:var(--text-dim)">Nothing here — ${posS.catFilter==='all'&&!posS.q?'every item has a price':'none of them match this search or category'}.</div>`;
     const q=(posS.q||'').toLowerCase().trim();
     if(!q)return `<div style="padding:14px 0;color:var(--text-dim)">No items in ${esc(posS.catFilter)}.</div>`;
     const elsewhere=posAllRows().filter(r=>!POS_HIDDEN_CATS.has(r.cat)
@@ -10475,7 +10478,7 @@ function posItemsBodyHTML(){
             style="border:none;background:transparent;color:var(--text-dim);cursor:pointer;
               font-size:14px;line-height:1;padding:0 2px">↺</button></span>`).join('')}</div>`:''}
     </div>`:'';
-  return head+((shown.length||extrasDrawn)?body:empty)+more+delLine;
+  return posNoPriceChipHTML()+head+((shown.length||extrasDrawn)?body:empty)+more+delLine;
 }
 function posItemsHTML(){
   if(posS.catErr)return `<div style="${posCardCss}">
@@ -10496,7 +10499,7 @@ function posItemsHTML(){
   return `
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">
     ${posStat('Items',String((s.total||0)+posNewMods.length),'menu + food mods')}
-    ${posStat('No price',String(posNoPriceNow()),'priced items still at $0')}
+    ${posStat('No price',String(posNoPriceNow()),posS.noPrice?'showing these below — click for all':'priced items still at $0 — click to see them','posNoPriceToggle()',!!posS.noPrice)}
 
     <!-- The UNPUBLISHED card and its "clear" button are gone. There is no such
          thing as an unpublished change any more: every edit writes through to
@@ -10978,9 +10981,38 @@ function posClearChanges(){
 }
 
 
+// ─── THE "NO PRICE" TILE OPENS ITS LIST (Vinny 12/06/26) ─────────────────────
+// "let me click this and see what items dont have prices". ONE rule for the count and the
+// list, so they cannot disagree: posNoPriceRows. It used to count every catalogue row,
+// including the Wine / DISCOUNTS ones this tab never shows and deleted items, so the tile
+// said 89 over a list that could only ever hold 85.
+const posNoPriceRow=(r)=>!!r&&(r.gaps||[]).includes('price')&&!posEntered(r);
+function posNoPriceRows(){
+  return posAllRows().filter(r=>!POS_HIDDEN_CATS.has(r.cat)&&!posItemDeleted(r)&&!posModDeleted(r)&&posNoPriceRow(r));
+}
 function posNoPriceNow(){
   const c=posS.cat; if(!c)return 0;
-  return c.items.filter(r=>(r.gaps||[]).includes('price')&&!posEntered(r)).length;
+  return posNoPriceRows().length;
+}
+// The filter holds the items that had no price WHEN IT WAS OPENED (a Set of keys), not the
+// live rule: typing a price would otherwise make the row vanish under the cursor on the
+// first digit. A row priced since stays, and the chip counts it as done; the tile counts
+// down live.
+function posNoPriceToggle(){
+  if(posS.noPrice){posS.noPrice=null;}
+  else{posS.noPrice=new Set(posNoPriceRows().map(r=>r.key));posS.catFilter='all';posS.q='';}
+  posPanelActive=1;
+  posRedraw();
+}
+function posNoPriceChipHTML(){
+  const set=posS.noPrice; if(!set)return '';
+  const done=posAllRows().filter(r=>set.has(r.key)&&!posNoPriceRow(r)).length;
+  return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 8px;padding:8px 12px;border-radius:10px;
+      border:1px solid var(--accent2,#38bdf8);background:rgba(56,189,248,.08);font-size:14px">
+    <span>Showing the <b>${set.size}</b> item${set.size===1?'':'s'} with no price${done?` · <span style="color:#22c55e;font-weight:700">${done} priced since ✓</span>`:''}</span>
+    <button onclick="posNoPriceToggle()" title="back to the whole menu"
+      style="margin-left:auto;border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:8px;
+        cursor:pointer;font-family:inherit;font-size:13px;font-weight:700;padding:5px 12px">✕ show all</button></div>`;
 }
 
 // One dropdown, because a print CLASS is the real unit — a class that hits Main and
