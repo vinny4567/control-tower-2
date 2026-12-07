@@ -9852,6 +9852,14 @@ function posRemoveGroupMod(encK,encN){
   posGroupMods[k]=(posGroupMods[k]||[]).filter(
     m=>(typeof m==='string'?m:m.name)!==name);
   if(!posGroupMods[k].length)delete posGroupMods[k];
+  // An item's own mods, down to none: the group goes too (see posOwnGroupOf) — an empty
+  // group would have the register ask a question with no answers.
+  const own=posNewGroups.find(g=>g.key===k&&g.own);
+  if(own&&!posAddedTo(k).length){
+    posNewGroups=posNewGroups.filter(g=>g!==own);
+    delete posGroupAttach[k];
+    if(posS.openItemGroup&&posS.openItemGroup.name===own.name)posS.openItemGroup=null;
+  }
   posSaveGroups();
 }
 function posAddFromInput(enc){
@@ -10881,11 +10889,17 @@ function posBuildGroups(){
     if(touched.has(k))groups[k]=posResolveGroup(g);
   }
   // Groups invented here have no live counterpart to resolve against.
+  // An item's own mods with nothing in them (posOwnGroupOf) never travel, and nor does
+  // the attachment — the register would stop and ask a question with no answers.
+  const emptyOwn=new Set();
   for(const ng of (posNewGroups||[])){
     const k=String(posGroupKey(ng));
-    groups[k]=posResolveGroup({...ng,choices:ng.choices||[]});
+    const rg=posResolveGroup({...ng,choices:ng.choices||[]});
+    if(ng.own&&!rg.choices.length){emptyOwn.add(k);continue;}
+    groups[k]=rg;
   }
   for(const k of Object.keys(posGroupAttach)){
+    if(emptyOwn.has(String(k)))continue;
     const a=posGroupAttach[k]||{};
     if((a.items||[]).length||(a.cats||[]).length)
       attach[String(k)]={items:(a.items||[]).slice(),cats:(a.cats||[]).slice()};
@@ -11083,7 +11097,7 @@ function posItemGroupsHTML(r){
     // Quieter than a real group, but not so quiet you have to hunt for it — the
     // near-invisible version made scanning for the gaps harder than scanning for
     // the groups, which is backwards.
-    return '<div style="font-size:12.5px;color:var(--text-dim)">no mod groups</div>';
+    return `<div style="font-size:12.5px;color:var(--text-dim)">no mod groups${posOwnModsBtnHTML(r)}</div>`;
   // A deferred group is marked, because it does NOT appear when the item is rung —
   // it waits for SEND. Listing it plainly made an entrée look like it had a broken
   // attachment when the delay was deliberate.
@@ -11093,7 +11107,10 @@ function posItemGroupsHTML(r){
   // row struck through in red, permanently, describing a finished removal as one
   // still happening. "(at send)" stays: that is not a change, it is how the group
   // behaves when the item is rung.
-  const label=(n)=>defer.includes(n)?`${esc(n)} <span style="opacity:.75">(at send)</span>`:esc(n);
+  // The item's own mods are named after the item (posOwnGroupOf) — saying the item's name
+  // again on its own row reads as a typo, so the chip just says what it is.
+  const ownG=posOwnGroupOf(r);
+  const label=(n)=>ownG&&n===ownG.name?'own mods':defer.includes(n)?`${esc(n)} <span style="opacity:.75">(at send)</span>`:esc(n);
   // A group an item actually asks is worth reading, so it takes the body colour
   // rather than the muted grey every other sub-line uses.
   // Drag to reorder. Live and pending groups are one list, because a group being
@@ -11121,7 +11138,7 @@ function posItemGroupsHTML(r){
             ?'color:var(--accent);border-bottom-color:var(--accent);font-weight:800;':''
         }"
         >${label(x.n)}</span>`).join('')
-    +`</div>`;
+    +posOwnModsBtnHTML(r)+`</div>`;
 }
 
 // ─── OPEN A MOD GROUP WITHOUT LEAVING THE ITEM ───────────────────────────────
@@ -11261,6 +11278,7 @@ function posSharedTipPin(ev,encKey,encItem){
 }
 
 function posItemGroupPanelHTML(r){
+  if(posS.ownModsFor===r.key)return posOwnModsBoxHTML(r);
   const open=posS.openItemGroup;
   if(!open||open.item!==r.key)return '';
   const g=posGroupByName(open.name);
@@ -11280,7 +11298,7 @@ function posItemGroupPanelHTML(r){
   return `<div data-gk="${posEnc(k)}" style="${posCardCss};margin:2px 0 12px;max-width:730px;
       border-color:var(--accent);background:var(--surface2)">
     <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
-      <span style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px">Mod group</span>
+      <span style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px">${g.own?'Mods for this item':'Mod group'}</span>
       <span style="font-size:17px;font-weight:700;color:var(--text)">${esc(posGroupLabel(g))}</span>
       ${posGroupNames[k]?`<span style="font-size:12px;color:var(--text-muted)">was ${esc(g.name)}</span>`:''}
       <button onclick="posRenameGroup('${posEnc(k)}','${posEnc(g.name)}')"
@@ -11290,6 +11308,7 @@ function posItemGroupPanelHTML(r){
         // Counted by NAME, not by length-1. The item can be absent from used_by
         // entirely when the attachment is still pending, and subtracting a one that
         // isn't there would under-report the blast radius by exactly one item.
+        if(g.own)return '';   // this item's own — it is on nothing else by design
         const others=posGroupOnItems(g).filter(x=>x.name!==r.name);
         if(!others.length)return '';
         return `<span onmouseenter="posSharedTip(event,'${posEnc(posGroupKey(g))}','${posEnc(r.name)}')"
@@ -11304,11 +11323,96 @@ function posItemGroupPanelHTML(r){
           font-family:inherit;font-size:20px;line-height:1;padding:0 4px">×</button>
     </div>
     ${posGroupModsHTML(g)}
-    ${posGroupAttachHTML(g)}
+    ${g.own?'':posGroupAttachHTML(g)}
     ${/* Same list here, for the same reason — and it doubles as the answer to "what
-          else does this reach", right under the attach box that just widened it. */''}
-    ${posUsedByHTML(g)}
+          else does this reach", right under the attach box that just widened it.
+          Not for an item's own mods: there is no "else" — see posOwnGroupOf. */''}
+    ${g.own?'':posUsedByHTML(g)}
   </div>`;
+}
+
+// ─── MODS FOR ONE ITEM, WITHOUT A GROUP (Vinny 12/06/26) ────────────────────────
+//
+// Vinny: "sometimes i want to make mods for a individual item without making a group just
+// for that." The register only knows mods as GROUPS on an item, so this is still a group —
+// one OWNED by the item (`own: <item key>` on its posNewGroups entry), named after it,
+// attached to it alone, and kept off the shared Mod groups page. It reaches the registers
+// the way every group made here already does (posBuildGroups) — no register change.
+//
+// ⛔ NEVER AN EMPTY ONE. A group with no choices would make the register stop and ask a
+// question with no answers. So "+ mods" opens a box, and the group is only made when the
+// FIRST mod is added; taking the last one off removes the group again (posRemoveGroupMod),
+// and posBuildGroups refuses to publish an own group that is somehow empty anyway.
+//
+// Deleting the ITEM leaves its mods alone on purpose: a deleted item is a soft delete with
+// a ↺, and the ↺ should bring the item back with its mods, not without them.
+function posOwnGroupOf(r){return (r&&posNewGroups.find(g=>g.own===r.key))||null;}
+// The register knows a group made here as 'n:' + its title (posPromptKey), so the name has
+// to be one no other group has — two items called Cabernet would otherwise share a prompt.
+function posOwnGroupName(label){
+  const taken=new Set([...posNewGroups,...((posS.cat&&posS.cat.mod_groups)||[])]
+    .map(g=>String(posGroupLabel(g)).toLowerCase()));
+  const base=String(label||'').trim()||'Item';
+  if(!taken.has(base.toLowerCase()))return base;
+  let n=base+' mods',i=2;
+  while(taken.has(n.toLowerCase()))n=base+' mods '+(i++);
+  return n;
+}
+function posOwnModsBtnHTML(r){
+  if(posOwnGroupOf(r))return '';   // it has its own already — that chip opens it
+  return ` <button onclick="posOwnModsOpen('${posEnc(r.key)}')" title="add mods to just this item, without making a group"
+    style="border:none;background:transparent;color:var(--accent);cursor:pointer;font-family:inherit;
+      font-size:12.5px;font-weight:700;padding:0 2px">+ mods</button>`;
+}
+function posOwnModsOpen(encKey){
+  const k=decodeURIComponent(encKey);
+  posS.ownModsFor=posS.ownModsFor===k?null:k;
+  if(posS.ownModsFor)posS.openItemGroup=null;   // one open box per row — they share a slot
+  posKeepScroll(()=>{posRerenderList()});
+}
+function posOwnModsBoxHTML(r){
+  const enc=posEnc(r.key);
+  return `<div style="${posCardCss};margin:2px 0 12px;max-width:730px;border-color:var(--accent);background:var(--surface2)">
+    <div style="display:flex;align-items:baseline;gap:10px">
+      <span style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px">Mods for this item</span>
+      <span style="font-size:13px;color:var(--text-muted)">only ${esc(posRowLabel(r))} gets these — no group to make</span>
+      <button onclick="posOwnModsOpen('${enc}')" title="close"
+        style="margin-left:auto;border:none;background:transparent;color:var(--text-muted);cursor:pointer;
+          font-family:inherit;font-size:20px;line-height:1;padding:0 4px">×</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <input id="om-n-${enc}" placeholder="a mod, e.g. no onions" autocomplete="off"
+        onkeydown="if(event.key==='Enter'){posAddOwnMod('${enc}');event.preventDefault()}"
+        style="${posInput};flex:1;min-width:180px;font-size:14px;padding:8px 11px">
+      <input id="om-p-${enc}" placeholder="$" inputmode="decimal" autocomplete="off"
+        onkeydown="if(event.key==='Enter'){posAddOwnMod('${enc}');event.preventDefault()}"
+        style="${posInput};width:80px;font-size:14px;padding:8px 11px">
+      <button onclick="posAddOwnMod('${enc}')" style="${posBtn('#3f3f46')};font-size:13px;padding:8px 14px">Add</button>
+    </div></div>`;
+}
+function posAddOwnMod(encKey){
+  const key=decodeURIComponent(encKey);
+  const r=posAllRows().find(x=>x&&x.key===key); if(!r)return;
+  const n=document.getElementById('om-n-'+encKey), p=document.getElementById('om-p-'+encKey);
+  const name=n?String(n.value).trim():''; if(!name)return;
+  const raw=p?String(p.value).replace(/[^0-9.]/g,''):'';
+  const c=raw?Math.round(parseFloat(raw)*100):0, cents=isFinite(c)&&c>0?c:0;
+  let g=posOwnGroupOf(r);
+  if(!g){
+    const num=posNewGroups.reduce((m,x)=>Math.max(m,Number(String(x.key).split(':')[1]||0)),0)+1;
+    // Pick SEVERAL: an item's mods are "no onions" AND "add shrimp", not one or the other.
+    // Optional, so the register never stops for them. Both change in the panel.
+    g={key:'new:'+num,name:posOwnGroupName(posRowLabel(r)),required:false,multi:true,own:r.key};
+    posNewGroups.push(g);
+    posGroupAttach[g.key]={cats:[],items:[r.name]};
+  }
+  const list=posGroupMods[g.key]||[];
+  if(!list.some(m=>(typeof m==='string'?m:m.name).toLowerCase()===name.toLowerCase()))
+    posGroupMods[g.key]=[...list,{name,cents}];
+  // From here on it is edited like any group, in the panel the item's chips open.
+  posS.ownModsFor=null;
+  posS.openItemGroup={item:r.key,name:g.name};
+  posSaveGroups();
 }
 
 // ⚠️ 11/20/26: EMPTYING THIS BOX NOW MEANS $0 (see posSetPrice). The history below is
@@ -11706,7 +11810,8 @@ function posGroupsHTML(){
   const datalist='';   // replaced by posAuto — see the autocomplete note above
 
   // Groups created here render alongside the built-in ones, marked as new.
-  const mine=posNewGroups.filter(g=>!q
+  // An item's own mods are not a shared group — they live on the item (posOwnGroupOf).
+  const mine=posNewGroups.filter(g=>!g.own).filter(g=>!q
     ||g.name.toLowerCase().includes(q)
     ||posAddedTo(g.key).some(n=>n.toLowerCase().includes(q)));
   const newCards=mine.map(g=>`<div data-gk="${posEnc(posGroupKey(g))}" style="${posCardCss};border-color:#22c55e">
@@ -11737,7 +11842,7 @@ function posGroupsHTML(){
   const newBtn=`<button onclick="posNewGroup()" style="${posBtn('#22c55e')};margin-bottom:14px">+ New group</button>`;
   if(!gs.length) return `<div style="${posCardCss}">This catalog predates mod groups — re-run <code>npm run catalog</code>.</div>`;
   const money=(x)=>x?`<span style="color:var(--accent,#f59e0b)"> +$${(x/100).toFixed(2)}</span>`:'';
-  if(noMatch&&!posNewGroups.some(g=>g.name.toLowerCase().includes(q)))
+  if(noMatch&&!posNewGroups.some(g=>!g.own&&g.name.toLowerCase().includes(q)))
     return datalist+newBtn+'<div style="padding:14px 0;color:var(--text-dim)">No mod group matches.</div>';
   // Two across rather than one long column. A group is a small thing — a name, a
   // handful of choices and what it is on — and reading eighteen of them stacked
