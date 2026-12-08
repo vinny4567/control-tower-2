@@ -20,7 +20,7 @@ const grabA = (name) => (src.slice(src.indexOf('function ' + name + '(') - 6, sr
 const line = (start) => { const i = src.indexOf(start); if (i < 0) throw new Error('missing ' + start); return src.slice(i, src.indexOf('\n', i)); };
 const tick = () => new Promise((r) => setImmediate(r));
 
-function page({ token = 'T', confirmYes = true, storeLags = 0, storeNeverLands = false, draft } = {}) {
+function page({ token = 'T', confirmYes = true, storeLags = 0, storeNeverLands = false, draft, on = true } = {}) {
   const store = { ct_specials: null, ct_otter_status: null }, pushes = [], timers = [], confirms = [];
   let gets = 0, renders = 0;
   const d = draft || { rid: null, from: '2026-12-08', to: '2026-12-21', label: 'December 8 - 21', labelHand: false,
@@ -29,6 +29,7 @@ function page({ token = 'T', confirmYes = true, storeLags = 0, storeNeverLands =
   const spS = { db: { items: {}, rotations: {} }, draft: d, otter: { status: null, job: null, sending: false, msg: '', bad: false, timer: null }, status: '', statusBad: false };
   const env = {
     spS, store, pushes, timers, confirms,
+    ON: on,
     KV_TOKEN: () => token,
     kvFailed: (r) => r === 'FAIL',
     kvGet: async (k) => { gets++; if (k === 'ct_specials') { if (storeNeverLands || gets <= storeLags) return { v: { rotations: {} } }; return { v: store.ct_specials }; } return { v: store[k] }; },
@@ -47,6 +48,7 @@ function page({ token = 'T', confirmYes = true, storeLags = 0, storeNeverLands =
     function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
     const spBtn=()=>'';
     ${grab('spPrice')} ${grab('spDelivery')} ${grab('spMenu')} ${grab('spProblems')}
+    const SP_OTTER_ON=ON;
     ${line('const SP_OTTER_POLL_MS=')}
     ${grab('spOtterLight')} ${grab('spOtterConfirmText')} ${grab('spOtterResult')} ${grabA('spOtterStatusPull')}
     ${grab('spOtterWatch')} ${grabA('spOtterSend')} ${grab('spOtterHTML')}
@@ -127,6 +129,13 @@ async function drive(p, until, max = 40) { for (let i = 0; i < max && !until(); 
   p.spS.otter.missing = ['Brand New Dish']; const h = p.w.spOtterHTML();
   ok('missing dishes are shown prominently', /Not in Otter yet — add by hand: Brand New Dish/.test(h)); }
 
+// ── ⏸ shelved 12/07 ─────────────────────────────────────────────────────────────────────
+ok('⏸ SHELVED: the switch in the page is OFF (Vinny 12/07 "shelf that for later")', /const SP_OTTER_ON=false;/.test(src));
+{ const p = page({ on: false });
+  ok('…so the panel is not drawn at all', p.w.spOtterHTML() === '');
+  p.w.spOtterSend(); await drive(p, () => false, 6);
+  ok('…and a send does nothing: no confirm, no save, no job', p.confirms.length === 0 && p.pushes.length === 0); }
+ok('…and the tab does not poll the mini’s status while shelved', /if\(SP_OTTER_ON&&!spS\.otter\.job\)spOtterStatusPull\(\)/.test(src));
 ok('the status poll interval is 5s and the give-up is 6 min', /SP_OTTER_POLL_MS=5000, SP_OTTER_GIVEUP_MS=6\*60\*1000/.test(src));
 ok('the button sits under "Review before printing"', /Review before printing<\/button>\n    <\/div>\$\{rev\}\$\{spOtterHTML\(\)\}/.test(src));
 ok('⛔ nothing in the Specials tab calls Otter directly', !/tryotter|otter\.com|api\.otter/i.test(src.slice(src.indexOf('// ── SEND TO OTTER'), src.indexOf('// ── PDF ──'))));

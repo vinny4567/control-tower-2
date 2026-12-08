@@ -18959,7 +18959,7 @@ async function spSheet(){const out={};
   return out;}
 async function spPull(force){
   if(spS.pulling)return;spS.pulling=true;
-  if(!spS.otter.job)spOtterStatusPull().then(()=>{if(!spS.pulling)spRender();}).catch(()=>{});   // the status light
+  if(SP_OTTER_ON&&!spS.otter.job)spOtterStatusPull().then(()=>{if(!spS.pulling)spRender();}).catch(()=>{});   // the status light
   try{
     const local=spLocal();const r=await kvGet('ct_specials');
     if(kvFailed(r)){
@@ -19065,6 +19065,10 @@ function spSaveRotation(d){const db=spS.db;if(!db)return null;const now=Date.now
 //                      jobId, rid, error, summary:{on,off,priced,skipped,missing,ambiguous,published},
 //                      signedIn, checkedAt, log}
 // The mini polls every 20s; we poll its status every 5s for at most 6 minutes.
+// ⏸ SHELVED 12/07 by Vinny ("shelf that for later") — the mini's runner is OFF, so a job written now
+// would sit unrun. The button is hidden and spOtterSend refuses. To revive: Vinny signs in to Otter on
+// the mini, Jarvis turns its runner back on, then flip this to true.
+const SP_OTTER_ON=false;
 const SP_OTTER_POLL_MS=5000, SP_OTTER_GIVEUP_MS=6*60*1000, SP_OTTER_FRESH_MS=30*3600*1000;
 function spOtterLight(st,now){
   const ok=!!(st&&st.signedIn===true&&Number(st.checkedAt)>0&&(now-Number(st.checkedAt))<SP_OTTER_FRESH_MS);
@@ -19103,7 +19107,7 @@ function spOtterWatch(){const o=spS.otter;clearTimeout(o.timer);
     o.msg=res?'Otter is updating… ('+((st.log||[]).slice(-1)[0]||'running')+')':'Waiting for the mini to pick it up (it checks every 20 seconds)…';
     o.bad=false;spRender();spOtterWatch();
   },SP_OTTER_POLL_MS);}
-async function spOtterSend(){const o=spS.otter;if(o.sending||o.job)return;
+async function spOtterSend(){const o=spS.otter;if(!SP_OTTER_ON||o.sending||o.job)return;
   const d=spDraft();const p=spProblems(d);if(p.length){spStatus(p.join(' '),true);spRender();return;}
   if(!KV_TOKEN()){o.msg='This computer has no sync key, so it can’t reach the mini.';o.bad=true;spRender();return;}
   if(!confirm(spOtterConfirmText(d)))return;
@@ -19129,7 +19133,7 @@ async function spOtterSend(){const o=spS.otter;if(o.sending||o.job)return;
   }catch(e){o.msg=String(e&&e.message||e);o.bad=true;}
   finally{o.sending=false;spRender();}
 }
-function spOtterHTML(){const o=spS.otter,lt=spOtterLight(o.status,Date.now());
+function spOtterHTML(){if(!SP_OTTER_ON)return '';const o=spS.otter,lt=spOtterLight(o.status,Date.now());
   const miss=(o.missing||[]).length?`<div style="margin-top:8px;padding:8px 11px;border-radius:8px;border:2px solid #fbbf24;color:#fbbf24;font-weight:700;font-size:14px">Not in Otter yet — add by hand: ${esc(o.missing.join(', '))}</div>`:'';
   return `<div style="margin-top:18px;border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--surface)">
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
