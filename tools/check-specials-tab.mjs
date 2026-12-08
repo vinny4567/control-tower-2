@@ -309,7 +309,11 @@ const regChecks = (src) => {
   const T = (n, c) => r.push([n, c]);
   T('⛔ the Specials tab names no register store (ct_pos_live / POS_LIVE_KEY / ct_pos_new_items / ct_pos_routing / ct_specials_applied)', mod.length > 20000 && !/ct_pos_|POS_LIVE_KEY|ct_specials_applied/.test(mod));
   T('⛔ …calls nothing that publishes or mirrors to the registers (posPublishSend, posPublish, posLiveSoon, posBuildLive, kvSendMini, miniPoke)', !/posPublishSend|posPublish\(|posLiveSoon|posBuildLive|kvSendMini|miniPoke/.test(mod));
-  T('⛔ …its only kv writes are kvPush(\'ct_specials\') — no hand-rolled POST', (mod.match(/kvPush\(/g) || []).length === (mod.match(/kvPush\('ct_specials',/g) || []).length && !/method:'POST'/.test(mod));
+  // 12/07 Vinny asked for "Send to Otter": ONE more write, the mini's one-shot job key. Exactly that key,
+  // exactly once — anything else still fails here.
+  T('⛔ …its only kv writes are kvPush(\'ct_specials\') + ONE kvPush(\'ct_otter_job\') — no hand-rolled POST',
+    (mod.match(/kvPush\(/g) || []).length === (mod.match(/kvPush\('ct_specials',/g) || []).length + 1
+    && (mod.match(/kvPush\('ct_otter_job',/g) || []).length === 1 && !/method:'POST'/.test(mod));
   T('⛔ …and nothing runs on a timer in the background (the 4:15 runner is gone)', !/setInterval\(/.test(mod) && !/spAutoSwitch|spToRegister|spPutDraftNow|spAfterSave/.test(mod));
   T('no "On the register" line, no "Put … on the register" buttons, no 4am message', !/On the register<\/b>|on the register now|Put on the register|Switches automatically at 4am|✓ on the register/.test(mod));
   T('the PDF save still saves the rotation (Upcoming + scheduling stay)', /spSaveRotation\(d\);\n    spS\.pdf=\{url:URL\.createObjectURL\(blob\)/.test(mod) && /PDF ready and the rotation is saved to Upcoming rotations\./.test(mod));

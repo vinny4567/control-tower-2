@@ -18810,7 +18810,8 @@ const SPEC_SOUP_DEFAULT={name:'New England Style Clam Chowder',price:'5.95'};
 const SPEC_EXTRA=[{"type":"app","name":"Spinach & Ricotta Arancini","desc":"Creamy Spinach and Ricotta Stuffed Arancini Balls","price":"16.95"},{"type":"app","name":"Crab Claws","desc":"4 Medium Crab Claws with a Lemon Butter and Garlic Wine Sauce","price":"29.95"},{"type":"entree","name":"Veal Margarita","desc":"Veal Medallions Sauteed in a Garlic White Wine Sauce with Tomatoes, Capers and Basil along with Fresh Mozzarella Cheese Melted on Top","price":"34.95"},{"type":"entree","name":"Grilled Halibut Elaine","desc":"Breaded Halibut with Tomatoes, Capers, Mushrooms, and Artichoke Hearts Topped with a White Wine Sauce & Shaved Parmesan Cheese","price":"39.95"},{"type":"app","name":"Seared Ahi Tuna","desc":"Seared ahi tuna served over baby spring lettuce topped with a soy-ginger-wasabi dipping sauce","price":"16.95"},{"type":"app","name":"Strawberry & Burrata","desc":"Sliced fresh strawberries served with burrata cheese, topped with aged balsamic","price":"18.95"},{"type":"entree","name":"Grilled Chicken Arugula","desc":"Grilled chicken over arugula with tomatoes, capers and pinenuts, topped with a lemon white wine sauce","price":"29.95"},{"type":"entree","name":"Stuffed Broccolini & Sausage Ravioli","desc":"Served with broccolini and sun dried tomatoes in a garlic white wine sauce","price":"29.95"},{"type":"app","name":"Stuffed Puff Pastry","desc":"Stuffed with red and yellow bell peppers, yellow squash, goat cheese, served with a pesto sauce and aged balsamic","price":"19.95"},{"type":"entree","name":"Stuffed Chicken Trinetta","desc":"Stuffed with spinach, mushrooms, topped with Asiago cheese, served in a garlic white wine sauce over angel hair","price":"32.95"},{"type":"soup","name":"New England Style Clam Chowder","desc":"","price":"5.95"}];
 // After the seed THIS STORE IS THE MASTER (Vinny 12/05: "the point is to get off google"); the
 // sheet is retired and no Canva board ("canva isnt necessary") — print PDF only.
-const spS={db:null,loaded:false,view:'make',q:'',type:'all',retired:false,edit:null,open:{},draft:null,status:'',statusBad:false,review:false,pdf:null,busy:false,pulling:false,offline:false};
+const spS={db:null,loaded:false,view:'make',q:'',type:'all',retired:false,edit:null,open:{},draft:null,status:'',statusBad:false,review:false,pdf:null,busy:false,pulling:false,offline:false,
+  otter:{status:null,job:null,sending:false,msg:'',bad:false,timer:null}};
 
 function spNorm(n){return String(n||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();}
 function spKey(type,name){return type+'-'+spNorm(name).replace(/ /g,'-');}
@@ -18958,6 +18959,7 @@ async function spSheet(){const out={};
   return out;}
 async function spPull(force){
   if(spS.pulling)return;spS.pulling=true;
+  if(!spS.otter.job)spOtterStatusPull().then(()=>{if(!spS.pulling)spRender();}).catch(()=>{});   // the status light
   try{
     const local=spLocal();const r=await kvGet('ct_specials');
     if(kvFailed(r)){
@@ -19050,6 +19052,93 @@ function spSaveRotation(d){const db=spS.db;if(!db)return null;const now=Date.now
   const rid=(d.rid&&!SPEC_DROPPED_ROTATIONS.includes(d.rid))?d.rid:('r-'+now);
   db.rotations[rid]={id:rid,from:d.from,to:d.to,label:String(d.label).trim(),apps:link('apps','app'),entrees:link('entrees','entree'),soups:link('soups','soup'),at:now};
   d.rid=rid;spDraftSave();spSave();return rid;}
+
+// ── SEND TO OTTER ───────────────────────────────────────────────────────────────────────
+// Vinny 12/07: "setup a send to otter button at the bottom here that automatically does what you
+// just did. Take the old ones out of the rotation and add the new" + "Yes, auto-publish".
+// ⛔ THIS PAGE NEVER TALKS TO OTTER. The mini does all of it (angelis-pos server/otterswitch.js).
+// This only (1) saves the rotation on screen and READS IT BACK from the store, so the mini works
+// from exactly what Vinny confirmed, then (2) writes a one-shot job, then (3) watches the mini's
+// status key. Contract (Jarvis 12/07):
+//   ct_otter_job    = {id:'j'+ms, rid, at:ms, by:'wt'}   — run once by id, only if < 2h old
+//   ct_otter_status = {state:'running'|'done'|'dry_run'|'failed'|'refused'|'signed_out'|'busy'|'idle',
+//                      jobId, rid, error, summary:{on,off,priced,skipped,missing,ambiguous,published},
+//                      signedIn, checkedAt, log}
+// The mini polls every 20s; we poll its status every 5s for at most 6 minutes.
+const SP_OTTER_POLL_MS=5000, SP_OTTER_GIVEUP_MS=6*60*1000, SP_OTTER_FRESH_MS=30*3600*1000;
+function spOtterLight(st,now){
+  const ok=!!(st&&st.signedIn===true&&Number(st.checkedAt)>0&&(now-Number(st.checkedAt))<SP_OTTER_FRESH_MS);
+  return {ok,text:ok?'Otter is signed in on the mini':'Otter is signed out on the mini — sign in there once'};
+}
+function spOtterConfirmText(d){const m=spMenu(d);
+  const line=r=>'  • '+r.name+' — $'+r.price+' / delivery $'+spDelivery(r.price);
+  return 'Send '+(m.label||'this rotation')+' to Otter?\n\n'
+    +(m.apps.length?'APPETIZERS\n'+m.apps.map(line).join('\n')+'\n\n':'')
+    +(m.entrees.length?'ENTRÉES\n'+m.entrees.map(line).join('\n')+'\n\n':'')
+    +(m.soups.length?'Soups are skipped (not changed in Otter).\n\n':'')
+    +'Dishes on delivery that aren’t in this list will be turned off. Publishes to Direct, DoorDash, Grubhub, Uber Eats (not ezCater).';
+}
+// What the status says about OUR job. null = not about our job yet (the mini hasn't picked it up).
+function spOtterResult(st,job){
+  if(!st||!job||st.jobId!==job.id)return null;
+  if(st.state==='running')return {done:false};
+  const sm=st.summary||{};
+  if(st.state==='done'||st.state==='dry_run'){
+    const missing=(sm.missing||[]).length?'Not in Otter yet — add by hand: '+sm.missing.join(', ')+'. ':'';
+    const pub=sm.published&&sm.published.ok===false?' ⚠ Publish did not finish: '+(sm.published.status||'check Otter')+'.':'';
+    return {done:true,bad:!!missing||!!pub,missing:sm.missing||[],
+      msg:(st.state==='dry_run'?'Preview only — nothing changed. ':'Sent ✓ — ')
+        +'on: '+((sm.on||[]).join(', ')||'none')+' · off: '+((sm.off||[]).join(', ')||'none')+'.'+pub};
+  }
+  return {done:true,bad:true,msg:String(st.error||('Otter job '+st.state))};
+}
+async function spOtterStatusPull(){const r=await kvGet('ct_otter_status');if(kvFailed(r))return null;
+  spS.otter.status=r&&r.v?r.v:null;return spS.otter.status;}
+function spOtterWatch(){const o=spS.otter;clearTimeout(o.timer);
+  if(!o.job)return;
+  if(Date.now()-o.job.at>SP_OTTER_GIVEUP_MS){o.msg='The mini hasn’t finished in 6 minutes. Check that it is on, then look in Otter before sending again.';o.bad=true;o.job=null;spRender();return;}
+  o.timer=setTimeout(async()=>{
+    const st=await spOtterStatusPull();const res=spOtterResult(st,o.job);
+    if(res&&res.done){o.msg=res.msg;o.bad=res.bad;o.missing=res.missing||[];o.job=null;spRender();return;}
+    o.msg=res?'Otter is updating… ('+((st.log||[]).slice(-1)[0]||'running')+')':'Waiting for the mini to pick it up (it checks every 20 seconds)…';
+    o.bad=false;spRender();spOtterWatch();
+  },SP_OTTER_POLL_MS);}
+async function spOtterSend(){const o=spS.otter;if(o.sending||o.job)return;
+  const d=spDraft();const p=spProblems(d);if(p.length){spStatus(p.join(' '),true);spRender();return;}
+  if(!KV_TOKEN()){o.msg='This computer has no sync key, so it can’t reach the mini.';o.bad=true;spRender();return;}
+  if(!confirm(spOtterConfirmText(d)))return;
+  o.sending=true;o.msg='Saving the rotation…';o.bad=false;o.missing=[];spRender();
+  try{
+    // 1. save exactly what is on screen, and make sure the STORE has it before the mini reads it
+    const rid=spSaveRotation(d);if(!rid)throw new Error('The specials haven’t loaded yet — try again in a moment.');
+    const rotAt=spS.db.rotations[rid].at;
+    kvFlushNow(false);
+    let landed=false;
+    for(let i=0;i<8&&!landed;i++){
+      await new Promise(r=>setTimeout(r,i?1500:700));
+      const r=await kvGet('ct_specials');
+      const rot=r&&r.v&&r.v.rotations&&r.v.rotations[rid];
+      landed=!!(rot&&Number(rot.at)>=rotAt);
+    }
+    if(!landed)throw new Error('The rotation didn’t reach the store, so nothing was sent to Otter. Check the connection and try again.');
+    // 2. the one-shot job
+    const job={id:'j'+Date.now(),rid,at:Date.now(),by:'wt'};
+    kvPush('ct_otter_job',job,job.at);kvFlushNow(false);
+    o.job=job;o.msg='Sent to the mini — waiting for it to pick it up (it checks every 20 seconds)…';
+    spOtterWatch();
+  }catch(e){o.msg=String(e&&e.message||e);o.bad=true;}
+  finally{o.sending=false;spRender();}
+}
+function spOtterHTML(){const o=spS.otter,lt=spOtterLight(o.status,Date.now());
+  const miss=(o.missing||[]).length?`<div style="margin-top:8px;padding:8px 11px;border-radius:8px;border:2px solid #fbbf24;color:#fbbf24;font-weight:700;font-size:14px">Not in Otter yet — add by hand: ${esc(o.missing.join(', '))}</div>`:'';
+  return `<div style="margin-top:18px;border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--surface)">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button onclick="spOtterSend()" ${o.sending||o.job?'disabled':''} style="${spBtn('#4ade80')}">${o.sending?'Saving…':o.job?'Sending…':'Send to Otter'}</button>
+      <span title="${esc(lt.text)}" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:${lt.ok?'#4ade80':'#f87171'}"><span style="width:10px;height:10px;border-radius:50%;background:${lt.ok?'#4ade80':'#f87171'}"></span>${esc(lt.text)}</span>
+    </div>
+    <div style="font-size:12.5px;color:var(--text-muted);margin-top:6px">Turns on this rotation’s appetizers and entrées in Otter at these prices (delivery = menu + 26%), turns the rest of the specials off, and publishes. Soups are skipped.</div>
+    ${o.msg?`<div style="margin-top:8px;font-size:14px;color:${o.bad?'#f87171':'var(--text-dim)'}">${esc(o.msg)}</div>`:''}${miss}
+  </div>`;}
 
 // ── PDF ─────────────────────────────────────────────────────────────────────────────────────
 function spLoadJsPDF(){if(window.jspdf&&window.jspdf.jsPDF)return Promise.resolve(window.jspdf.jsPDF);
@@ -19226,7 +19315,7 @@ function spMakeHTML(){const d=spDraft();
     ${rows('apps','Appetizer','app')}${rows('entrees','Entree','entree')}${rows('soups','Special Soup Homemade','soup')}
     <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">
       <button onclick="spReview()" style="${spBtn('var(--accent)')}">Review before printing</button>
-    </div>${rev}`;
+    </div>${rev}${spOtterHTML()}`;
 }
 function spReviewHTML(d){const m=spMenu(d);
   const tr=(sec,r)=>`<tr><td style="padding:6px 8px;color:var(--text-dim);white-space:nowrap">${sec}</td><td style="padding:6px 8px;font-weight:700">${esc(r.name)}</td><td style="padding:6px 8px;font-size:13px;color:var(--text-dim)">${esc(r.desc||'')}</td><td style="padding:6px 8px;text-align:right">${esc(r.price)}</td><td style="padding:6px 8px;text-align:right;color:var(--text-muted)">${esc(spDelivery(r.price))}</td></tr>`;
