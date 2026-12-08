@@ -80,13 +80,17 @@ async function drive(p, until, max = 40) { for (let i = 0; i < max && !until(); 
   const done = p.w.spOtterResult({ jobId: 'j1', state: 'done', summary: { on: ['A', 'B'], off: ['C'], missing: [] , published: { ok: true } } }, job);
   ok('done → "Sent ✓ — on: … off: …"', done.done && !done.bad && done.msg === 'Sent ✓ — on: A, B · off: C.');
   const miss = p.w.spOtterResult({ jobId: 'j1', state: 'done', summary: { on: ['A'], off: [], missing: ['New Dish'] } }, job);
-  ok('missing dishes are flagged (not a clean success)', miss.bad && miss.missing[0] === 'New Dish');
+  ok('missing dishes are carried out to the yellow box (a send, not an error)', !miss.bad && miss.missing[0] === 'New Dish');
   for (const st of ['failed', 'refused', 'signed_out', 'busy']) {
     const r = p.w.spOtterResult({ jobId: 'j1', state: st, error: 'ERR ' + st }, job);
     ok(`${st} → the mini's error verbatim, in red`, r.done && r.bad && r.msg === 'ERR ' + st);
   }
-  const pubFail = p.w.spOtterResult({ jobId: 'j1', state: 'done', summary: { on: [], off: [], missing: [], published: { ok: false, status: 'FAILED' } } }, job);
-  ok('a publish that did not finish is called out', pubFail.bad && /Publish did not finish: FAILED/.test(pubFail.msg)); }
+  const pubCount = p.w.spOtterResult({ jobId: 'j1', state: 'done', summary: { on: ['A'], off: [], missing: [], published: { ok: 4, failed: 0 } } }, job);
+  ok('published.ok is a channel COUNT, never read as a failure', !pubCount.bad && pubCount.note === '' && !/Publish/.test(pubCount.msg));
+  const slow = p.w.spOtterResult({ jobId: 'j1', state: 'done', note: 'saved; publish still finishing on 2 channel(s)', summary: { on: ['A'], off: [], missing: [] } }, job);
+  ok('a "publish still finishing" note on a done is carried through', !slow.bad && slow.note === 'saved; publish still finishing on 2 channel(s)'); }
+{ const p = page(); p.spS.otter.msg = 'Sent ✓ — on: A · off: none.'; p.spS.otter.note = 'saved; publish still finishing on 2 channel(s)';
+  ok('…and shown in YELLOW under the result', /color:#fbbf24">⚠ saved; publish still finishing on 2 channel\(s\)</.test(p.w.spOtterHTML())); }
 
 // ── the send ─────────────────────────────────────────────────────────────────────────────
 { const p = page({ confirmYes: false }); p.w.spOtterSend(); await drive(p, () => false, 6);
@@ -114,9 +118,10 @@ async function drive(p, until, max = 40) { for (let i = 0; i < max && !until(); 
   p.store.ct_otter_status = { jobId: job.v.id, state: 'running', log: ['12:00:01 publishing'] };
   await p.runTimer();
   ok('running shows the latest log line', /publishing/.test(p.spS.otter.msg) && p.spS.otter.job);
-  p.store.ct_otter_status = { jobId: job.v.id, state: 'done', summary: { on: ['Meatballs with Burrata', 'Veal Angeli'], off: ['Old Dish'], missing: [], published: { ok: true } } };
+  p.store.ct_otter_status = { jobId: job.v.id, state: 'done', note: 'saved; publish still finishing on 1 channel(s)', summary: { on: ['Meatballs with Burrata', 'Veal Angeli'], off: ['Old Dish'], missing: [], published: { ok: 3, failed: 0 } } };
   await p.runTimer();
   ok('done → "Sent ✓", the button frees up, polling stops', /^Sent ✓ — on: Meatballs with Burrata, Veal Angeli · off: Old Dish\.$/.test(p.spS.otter.msg) && !p.spS.otter.job && p.timers.length === 0);
+  ok('…and the mini’s note lands on screen (yellow)', p.spS.otter.note === 'saved; publish still finishing on 1 channel(s)' && /#fbbf24">⚠ saved; publish still finishing/.test(p.w.spOtterHTML()));
 }
 { const p = page({ storeNeverLands: true });
   const run = p.w.spOtterSend(); await drive(p, () => !p.spS.otter.sending && p.timers.length === 0, 60); await run;
@@ -129,8 +134,8 @@ async function drive(p, until, max = 40) { for (let i = 0; i < max && !until(); 
   p.spS.otter.missing = ['Brand New Dish']; const h = p.w.spOtterHTML();
   ok('missing dishes are shown prominently', /Not in Otter yet — add by hand: Brand New Dish/.test(h)); }
 
-// ── ⏸ shelved 12/07 ─────────────────────────────────────────────────────────────────────
-ok('⏸ SHELVED: the switch in the page is OFF (Vinny 12/07 "shelf that for later")', /const SP_OTTER_ON=false;/.test(src));
+// ── the off switch (shelved once on 12/07, then turned back on) ─────────────────────────────────────────────────────────────────────
+ok('▶ back ON (Vinny 12/07 "Yes, turn it on")', /const SP_OTTER_ON=true;/.test(src));
 { const p = page({ on: false });
   ok('…so the panel is not drawn at all', p.w.spOtterHTML() === '');
   p.w.spOtterSend(); await drive(p, () => false, 6);

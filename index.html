@@ -19068,7 +19068,7 @@ function spSaveRotation(d){const db=spS.db;if(!db)return null;const now=Date.now
 // ⏸ SHELVED 12/07 by Vinny ("shelf that for later") — the mini's runner is OFF, so a job written now
 // would sit unrun. The button is hidden and spOtterSend refuses. To revive: Vinny signs in to Otter on
 // the mini, Jarvis turns its runner back on, then flip this to true.
-const SP_OTTER_ON=false;
+const SP_OTTER_ON=true;   // back on 12/07: Vinny "Yes, turn it on", signed in on the mini, runner on (angelis-pos 38ab835)
 const SP_OTTER_POLL_MS=5000, SP_OTTER_GIVEUP_MS=6*60*1000, SP_OTTER_FRESH_MS=30*3600*1000;
 function spOtterLight(st,now){
   const ok=!!(st&&st.signedIn===true&&Number(st.checkedAt)>0&&(now-Number(st.checkedAt))<SP_OTTER_FRESH_MS);
@@ -19088,11 +19088,12 @@ function spOtterResult(st,job){
   if(st.state==='running')return {done:false};
   const sm=st.summary||{};
   if(st.state==='done'||st.state==='dry_run'){
-    const missing=(sm.missing||[]).length?'Not in Otter yet — add by hand: '+sm.missing.join(', ')+'. ':'';
-    const pub=sm.published&&sm.published.ok===false?' ⚠ Publish did not finish: '+(sm.published.status||'check Otter')+'.':'';
-    return {done:true,bad:!!missing||!!pub,missing:sm.missing||[],
+    // A real publish failure comes back as state 'failed' (below). summary.published.ok is a COUNT
+    // of channels, not a yes/no (Jarvis 12/07). "Saved, publish still finishing on N channel(s)"
+    // comes back as a top-level st.note on a 'done' — shown in yellow, not as an error.
+    return {done:true,bad:false,missing:sm.missing||[],note:st.note?String(st.note):'',
       msg:(st.state==='dry_run'?'Preview only — nothing changed. ':'Sent ✓ — ')
-        +'on: '+((sm.on||[]).join(', ')||'none')+' · off: '+((sm.off||[]).join(', ')||'none')+'.'+pub};
+        +'on: '+((sm.on||[]).join(', ')||'none')+' · off: '+((sm.off||[]).join(', ')||'none')+'.'};
   }
   return {done:true,bad:true,msg:String(st.error||('Otter job '+st.state))};
 }
@@ -19103,7 +19104,7 @@ function spOtterWatch(){const o=spS.otter;clearTimeout(o.timer);
   if(Date.now()-o.job.at>SP_OTTER_GIVEUP_MS){o.msg='The mini hasn’t finished in 6 minutes. Check that it is on, then look in Otter before sending again.';o.bad=true;o.job=null;spRender();return;}
   o.timer=setTimeout(async()=>{
     const st=await spOtterStatusPull();const res=spOtterResult(st,o.job);
-    if(res&&res.done){o.msg=res.msg;o.bad=res.bad;o.missing=res.missing||[];o.job=null;spRender();return;}
+    if(res&&res.done){o.msg=res.msg;o.bad=res.bad;o.missing=res.missing||[];o.note=res.note||'';o.job=null;spRender();return;}
     o.msg=res?'Otter is updating… ('+((st.log||[]).slice(-1)[0]||'running')+')':'Waiting for the mini to pick it up (it checks every 20 seconds)…';
     o.bad=false;spRender();spOtterWatch();
   },SP_OTTER_POLL_MS);}
@@ -19111,7 +19112,7 @@ async function spOtterSend(){const o=spS.otter;if(!SP_OTTER_ON||o.sending||o.job
   const d=spDraft();const p=spProblems(d);if(p.length){spStatus(p.join(' '),true);spRender();return;}
   if(!KV_TOKEN()){o.msg='This computer has no sync key, so it can’t reach the mini.';o.bad=true;spRender();return;}
   if(!confirm(spOtterConfirmText(d)))return;
-  o.sending=true;o.msg='Saving the rotation…';o.bad=false;o.missing=[];spRender();
+  o.sending=true;o.msg='Saving the rotation…';o.bad=false;o.missing=[];o.note='';spRender();
   try{
     // 1. save exactly what is on screen, and make sure the STORE has it before the mini reads it
     const rid=spSaveRotation(d);if(!rid)throw new Error('The specials haven’t loaded yet — try again in a moment.');
@@ -19141,7 +19142,7 @@ function spOtterHTML(){if(!SP_OTTER_ON)return '';const o=spS.otter,lt=spOtterLig
       <span title="${esc(lt.text)}" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:${lt.ok?'#4ade80':'#f87171'}"><span style="width:10px;height:10px;border-radius:50%;background:${lt.ok?'#4ade80':'#f87171'}"></span>${esc(lt.text)}</span>
     </div>
     <div style="font-size:12.5px;color:var(--text-muted);margin-top:6px">Turns on this rotation’s appetizers and entrées in Otter at these prices (delivery = menu + 26%), turns the rest of the specials off, and publishes. Soups are skipped.</div>
-    ${o.msg?`<div style="margin-top:8px;font-size:14px;color:${o.bad?'#f87171':'var(--text-dim)'}">${esc(o.msg)}</div>`:''}${miss}
+    ${o.msg?`<div style="margin-top:8px;font-size:14px;color:${o.bad?'#f87171':'var(--text-dim)'}">${esc(o.msg)}</div>`:''}${miss}${o.note?`<div style="margin-top:8px;font-size:14px;color:#fbbf24">⚠ ${esc(o.note)}</div>`:''}
   </div>`;}
 
 // ── PDF ─────────────────────────────────────────────────────────────────────────────────────
