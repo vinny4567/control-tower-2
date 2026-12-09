@@ -40,13 +40,18 @@ const row = (p, id) => p.w.xmRows().find((r) => r.id === id);
 { const p = page({ orders: [O('a'), O('b', { pickupCold: true, orderDesc: 'PICKUP COLD' }), O('late', { eventTimeValue: '17:00' }), O('d25', { eventDateRaw: Y + '-12-25T18:00:00Z' }), O('party-1'), O('p9', { type: 'party-booking' }), O('dl', { serviceType: 'delivery' })], marks: { x1: { name: 'Phone Sample', time: '11:00', kind: 'Dinner', temp: '', note: '' } } });
   await p.w.load();
   ok('only Dec 24 catering orders and hand-added rows, by time', JSON.stringify(p.w.xmRows().map((r) => r.id)) === '["x1","a","b","dl","late"]');
-  ok('a cold order starts as cold, any other is not guessed', row(p, 'b').temp === 'cold' && row(p, 'a').temp === '');
+  ok('a cold order starts as cold', row(p, 'b').temp === 'cold');
+  ok('⛔ a catering pickup the customer did NOT mark cold shows as HOT (Vinny 12/08)', row(p, 'a').temp === 'hot' && row(p, 'late').temp === 'hot' && /Sample a<\/b>(?:(?!xm-row)[\s\S])*?<div class="xm-t"><button\s+class="h"[^>]*>Hot</.test(p.els['xm-body'].innerHTML));
+  ok('…while a hand-added row with no mark stays "not sure"', row(p, 'x1').temp === '');
+  ok('…and showing it hot writes nothing', p.posts.length === 0);
   await p.w.xmTemp('a', 'cold');
   ok('⛔ Cold on a real order: ONE entry, ticket:true, to /api/xmas/<year> with the key', p.posts.length === 1 && p.posts[0].u.endsWith('/api/xmas/' + Y) && p.posts[0].body.id === 'a' && p.posts[0].body.entry.temp === 'cold' && p.posts[0].body.ticket === true && p.posts[0].key === 'k');
   ok('…and the order on screen follows the server’s answer', row(p, 'a').temp === 'cold' && !row(p, 'a').bad);
   await p.w.xmTemp('a', 'cold'); ok('a second tap on Cold does nothing', p.posts.length === 1);
   await p.w.xmTemp('x1', 'hot'); ok('⛔ a hand-added row never touches a ticket', p.posts[1].body.id === 'x1' && p.posts[1].body.ticket === false);
   await p.w.xmTemp('late', 'hot'); await p.w.xmTemp('late', 'hot'); ok('a second tap on Hot clears the mark without touching the ticket', p.posts[2].body.ticket === true && p.posts[3].body.ticket === false && p.posts[3].body.entry.temp === ''); }
+{ const p = page({ orders: [O('a')], marks: { a: { temp: 'cold' } } }); await p.w.load();
+  ok('a staff Cold mark beats the hot default (and flags the order that doesn’t say cold)', row(p, 'a').temp === 'cold' && /doesn’t say cold/.test(row(p, 'a').bad) && p.posts.length === 0); }
 { const p = page({ orders: [O('a')], marks: { a: { temp: 'hot', paper: 'cold' } } }); await p.w.load();
   ok('an out-of-date paper ticket is flagged with both buttons', /still says COLD/.test(p.els['xm-body'].innerHTML) && /Print new ticket/.test(p.els['xm-body'].innerHTML) && /Already fixed/.test(p.els['xm-body'].innerHTML) && p.posts.length === 0);
   await p.w.xmTicket('a', true); ok('Already fixed records it and asks for no paper', p.posts.length === 1 && p.posts[0].u.endsWith('/ticket') && p.posts[0].body.printed === true && !row(p, 'a').old); }
@@ -55,7 +60,7 @@ const row = (p, id) => p.w.xmRows().find((r) => r.id === id);
   ok('9:30 to 3:00 every 15 minutes, used or not', heads.length === 23 && heads[0] === '9:30||0 / 14' && heads[22] === '3:00||0 / 14');
   ok('a slot over 14 is flagged, and everyone in it is still listed', heads[2] === '10:00|over|15 / 14' && (el.innerHTML.match(/Sample f/g) || []).length === 15);
   const n = p.draws.length; el.all[0].scrollTop = 500; el.all[3].scrollTop = 40; await p.w.load(); ok('a check that finds nothing new does not redraw', p.draws.length === n);
-  await p.w.xmTemp('a', 'hot'); ok('a redraw keeps the sheet AND a full slot scrolled where they were', p.draws.length > n && el.all.length === 24 && /grid/.test(el.all[0].c) && el.all.map((x) => x.scrollTop).filter(Boolean).join() === '500,40' && el.all[0].scrollTop === 500 && el.all[3].scrollTop === 40); }
+  await p.w.xmTemp('a', 'cold'); ok('a redraw keeps the sheet AND a full slot scrolled where they were', p.draws.length > n && el.all.length === 24 && /grid/.test(el.all[0].c) && el.all.map((x) => x.scrollTop).filter(Boolean).join() === '500,40' && el.all[0].scrollTop === 500 && el.all[3].scrollTop === 40); }
 { const p = page({ orders: [O('a')], marks: { a: { temp: 'hot', paper: 'cold' } }, confirm: false }); await p.w.load(); await p.w.xmTicket('a'); ok('⛔ no kitchen print without a yes', p.posts.length === 0); }
 for (const [t, opt, re] of [['no key', { key: '' }, /needs the sync key.*NOT showing/s], ['wrong key', { status: 401 }, /was rejected.*NOT showing/s], ['server down', { status: 500 }, /They are NOT showing/]]) {
   const p = page({ orders: [O('a')], ...opt }); await p.w.load(); ok(t + ': says the marks are not showing, and the Hot/Cold buttons are off', re.test(p.els['xm-body'].innerHTML) && /<button disabled class="" onclick="xmTemp/.test(p.els['xm-body'].innerHTML)); }

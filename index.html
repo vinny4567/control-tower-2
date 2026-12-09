@@ -19442,12 +19442,14 @@ function xmTime(o){
   return m?String(+m[1]%12+(/p/i.test(m[3])?12:0)).padStart(2,'0')+':'+m[2]:'';
 }
 const xm12=t=>t?((+t.slice(0,2)%12)||12)+t.slice(2):'No time';
+// A catering pickup the customer didn't mark cold IS hot (Vinny 12/08: "if customers dont select pickup cold
+// make it show as hot"), the same rule its ticket prints (PICKUP HOT). Only a hand-added pickup can be "not sure".
 function xmRows(){
   const M=xmMarks||{},rows=[];
   (xmOrders||[]).forEach(o=>{
     const id=String(o.id),m=M[id]||{},cold=!!o.pickupCold||/PICKUP COLD/.test(o.orderDesc||'');
     const del=!!(o.isDelivery||o.isRoundTrip||/deliver|round/i.test(o.serviceType||''));
-    rows.push({id,name:o.name||'(no name)',phone:o.phone||'',time:xmTime(o),kind:del?'Delivery':'Pickup',temp:m.temp||(cold?'cold':''),note:m.note||'',
+    rows.push({id,name:o.name||'(no name)',phone:o.phone||'',time:xmTime(o),kind:del?'Delivery':'Pickup',temp:m.temp||(cold?'cold':'hot'),note:m.note||'',
       old:!del&&m.paper&&m.paper!==(cold?'cold':'hot')?m.paper:'',
       bad:!del&&m.temp==='hot'&&cold?'the order says COLD. Tap Hot to fix it':!del&&m.temp==='cold'&&!cold?'the order doesn’t say cold. Tap Cold to fix it':''});
   });
