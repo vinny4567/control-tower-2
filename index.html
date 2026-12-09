@@ -2028,6 +2028,53 @@ async function sendViaGmailApi(acct,payload){
   if(!r.ok){const t=await r.text();throw new Error('Gmail '+r.status+': '+t.slice(0,160));}
   return r.json();
 }
+// ── The catering form's EMAIL button → INSIDE the customer's own email conversation ──────────────
+// Vinny 12/08: "i just emailed this lady her order, is there anyway we can make that show in the email
+// thread we have going?". The form (order.angeliscatering.com, framed in this Tower) asks us to send its
+// quote; we find the newest email FROM that address in the catering inbox (last 30 days) and reply in
+// that thread from angeliscatering — the same mailbox the form's old EmailJS send uses (Vinny 11/25:
+// customers must not be answered from reservations). Nothing from them → 'no-thread' and the form sends
+// its usual separate email. That rule is also the guard: this only ever writes to someone who wrote to us.
+// Answers: sent | no-thread (nothing sent, safe to fall back) | error (Gmail refused, nothing sent) |
+// unknown (the send request itself broke — it MAY have gone; never re-send on this).
+const QUOTE_MAILBOX='angeliscatering1478@gmail.com',QUOTE_ORIGIN='https://order.angeliscatering.com';
+const quoteSeen=new Set();
+async function quoteThreadFind(token,addr){
+  const auth={headers:{Authorization:'Bearer '+token}};
+  const q=encodeURIComponent('from:'+addr+' newer_than:30d');
+  const r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?q='+q+'&maxResults=1',auth);
+  if(!r.ok)throw new Error('Gmail search '+r.status);
+  const d=await r.json(),m=d.messages&&d.messages[0];if(!m)return null;
+  const g=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/'+encodeURIComponent(m.id)+'?format=metadata&metadataHeaders=Message-ID&metadataHeaders=Subject',auth);
+  if(!g.ok)throw new Error('Gmail read '+g.status);
+  const md=await g.json(),hs=(md.payload&&md.payload.headers)||[];
+  const h=n=>(hs.find(x=>String(x.name).toLowerCase()===n)||{}).value||'';
+  return {threadId:m.threadId||md.threadId||'',messageId:h('message-id'),subject:h('subject')};
+}
+async function quoteMailSend(q){
+  const to=String((q&&q.to)||'').trim(),text=String((q&&q.text)||'');
+  if(!/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(to))return {status:'no-thread',why:'not one plain email address'};
+  if(!text||text.length>60000)return {status:'no-thread',why:'no quote text'};
+  let token,th;
+  try{token=await gmailAccessToken(QUOTE_MAILBOX)}catch(e){return {status:'no-thread',why:e&&e.notConnected?'the catering inbox is not connected here':'catering inbox: '+String(e&&e.message||e)}}
+  try{th=await quoteThreadFind(token,to)}catch(e){return {status:'no-thread',why:String(e&&e.message||e)}}
+  if(!th||!th.threadId||!th.messageId)return {status:'no-thread',why:'no email from '+to+' in the catering inbox in the last 30 days'};
+  const subject=/^re:/i.test(th.subject)?th.subject:'Re: '+(th.subject||'Your catering order');
+  const mime=buildMime({email:QUOTE_MAILBOX},{to,subject,text,inReplyTo:th.messageId,references:th.messageId});
+  let r;
+  try{r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({raw:b64url(mime),threadId:th.threadId})})}
+  catch(e){return {status:'unknown',error:String(e&&e.message||e)}}
+  if(!r.ok){const t=await r.text().catch(()=>'');return {status:'error',error:'Gmail '+r.status+': '+t.slice(0,160)}}
+  return {status:'sent',subject};
+}
+window.addEventListener('message',async e=>{
+  if(e.origin!==QUOTE_ORIGIN||!e.data||!e.data.ctQuoteMail)return;
+  const q=e.data.ctQuoteMail,n=String(q.nonce||'');if(!n)return;
+  try{e.source.postMessage({ctQuoteMailAck:n},e.origin)}catch(err){}
+  if(quoteSeen.has(n))return;quoteSeen.add(n);   // one send per press, however many times it is offered
+  const res=await quoteMailSend(q);
+  try{e.source.postMessage({ctQuoteMailDone:{nonce:n,...res}},e.origin)}catch(err){}
+});
 // Reservations predates multi-mailbox support, so its refresh token lives in the scheduler's
 // ORIGINAL no-?account slot — see the same exception on the read side in gmailTokenFor(). Without
 // it here, connecting wrote `gmail_refresh_token:<email>` while every read looked in
