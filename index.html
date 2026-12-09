@@ -10319,8 +10319,7 @@ function posItemsBodyHTML(){
       <span style="width:316px">${
         `<span onclick="posRenameMod('${posEnc(r.key)}','${posEnc(r.name)}')"
             title="Rename — this is the button a server reads and what prints on the ticket"
-            style="cursor:pointer;border-bottom:1px dotted var(--text-muted)">${esc(posRowLabel(r))}</span>${
-            posModNames[r.key]?`<span style="font-size:12px;color:var(--text-muted)"> was ${esc(r.name)}</span>`:''}`
+            style="cursor:pointer;border-bottom:1px dotted var(--text-muted)">${esc(posRowLabel(r))}</span>`
         }${r.special?` <span style="font-size:11px;font-weight:800;color:#b45309;background:rgba(245,158,11,0.14);border-radius:5px;padding:1px 6px">${esc(r.special)}</span>`:''}${r.isNew?' <span style="color:#22c55e;font-size:11px;font-weight:700">new</span>':''}${r.hidden?' <span style="color:var(--text-muted);font-size:11px">(hidden)</span>':''}${posGapTags(posRowGaps(r))}
         ${r.source==='choice'
           ? `<div style="font-size:13.5px;color:var(--text-muted)">${esc(posGroupNameFor(r))}${r.required?' · required':''}${posRowUsedByHTML(r)}</div>`
@@ -11355,7 +11354,6 @@ function posItemGroupPanelHTML(r){
     <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
       <span style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px">${g.own?'Mods for this item':'Mod group'}</span>
       <span style="font-size:17px;font-weight:700;color:var(--text)">${esc(posGroupLabel(g))}</span>
-      ${posGroupNames[k]?`<span style="font-size:12px;color:var(--text-muted)">was ${esc(g.name)}</span>`:''}
       <button onclick="posRenameGroup('${posEnc(k)}','${posEnc(g.name)}')"
         style="border:none;background:transparent;color:var(--text-muted);cursor:pointer;font-size:12px;font-family:inherit">rename</button>
       <span style="font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;border:1px solid currentColor;color:${g.required?'#ef4444':'var(--text-muted)'}">${g.required?'required':'optional'}</span>${posGroupKindHTML(g)}
@@ -11689,15 +11687,13 @@ function posGroupModsHTML(g){
     if(x.own){
       const {orig,e}=x;
       const ch=e?{name:e.name,cents:e.cents}:orig;
-      const renamed=!!e&&e.name!==orig.name;
       return `<span data-ch="${posEnc(orig.name)}"
         style="display:inline-flex;align-items:center;gap:5px;font-size:13px;
         padding:3px 5px 3px 9px;border-radius:7px;touch-action:none;
         background:var(--surface2);border:1px solid var(--border);color:var(--text);${ring(orig.name)}">
         <span onpointerdown="posDragChoice(event,'${enc}')"
           onclick="posEditChoice('${enc}','${posEnc(orig.name)}',${ch.cents||0})"
-          title="drag to reorder · click to edit" style="cursor:grab">${esc(ch.name)}${money(ch.cents)}${
-          renamed?`<span style="opacity:.7;font-size:11px"> was ${esc(orig.name)}</span>`:''}</span>
+          title="drag to reorder · click to edit" style="cursor:grab">${esc(ch.name)}${money(ch.cents)}</span>
         <button onclick="posCutChoice('${enc}','${posEnc(orig.name)}')"
           title="take this choice out of the group"
           style="border:none;background:transparent;color:var(--text-muted);
@@ -11873,7 +11869,6 @@ function posGroupsHTML(){
     <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
       <span style="font-size:11px;font-weight:800;color:#22c55e;text-transform:uppercase;letter-spacing:.5px">new</span>
       <span style="font-size:17px;font-weight:700;color:var(--text)">${esc(posGroupLabel(g))}</span>
-      ${posGroupNames[posGroupKey(g)]?`<span style="font-size:12px;color:var(--text-muted)">was ${esc(g.name)}</span>`:''}
       <button onclick="posRenameGroup('${posEnc(posGroupKey(g))}','${posEnc(g.name)}')"
         style="border:none;background:transparent;color:var(--text-muted);cursor:pointer;font-size:12px;font-family:inherit">rename</button>
       <button onclick="posDuplicateGroup('${posEnc(posGroupKey(g))}')" title="make a copy of this group with the same choices and prices"
@@ -11910,7 +11905,6 @@ function posGroupsHTML(){
     <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
       <span style="font-size:13px;font-weight:800;color:var(--text-dim);font-variant-numeric:tabular-nums">${g.num!=null?g.num:'—'}</span>
       <span style="font-size:17px;font-weight:700;color:var(--text)">${esc(posGroupLabel(g))}</span>
-      ${posGroupNames[posGroupKey(g)]?`<span style="font-size:12px;color:var(--text-muted)">was ${esc(g.name)}</span>`:''}
       <button onclick="posRenameGroup('${posEnc(posGroupKey(g))}','${posEnc(g.name)}')"
         style="border:none;background:transparent;color:var(--text-muted);cursor:pointer;font-size:12px;font-family:inherit">rename</button>
       <button onclick="posDuplicateGroup('${posEnc(posGroupKey(g))}')" title="make a copy of this group with the same choices and prices"
