@@ -1058,6 +1058,13 @@ function panelById(id){return (cfg.panels||[]).find(x=>x.id===id)||(HOST&&id===3
 function hostTabs(){return HOST_TABS.map(id=>id===DASH?{id,emoji:'📊',name:'Dashboard'}:id===XMAS?{id,emoji:'🎄',name:'Xmas Eve'}:panelById(id))
   .filter(Boolean).map(t=>({id:t.id,emoji:t.emoji||'🔗',name:t.name||'Panel'}))}
 function hostAllows(id){return !HOST||hostTabs().some(t=>t.id===id)}
+// A host iPad keeps only the keys its eight tabs use (sync + schedule). The Email key opens every
+// catering inbox and the back-office key opens POS reports, so host mode throws them away, along
+// with the cached inbox lists (Vinny 12/11: "the email tab is showing all our other emails which i
+// dont want for the hosts"). The host's Reservations tab reads the Reservations mailbox only, through
+// the schedule key, and needs neither.
+const HOST_DROP_KEYS=['ct_mail_key','ct_office_key','ct_mail_snap','ct_mail_labels'];
+if(HOST){try{HOST_DROP_KEYS.forEach(k=>localStorage.removeItem(k))}catch(e){}}
 // Calculations lives in the POS BACK OFFICE rail (posS.sec==='calcs'), with
 // Staff and Job rates — not on the top tab bar. The back office is where the
 // numbers that run the business get set. 🧾 Tips joined it 11/20/26 (Vinny),

@@ -62,5 +62,17 @@ ok('⛔ the login only stores the two keys it knows (never anything else the ser
 ok('⛔ the login screen only appears when the server says logins are set up (nobody locked out on day one)', /conf=r\.ok&&\(await r\.json\(\)\)\.configured===true\}catch\(e\)\{conf=false\}\n  if\(!conf\)return;/.test(src));
 ok('the password box is a real input (iPad Safari drops pastes into prompt())', /<input id="wt-login-pw" type="password"/.test(src) && !/prompt\([^)]*[Pp]assword/.test(src));
 
+{ const store = { ct_mail_key: 'm', ct_office_key: 'o', ct_mail_snap: '{}', ct_mail_labels: '{}', ct_kv_key: 'k', ct_sched_key: 's', wt_role: 'host' };
+  const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const blk = src.slice(src.indexOf("const TIPS='tips';"), src.indexOf('\n', src.indexOf('if(HOST){try{HOST_DROP_KEYS')));
+  new Function('localStorage', 'location', 'URLSearchParams', 'cfg', "const DASH='dashboard',XMAS='xmas';" + blk.replace("const TIPS='tips';", ''))(localStorage, { search: '' }, URLSearchParams, { panels });
+  ok('⛔ a host iPad throws away the Email key, the back-office key and the cached inboxes (it never shows the other mail)', !('ct_mail_key' in store) && !('ct_office_key' in store) && !('ct_mail_snap' in store) && !('ct_mail_labels' in store), store);
+  ok('…and keeps the two keys its tabs use', store.ct_kv_key === 'k' && store.ct_sched_key === 's'); }
+{ const store = { ct_mail_key: 'm', wt_role: 'owner' };
+  const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const blk = src.slice(src.indexOf("const TIPS='tips';"), src.indexOf('\n', src.indexOf('if(HOST){try{HOST_DROP_KEYS')));
+  new Function('localStorage', 'location', 'URLSearchParams', 'cfg', "const DASH='dashboard',XMAS='xmas';" + blk.replace("const TIPS='tips';", ''))(localStorage, { search: '' }, URLSearchParams, { panels });
+  ok('⛔ an owner device keeps its Email key', store.ct_mail_key === 'm'); }
+
 console.log(bad ? `\n${bad} FAILED` : '\nall ok');
 process.exit(bad ? 1 : 0);
