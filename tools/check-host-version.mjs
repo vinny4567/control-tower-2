@@ -44,7 +44,23 @@ ok('the phone bar uses the host list', /function phoneTabs\(\)\{\n  if\(HOST\)re
 
 const hm = JSON.parse(readFileSync(new URL('../manifest-host.json', import.meta.url), 'utf8'));
 ok('⛔ the host icon opens the HOST version: its manifest starts at ?host=1 (the icon ignores the address it was added from)', hm.start_url === './?host=1');
-ok('⛔ …and host mode offers that manifest before anything else runs', /<link rel="manifest" href="manifest\.json">\n[\s\S]{0,800}?<script>try\{var hq=new URLSearchParams\(location\.search\)\.get\('host'\);if\(hq==='1'\|\|\(hq!=='0'&&localStorage\.getItem\('wt_host'\)==='1'\)\)\{document\.querySelector\('link\[rel=manifest\]'\)\.href='manifest-host\.json'/.test(src));
+ok('⛔ …and host mode (by login, or the old switch) offers that manifest before anything else runs', /<link rel="manifest" href="manifest\.json">\n[\s\S]{0,800}?<script>try\{var hq=new URLSearchParams\(location\.search\)\.get\('host'\),hr=localStorage\.getItem\('wt_role'\);if\(hr\?hr==='host':\(hq==='1'\|\|localStorage\.getItem\('wt_host'\)==='1'\)\)\{document\.querySelector\('link\[rel=manifest\]'\)\.href='manifest-host\.json'/.test(src));
+
+// ── the login decides (Vinny 12/11: "that dictates which tabs show") ──
+function bootWith(store, search = '') {
+  const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  return new Function('localStorage', 'location', 'URLSearchParams', 'cfg',
+    "const DASH='dashboard',ONLINE='online',XMAS='xmas',SPEC='specials',MAIL='mailbox',DOCS='docs',WED='weddings',LIQ='liquor',BANK='banking';\n" +
+    block.replace("const TIPS='tips';", '') + '\nreturn {HOST,hostAllows};')(localStorage, { search }, URLSearchParams, { panels });
+}
+ok('⛔ logged in as host → the host version', bootWith({ wt_role: 'host' }).HOST === true);
+ok('⛔ logged in as host, ?host=0 does NOT turn it off any more (that was the way out)', bootWith({ wt_role: 'host' }, '?host=0').HOST === true && !bootWith({ wt_role: 'host' }, '?host=0').hostAllows('pos'));
+ok('⛔ logged in as owner → every tab, even on a device the old switch marked host', bootWith({ wt_role: 'owner', wt_host: '1' }).HOST === false && bootWith({ wt_role: 'owner' }, '?host=1').HOST === false);
+ok('no login yet → the old switch still works', bootWith({}, '?host=1').HOST === true && bootWith({}).HOST === false);
+ok('⛔ a host sign-out takes back the two keys the login gave', /function wtSignOut\(\)\{[\s\S]{0,200}if\(localStorage\.getItem\('wt_role'\)==='host'\)\{localStorage\.removeItem\('ct_kv_key'\);localStorage\.removeItem\('ct_sched_key'\)\}/.test(src));
+ok('⛔ the login only stores the two keys it knows (never anything else the server might send)', /for\(const k of \['ct_kv_key','ct_sched_key'\]\)if\(typeof keys\[k\]==='string'&&keys\[k\]\)localStorage\.setItem\(k,keys\[k\]\);/.test(src));
+ok('⛔ the login screen only appears when the server says logins are set up (nobody locked out on day one)', /conf=r\.ok&&\(await r\.json\(\)\)\.configured===true\}catch\(e\)\{conf=false\}\n  if\(!conf\)return;/.test(src));
+ok('the password box is a real input (iPad Safari drops pastes into prompt())', /<input id="wt-login-pw" type="password"/.test(src) && !/prompt\([^)]*[Pp]assword/.test(src));
 
 console.log(bad ? `\n${bad} FAILED` : '\nall ok');
 process.exit(bad ? 1 : 0);

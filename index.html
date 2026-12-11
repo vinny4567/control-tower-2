@@ -13,7 +13,7 @@
        never reached the icon, and the icon opened the full Tower (Vinny 12/11: "when i add all the keys
        it brings in all the other tabs"). In host mode the page offers the host manifest, whose start
        address carries ?host=1, so the icon itself opens the host version every time. -->
-  <script>try{var hq=new URLSearchParams(location.search).get('host');if(hq==='1'||(hq!=='0'&&localStorage.getItem('wt_host')==='1')){document.querySelector('link[rel=manifest]').href='manifest-host.json';var ht=document.querySelector('meta[name=apple-mobile-web-app-title]');if(ht)ht.content='WT Host';}}catch(e){}</script>
+  <script>try{var hq=new URLSearchParams(location.search).get('host'),hr=localStorage.getItem('wt_role');if(hr?hr==='host':(hq==='1'||localStorage.getItem('wt_host')==='1')){document.querySelector('link[rel=manifest]').href='manifest-host.json';var ht=document.querySelector('meta[name=apple-mobile-web-app-title]');if(ht)ht.content='WT Host';}}catch(e){}</script>
   <meta name="theme-color" content="#0a0b0f">
   <title>The Watch Tower</title>
   <style>
@@ -919,6 +919,7 @@
     <button class="icon-btn" onclick="forceUpdate()" title="Refresh — load the latest version">⟳</button>
     <button class="icon-btn" id="theme-btn" onclick="toggleTheme()" title="Toggle light/dark mode">☀️</button>
     <button class="icon-btn" id="wt-gear" onclick="openSettings()" title="Manage panels">⚙</button>
+    <button class="icon-btn" id="wt-signout" style="display:none" onclick="wtSignOut()" title="Sign out of this iPad">🔒</button>
   </div>
 </header>
 <div id="viewport"></div>
@@ -1035,8 +1036,16 @@ const TIPS='tips';
 // (panel 3, the Reservations Gmail through the scheduler), so the host iPad needs no new key: the
 // Control Tower and the Watch Tower share this origin's storage, and it already holds its keys.
 // ⚠️ Hiding tabs is not a lock. What a device can open is decided by the keys it holds.
-const HOST=(()=>{try{const q=new URLSearchParams(location.search).get('host');
-  if(q==='1')localStorage.setItem('wt_host','1');else if(q==='0')localStorage.removeItem('wt_host');
+// ── LOGIN (Vinny 12/11: "should we just setup a login" … "that dictates which tabs show"). The
+// password picks the role on the server (angelis-backend /api/wt/login, wt-login.js): owner = every
+// tab, host = the eight. The role is kept on the device as wt_role. Until both passwords are set in
+// Render the server answers configured:false and every device works as before, so nobody is locked
+// out on the day this ships. ?host=1 (the old switch) still marks a device that has no login yet;
+// ?host=0 is gone, because that was the way out of the host version.
+const WT_LOGIN_API='https://order.angeliscatering.com/api/wt/login';
+const WT_ROLE=(()=>{try{return localStorage.getItem('wt_role')||''}catch(e){return ''}})();
+const HOST=(()=>{try{if(WT_ROLE)return WT_ROLE==='host';
+  if(new URLSearchParams(location.search).get('host')==='1')localStorage.setItem('wt_host','1');
   return localStorage.getItem('wt_host')==='1'}catch(e){return false}})();
 const HOST_TABS=[DASH,1,2,3,4,7,8,XMAS];
 const HOST_PHONE_PINS=[DASH,3,4,1];
@@ -1215,7 +1224,51 @@ document.addEventListener('visibilitychange',()=>{
   }
 });
 if(HOST){try{document.body.classList.add('wt-host');document.getElementById('wt-gear').style.display='none';document.getElementById('wt-brand').textContent='The Watch Tower · Host';}catch(e){}}
-window.addEventListener('load',()=>{initGmail();try{ctSyncBadge()}catch(e){}});
+function wtLoginHTML(){
+  return `<div id="wt-login" style="position:fixed;inset:0;z-index:10000;background:var(--bg,#0a0b0f);display:flex;align-items:center;justify-content:center;padding:24px">
+    <form onsubmit="wtLogin(event)" style="width:100%;max-width:360px;display:flex;flex-direction:column;gap:14px;text-align:center">
+      <div class="brand" style="justify-content:center;font-size:18px">The Watch Tower</div>
+      <div style="color:var(--text-dim);font-size:15px">Enter the password for this iPad.</div>
+      <input id="wt-login-pw" type="password" autocomplete="current-password" placeholder="Password" style="font-size:20px;padding:14px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
+      <button type="submit" id="wt-login-go" class="cfg-btn" style="font-size:18px;padding:14px;font-weight:800">Sign in</button>
+      <div id="wt-login-msg" style="min-height:20px;color:#ff6b6b;font-size:14px"></div>
+    </form></div>`;
+}
+// Called only when this device has no role. If the server says logins are not set up yet, or
+// cannot be reached, the Tower opens as it always has.
+async function wtLoginGate(){
+  if(WT_ROLE)return;
+  let conf=false;
+  try{const r=await fetch(WT_LOGIN_API,{cache:'no-store'});conf=r.ok&&(await r.json()).configured===true}catch(e){conf=false}
+  if(!conf)return;
+  document.body.insertAdjacentHTML('beforeend',wtLoginHTML());
+  setTimeout(()=>{const i=document.getElementById('wt-login-pw');if(i)i.focus()},50);
+}
+async function wtLogin(ev){
+  if(ev)ev.preventDefault();
+  const pw=document.getElementById('wt-login-pw').value,msg=document.getElementById('wt-login-msg'),go=document.getElementById('wt-login-go');
+  if(!pw){msg.textContent='Type the password first.';return}
+  go.disabled=true;msg.textContent='Checking…';msg.style.color='var(--text-dim)';
+  try{
+    const r=await fetch(WT_LOGIN_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||(d.role!=='owner'&&d.role!=='host')){msg.style.color='#ff6b6b';msg.textContent=d.error==='wrong password'?'Wrong password.':(d.error||'Could not sign in.');go.disabled=false;return}
+    const keys=d.keys&&typeof d.keys==='object'?d.keys:{};
+    for(const k of ['ct_kv_key','ct_sched_key'])if(typeof keys[k]==='string'&&keys[k])localStorage.setItem(k,keys[k]);
+    localStorage.setItem('wt_role',d.role);
+    if(d.role==='owner')localStorage.removeItem('wt_host');
+    location.replace(location.pathname);
+  }catch(e){msg.style.color='#ff6b6b';msg.textContent='No connection — try again.';go.disabled=false}
+}
+// A host sign-out also takes back the two keys the login gave it, so the next person must log in.
+function wtSignOut(){
+  if(!confirm('Sign out of the Watch Tower on this iPad?'))return;
+  try{if(localStorage.getItem('wt_role')==='host'){localStorage.removeItem('ct_kv_key');localStorage.removeItem('ct_sched_key')}
+    localStorage.removeItem('wt_role');localStorage.removeItem('wt_host')}catch(e){}
+  location.replace(location.pathname);
+}
+if(WT_ROLE){try{document.getElementById('wt-signout').style.display=''}catch(e){}}
+window.addEventListener('load',()=>{wtLoginGate();initGmail();try{ctSyncBadge()}catch(e){}});
 
 // ── GMAIL MAILBOX TAB ─────────────────────────────────────────────
 let gmailTab={emails:null,loading:false,selectedId:null,selectedEmail:null,loadingDetail:false,composing:null,sendStatus:null};
