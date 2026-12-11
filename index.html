@@ -1847,13 +1847,25 @@ function mailNormSubj(x){x=String(x||'').toLowerCase().trim();while(/^(re|fw|fwd
 // Senders Vinny never wants to see (unsubscribe didn't take) — hidden from every
 // inbox list view. They still exist in Gmail/trash; this is display-level.
 const MAIL_BLOCKED_SENDERS=/pinterest/i;
+// A catering order arrives as one email PER COPY, sent seconds apart in the order DESK, CHEF, LINE
+// (then FERN with chafers) — each its own conversation. The row used to open the newest, which is
+// always LINE. Vinny 12/10: "i want the 1 copy that shows up in the email to be the desk copy not
+// the line". So an order row opens the OLDEST email of its newest burst (copies <=15s apart, at most
+// four), which is the DESK copy; the row shows that email's read/unread state.
+const MAIL_ORDER_COPIES=/^\s*new catering order\b/i;
 function mailGroupList(list){if(!Array.isArray(list))return list;
   list=list.filter(m=>!MAIL_BLOCKED_SENDERS.test(String(m.from||'')+' '+String(m.fromAddr||'')));
   const seen=new Map(),out=[];
   for(const m of list){const k=mailNormSubj(m.subject);
     const g=seen.get(k);
-    if(!g){const r={...m,_count:1};seen.set(k,r);out.push(r)}
-    else g._count++;}
+    if(!g){const r={...m,_count:1};seen.set(k,r);out.push(r);if(MAIL_ORDER_COPIES.test(String(m.subject||'')))r._burst={list:[m],open:true};}
+    else{g._count++;
+      const bu=g._burst;
+      if(bu&&bu.open){const prev=Date.parse(bu.list[bu.list.length-1].date),t=Date.parse(m.date);
+        if(bu.list.length<4&&isFinite(prev)&&isFinite(t)&&prev-t>=0&&prev-t<=15000)bu.list.push(m);else bu.open=false;}}}
+  for(const r of out){if(r._burst){const d=r._burst.list[r._burst.list.length-1];
+    if(d&&d!==r._burst.list[0]){r.uid=d.uid;r.unread=d.unread;r.starred=d.starred;}
+    delete r._burst;}}
   return out}
 function mailRowHTML(e,forTwoPane,folderOverride){const openFolder=folderOverride||mailx.folder;const who=openFolder==='sent'?('To: '+esc(e.to||e.toAddr||'(no recipient)')):esc(e.from||e.fromAddr||'(unknown)');return `<div class="gmail-row ${e.unread?'unread':''} ${forTwoPane&&String(mailx.selUid)===String(e.uid)?'selected':''}" onclick="openMailMsg('${e.uid}','${openFolder}')"><div class="gmail-row-top"><div class="gmail-row-sender">${e.unread?'<span class="unread-badge">New</span>':''}${who}</div><div class="gmail-row-time"><button class="gmail-star ${e.starred?'starred':''}" onclick="mailToggleStar('${e.uid}',event)" title="${e.starred?'Unstar':'Star'}">${e.starred?'★':'☆'}</button>${mailTime(e.date)}</div></div><div class="gmail-row-subject">${esc(e.subject)}${e._count>1?` <span class="gmail-thread-count">${e._count}</span>`:''}</div></div>`;}
 function mailCancelReply(){mailx.composing=false;mailx.sendStatus=null;mailx.attach=[];mailx.draft="";mailx.draftTo=null;if(activeTab===MAIL)renderViewport();}
