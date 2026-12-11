@@ -1,0 +1,18 @@
+{
+  "name": "Watch Tower Host",
+  "short_name": "WT Host",
+  "description": "The host version of the Watch Tower",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "start_url": "./?host=1",
+  "background_color": "#0a0b0f",
+  "theme_color": "#0a0b0f",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -8,6 +8,12 @@
   <meta name="apple-mobile-web-app-title" content="The Watch Tower">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="manifest" href="manifest.json">
+  <!-- HOST VERSION: an icon added to the Home Screen opens at the manifest's start_url, NOT the address
+       it was added from, and it keeps its own storage apart from Safari. So the ?host=1 typed in Safari
+       never reached the icon, and the icon opened the full Tower (Vinny 12/11: "when i add all the keys
+       it brings in all the other tabs"). In host mode the page offers the host manifest, whose start
+       address carries ?host=1, so the icon itself opens the host version every time. -->
+  <script>try{var hq=new URLSearchParams(location.search).get('host');if(hq==='1'||(hq!=='0'&&localStorage.getItem('wt_host')==='1')){document.querySelector('link[rel=manifest]').href='manifest-host.json';var ht=document.querySelector('meta[name=apple-mobile-web-app-title]');if(ht)ht.content='WT Host';}}catch(e){}</script>
   <meta name="theme-color" content="#0a0b0f">
   <title>The Watch Tower</title>
   <style>

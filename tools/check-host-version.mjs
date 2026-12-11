@@ -42,5 +42,9 @@ ok('no split screen in host mode', /return \{on:!HOST&&!!sp\.on,/.test(src));
 ok('no panel editor in host mode', /function openSettings\(\)\{if\(HOST\)return;/.test(src));
 ok('the phone bar uses the host list', /function phoneTabs\(\)\{\n  if\(HOST\)return hostTabs\(\);/.test(src) && /\(HOST\?HOST_PHONE_PINS:PHONE_PINS\)/.test(src));
 
+const hm = JSON.parse(readFileSync(new URL('../manifest-host.json', import.meta.url), 'utf8'));
+ok('⛔ the host icon opens the HOST version: its manifest starts at ?host=1 (the icon ignores the address it was added from)', hm.start_url === './?host=1');
+ok('⛔ …and host mode offers that manifest before anything else runs', /<link rel="manifest" href="manifest\.json">\n[\s\S]{0,800}?<script>try\{var hq=new URLSearchParams\(location\.search\)\.get\('host'\);if\(hq==='1'\|\|\(hq!=='0'&&localStorage\.getItem\('wt_host'\)==='1'\)\)\{document\.querySelector\('link\[rel=manifest\]'\)\.href='manifest-host\.json'/.test(src));
+
 console.log(bad ? `\n${bad} FAILED` : '\nall ok');
 process.exit(bad ? 1 : 0);
