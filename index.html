@@ -4,7 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- "black", not "black-translucent" (Vinny 12/11: "get rid of that blur at the top on the ipad"). With
+       translucent, the page runs up under the iPad's status bar and the iPad blurs whatever sits there
+       so the clock stays readable; that blur reached down over the brand and the tab row. A solid black
+       status bar keeps the page below it, so nothing is blurred. Takes effect when the icon is re-added. -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="The Watch Tower">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="manifest" href="manifest.json">
