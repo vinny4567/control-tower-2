@@ -40,6 +40,7 @@ function page({ active = 'docs', split = { on: true, panel: 'pos', pct: 50 }, se
     let cfg=cfgIn, activeTab=start;
     function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
     ${line('const SPLIT_MIN=')}
+    var HOST=false,HOST_PHONE_PINS=[]; function hostTabs(){return []}  // the host version is off here (check-host-version covers it)
     ${grab('saveCfg')} ${grab('phoneTabs')} ${grab('splitPanels')} ${grab('splitState')} ${grab('splitSave')} ${grab('splitTabs')} ${grab('splitFlush')}
     let _splitLastKey='';
     ${grab('renderSplit')} ${grab('splitSetPanel')}

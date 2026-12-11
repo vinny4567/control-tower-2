@@ -902,7 +902,7 @@
 </head>
 <body>
 <header id="app-header">
-  <div class="brand"><span>The Watch Tower</span><div class="live-dot"></div></div>
+  <div class="brand"><span id="wt-brand">The Watch Tower</span><div class="live-dot"></div></div>
   <div id="phone-title" class="phone-only"></div>
   <button class="tab-nav" id="tab-nav-l" onclick="tabScroll(-1)" title="Scroll tabs left">‹</button>
   <div class="tab-list" id="tab-list"></div>
@@ -912,7 +912,7 @@
       title="This computer has no sync key, so nothing it does reaches the other screens">⚠ Not syncing</button>
     <button class="icon-btn" onclick="forceUpdate()" title="Refresh — load the latest version">⟳</button>
     <button class="icon-btn" id="theme-btn" onclick="toggleTheme()" title="Toggle light/dark mode">☀️</button>
-    <button class="icon-btn" onclick="openSettings()" title="Manage panels">⚙</button>
+    <button class="icon-btn" id="wt-gear" onclick="openSettings()" title="Manage panels">⚙</button>
   </div>
 </header>
 <div id="viewport"></div>
@@ -1021,6 +1021,24 @@ const WED='weddings';
 const LIQ='liquor';
 const BANK='banking';
 const TIPS='tips';
+// ── HOST VERSION (Vinny 12/10: "i want the host version to have, dashboard, schedule, tipout,
+// reservations, catering, private party, calculator, xmas eve. And thats it"). It replaces the
+// old Control Tower on the host iPads. Turned on per device by opening the Tower once with ?host=1
+// (?host=0 turns it off). The host gets exactly these eight tabs, in the Control Tower's order;
+// no split screen, no ⚙ panel editor. Reservations is the SAME mailbox the Control Tower shows
+// (panel 3, the Reservations Gmail through the scheduler), so the host iPad needs no new key: the
+// Control Tower and the Watch Tower share this origin's storage, and it already holds its keys.
+// ⚠️ Hiding tabs is not a lock. What a device can open is decided by the keys it holds.
+const HOST=(()=>{try{const q=new URLSearchParams(location.search).get('host');
+  if(q==='1')localStorage.setItem('wt_host','1');else if(q==='0')localStorage.removeItem('wt_host');
+  return localStorage.getItem('wt_host')==='1'}catch(e){return false}})();
+const HOST_TABS=[DASH,1,2,3,4,7,8,XMAS];
+const HOST_PHONE_PINS=[DASH,3,4,1];
+const HOST_RES_PANEL={id:3,emoji:'📧',name:'Reservations',url:'',launcher:false};
+function panelById(id){return (cfg.panels||[]).find(x=>x.id===id)||(HOST&&id===3?HOST_RES_PANEL:null)}
+function hostTabs(){return HOST_TABS.map(id=>id===DASH?{id,emoji:'📊',name:'Dashboard'}:id===XMAS?{id,emoji:'🎄',name:'Xmas Eve'}:panelById(id))
+  .filter(Boolean).map(t=>({id:t.id,emoji:t.emoji||'🔗',name:t.name||'Panel'}))}
+function hostAllows(id){return !HOST||hostTabs().some(t=>t.id===id)}
 // Calculations lives in the POS BACK OFFICE rail (posS.sec==='calcs'), with
 // Staff and Job rates — not on the top tab bar. The back office is where the
 // numbers that run the business get set. 🧾 Tips joined it 11/20/26 (Vinny),
@@ -1033,6 +1051,7 @@ function tipsActive(){return activeTab===POS&&posS.sec===TIPS;}
 const CMD_API='https://jarvis-voicejarvis-voice.onrender.com/cmd';
 let cmdConsoleTimer=null;
 let cfg=loadCfg(),focused=null,editing=null,activeTab=EMBED!=null?EMBED:(cfg.activeTab||DASH);
+if(!hostAllows(activeTab))activeTab=DASH;
 if(EMBED!=null)cfg.split={on:false};   // a pane never opens a pane of its own
 
 // ── SCHEDULER TOKEN BRIDGE ─────────────────────────────────────────
@@ -1189,6 +1208,7 @@ document.addEventListener('visibilitychange',()=>{
     if(activeTab===DASH)fetchGmail();
   }
 });
+if(HOST){try{document.body.classList.add('wt-host');document.getElementById('wt-gear').style.display='none';document.getElementById('wt-brand').textContent='The Watch Tower · Host';}catch(e){}}
 window.addEventListener('load',()=>{initGmail();try{ctSyncBadge()}catch(e){}});
 
 // ── GMAIL MAILBOX TAB ─────────────────────────────────────────────
@@ -6152,7 +6172,14 @@ function tabBarInit(){const el=document.getElementById('tab-list');if(!el||el._w
   el.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.preventDefault();el.scrollLeft+=e.deltaY}},{passive:false});
   el.addEventListener('scroll',tabNavSync);
   window.addEventListener('resize',tabNavSync);}
+// The host's bar: its eight tabs and nothing else (no ▥ split, no ＋).
+function renderHostTabs(list){
+  list.innerHTML=hostTabs().map(t=>`<div class="tab ${activeTab===t.id?'active':''}" onclick="switchTab(${typeof t.id==='number'?t.id:`'${t.id}'`})">${esc(t.emoji+' '+t.name)}</div>`).join('');
+  tabBarInit();renderPhoneBar();
+  setTimeout(()=>{const a=document.querySelector('#tab-list .tab.active:not(.tab-split)');if(a&&a.scrollIntoView)a.scrollIntoView({block:'nearest',inline:'nearest'});tabNavSync()},30);
+}
 function renderTabs(){const list=document.getElementById('tab-list');
+  if(HOST)return renderHostTabs(list);
   // ▥ SPLIT SITS FIRST, ahead of Dashboard (Vinny, 11/8/26). It is an action, not a
   // destination, and parked at the far end of eleven tabs it scrolled out of reach —
   // the one button you want without hunting for it. The ＋ stays at the end.
@@ -6173,6 +6200,7 @@ function renderTabs(){const list=document.getElementById('tab-list');
 const PHONE_LS='watch_tower_phone';
 const PHONE_PINS=[DASH,MAIL,1,'pos'];   // 1 = the Schedule panel; change these four to change the bar
 function phoneTabs(){
+  if(HOST)return hostTabs();
   const out=[{id:DASH,emoji:'📊',name:'Dashboard'},{id:MAIL,emoji:'📧',name:'Email'},{id:DOCS,emoji:'📝',name:'Docs'}];
   cfg.panels.forEach(p=>{out.push({id:p.id,emoji:p.emoji||'🔗',name:p.name||'Panel'});if(p.id===4)out.push({id:WED,emoji:'💍',name:'Weddings'});});
   return out.concat([{id:LIQ,emoji:'🥃',name:'Liquor'},{id:BANK,emoji:'🏦',name:'Banking'},{id:POS,emoji:'🍽️',name:'POS'},{id:XMAS,emoji:'🎄',name:'Xmas Eve'},{id:SPEC,emoji:'🍝',name:'Specials'},{id:ONLINE,emoji:'🤖',name:'Jarvis'}]);
@@ -6180,7 +6208,7 @@ function phoneTabs(){
 function renderPhoneBar(){
   const bar=document.getElementById('phone-bar'),more=document.getElementById('phone-more'),title=document.getElementById('phone-title');
   if(!bar||!more||!title)return;
-  const all=phoneTabs(),pins=PHONE_PINS.map(id=>all.find(t=>t.id===id)).filter(Boolean),rest=all.filter(t=>!pins.includes(t));
+  const all=phoneTabs(),pins=(HOST?HOST_PHONE_PINS:PHONE_PINS).map(id=>all.find(t=>t.id===id)).filter(Boolean),rest=all.filter(t=>!pins.includes(t));
   const arg=id=>typeof id==='number'?id:`'${id}'`;
   const go=t=>`togglePhoneMore(false);if(activeTab!==${arg(t.id)})switchTab(${arg(t.id)})`;
   bar.innerHTML=pins.map(t=>`<button class="pb-btn ${t.id===activeTab?'active':''}" onclick="${go(t)}"><span class="pb-ico">${esc(String(t.emoji))}</span><span>${esc(String(t.name))}</span></button>`).join('')
@@ -7883,7 +7911,7 @@ function renderViewport(){
    const tops=keep.map(s=>{const e=vp.querySelector(s);return e?e.scrollTop:0});
    vp.innerHTML=dashboardHTML();
    keep.forEach((s,i)=>{if(!tops[i])return;const e=vp.querySelector(s);if(e)e.scrollTop=tops[i]});
-   return}const p=cfg.panels.find(x=>x.id===activeTab);if(!p){document.getElementById('viewport').innerHTML='';return}document.getElementById('viewport').innerHTML=bodyHTML(p);if(activeTab===3)restoreGmailListScroll()}
+   return}if(!hostAllows(activeTab)){activeTab=DASH;renderViewport();return}const p=panelById(activeTab);if(!p){document.getElementById('viewport').innerHTML='';return}document.getElementById('viewport').innerHTML=bodyHTML(p);if(activeTab===3)restoreGmailListScroll()}
 
 // ── POS TAB: the Angeli's POS back office ──────────────────────────
 // Four sections, and they do NOT all need the mini:
@@ -20387,7 +20415,7 @@ function calcHTML(){
 const SPLIT_MIN=24, SPLIT_MAX=78;   // percent, so neither pane can be squeezed to nothing
 function splitState(){
   const sp=cfg.split||{};
-  return {on:!!sp.on, panel:sp.panel, pct:Math.min(SPLIT_MAX,Math.max(SPLIT_MIN,+sp.pct||50))};
+  return {on:!HOST&&!!sp.on, panel:sp.panel, pct:Math.min(SPLIT_MAX,Math.max(SPLIT_MIN,+sp.pct||50))};
 }
 function splitPanels(){return (cfg.panels||[]).filter(p=>!p.launcher&&p.url);}
 // Everything the pane can show: every tab on the bar, in bar order (phoneTabs is that list).
@@ -20498,6 +20526,7 @@ function splitReload(){const f=document.querySelector('#viewport2 iframe');if(f)
   document.addEventListener('pointercancel',end);
 })();
 function switchTab(id){
+  if(!hostAllows(id))id=DASH;
   if(activeTab===DOCS&&id!==DOCS)docsFlush();
   if(activeTab===WED&&id!==WED)wedFlush();
   activeTab=id;cfg.activeTab=id;saveCfg();renderAll();
@@ -20511,6 +20540,7 @@ function switchTab(id){
 // because nothing ever asked for it. Every tab had the same hole; POS is just where it is
 // most visible, since the others mostly show something stale rather than nothing.
 function loadTabData(id){
+  if(id===3&&HOST&&typeof gmailValid==='function'&&gmailValid()&&!gmailTab.loading)loadGmailTab();
   if(id===DASH){loadCateringOrders();loadLiveOrders();}
   if(id===WED){wed.view='list';wedFetchFeed();wedPullSync();wedMetaPull();}
   if(id===LIQ){liqPull();}
@@ -20758,7 +20788,7 @@ function setCtKeys(){
   document.body.appendChild(wrap);
   const first=wrap.querySelector('input[data-key]'); if(first)first.focus();
 }
-function openSettings(){draft=cfg.panels.map(p=>({...p}));renderEditList();renderGmailStatus();stampBuild();
+function openSettings(){if(HOST)return;draft=cfg.panels.map(p=>({...p}));renderEditList();renderGmailStatus();stampBuild();
   const ks=document.getElementById('ct-keys-state');
   if(ks){const m=ctKeysMissing();ks.textContent=m.length?('missing: '+m.join(', ')):'all set on this device';ks.style.color=m.length?'#ff6b6b':'var(--text-muted)';}document.getElementById('overlay').classList.add('open')}
 function renderGmailStatus(){

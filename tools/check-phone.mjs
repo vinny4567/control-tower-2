@@ -30,6 +30,7 @@ function page({ stored, active = 'dashboard', panels } = {}) {
     function switchTab(id){calls.sw.push(id);activeTab=id;renderPhoneBar()}
     ${line('const PHONE_LS=')}
     ${line('const PHONE_PINS=')}
+    var HOST=false,HOST_PHONE_PINS=[]; function hostTabs(){return []}  // the host version is off here (check-host-version covers it)
     ${grab('phoneTabs')} ${grab('renderPhoneBar')} ${grab('togglePhoneMore')} ${grab('applyPhone')} ${grab('togglePhone')}
     return {boot(){${boot}},renderPhoneBar,togglePhone,togglePhoneMore,PHONE_PINS,click:(h)=>eval(h)};`)(
     { getElementById: (id) => els[id], body }, { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, calls,
