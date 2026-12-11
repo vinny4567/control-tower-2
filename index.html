@@ -9996,6 +9996,12 @@ function posAddFromInput(enc){
 // "12.5%" survives as 1250 rather than being rounded to 12 or 13. Blank clears it back
 // to not-set, which is the only honest way to say "nobody has decided this yet" — a 0
 // would read as a discount that takes nothing off, which is a different statement.
+// The register's ceiling for a discount, in cents, or null when it has none.
+function posDiscMax(id){
+  const d=((posS.cat&&posS.cat.discounts)||[]).find(x=>x.id===id);
+  const m=d?Number(d.max):NaN;
+  return d&&d.max!=null&&isFinite(m)&&m>0?m:null;
+}
 function posSetDiscRate(id,kind,str){
   const raw=String(str).replace(/[^0-9.]/g,'');
   if(!raw){delete posDiscRates[id];}
@@ -10005,6 +10011,11 @@ function posSetDiscRate(id,kind,str){
     // A percentage over 100 takes more off than the check is worth. Refuse rather than
     // store it — this is the field where a stray digit writes off a table.
     if(kind==='percent'&&n>100){alert('A percentage discount cannot be more than 100%.');return;}
+    // ⚠️ MONEY (12/10): a discount's CEILING from the register ("max", in cents — Birthday is a
+    // dollar amount up to $6.95, Vinny 11/8). The register refuses more anyway; refusing it here
+    // means the box never shows a figure the check will not actually take off.
+    const mx=posDiscMax(id);
+    if(kind==='amount'&&mx!=null&&Math.round(n*100)>mx){alert('This discount is at most $'+(mx/100).toFixed(2)+'.');posKeepScroll(()=>{posRedraw();});return;}
     posDiscRates[id]=Math.round(n*100);
   }
   kvPush('ct_pos_disc_rates',posDiscRates,Date.now());
@@ -14648,7 +14659,7 @@ function posDiscountsHTML(){
           border:1px solid ${entered?'#22c55e':'var(--border)'};
           background:${entered?'rgba(34,197,94,0.10)':'var(--surface2)'};
           color:${v!=null?(entered?'#22c55e':'var(--text)'):'#f59e0b'}">
-      <span style="color:var(--text-muted);font-size:13px">${d.kind==='percent'?'%':''}</span></span>`;
+      <span style="color:var(--text-muted);font-size:13px">${d.kind==='percent'?'%':''}</span>${d.kind==='amount'&&posDiscMax(d.id)!=null?`<span style="color:var(--text-muted);font-size:11px;white-space:nowrap">up to $${(posDiscMax(d.id)/100).toFixed(2)}</span>`:''}</span>`;
   };
   const row=d=>{
     const gone=!d.__new&&posDiscDeleted(d);
