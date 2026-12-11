@@ -40,6 +40,7 @@ function world(kinds = {}) {
     ${grabLine('posGroupKey')}
     ${grabLine('posCutsFor')}
     ${grabArrow2('posAddedTo')}
+    ${grab('posWithPct')}
     ${grab('posGroupKind')}${grab('posKindFlags')}${grab('posSetGroupKind')}${grab('posGroupKindHTML')}
     ${grab('posResolveGroup')}${grab('posBuildGroups')}
     ctx.kind=posGroupKind;ctx.set=posSetGroupKind;ctx.html=posGroupKindHTML;ctx.resolve=posResolveGroup;ctx.build=posBuildGroups;ctx.kinds=()=>posGroupKinds;

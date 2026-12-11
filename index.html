@@ -9614,7 +9614,17 @@ const posRerouted=(r)=>Object.prototype.hasOwnProperty.call(posRouting,r.key);
 // condiment on a letter page are different things that happened to share a spelling.
 // Older saves hold strings, so they are read as a free choice.
 const posAddedTo=(k)=>(posGroupMods[String(k)]||[]).map(
-  m=>typeof m==='string'?{name:m,cents:0}:{name:m.name,cents:m.cents||0});
+  m=>typeof m==='string'?{name:m,cents:0}:posWithPct({name:m.name,cents:m.cents||0},m.pctOfItem));
+// ⚠️ MONEY (12/10): A CHOICE PRICED AS A PERCENT OF THE ITEM. The register's $DOUBLE (Liquor
+// add-ons) is { pctOfItem: 100 } — a double costs what the drink costs — and has NO cents.
+// Publishing it as {name, cents:0} rang a double at $0. So a choice keeps its pctOfItem all the
+// way to the publish, through renames and copies. One rule decides: a typed price above $0 is
+// a FIXED price and replaces the percent (it is what Vinny chose); $0 / blank keeps the percent.
+function posWithPct(o,pct){
+  const n=Number(pct);
+  if(!(o.cents>0)&&pct!=null&&isFinite(n)&&n>0)o.pctOfItem=n;
+  return o;
+}
 const posAttachOf=(k)=>posGroupAttach[String(k)]||{cats:[],items:[]};
 function posSaveGroups(){
   kvPush('ct_pos_group_mods',posGroupMods,Date.now());
@@ -9680,9 +9690,10 @@ function posDuplicateGroup(encKey){
   let items=[
     ...((g.choices||[]).filter(o=>!cuts.includes(o.name)).map(o=>{
       const e=edits[o.name];
-      return {sort:o.name,name:e?e.name:o.name,cents:(e?e.cents:o.cents)||0};
+      return posWithPct({sort:o.name,name:e?e.name:o.name,cents:(e?e.cents:o.cents)||0},
+        e&&e.pctOfItem!=null?e.pctOfItem:o.pctOfItem);
     })),
-    ...posAddedTo(k).map(m=>({sort:m.name,name:m.name,cents:m.cents||0})),
+    ...posAddedTo(k).map(m=>posWithPct({sort:m.name,name:m.name,cents:m.cents||0},m.pctOfItem)),
   ];
   const order=posChoiceOrder[String(k)]||null;
   if(order){
@@ -9692,7 +9703,7 @@ function posDuplicateGroup(encKey){
   const n=posNewGroups.reduce((m,x)=>Math.max(m,Number(String(x.key).split(':')[1]||0)),0)+1;
   const nk='new:'+n;
   posNewGroups.push({key:nk,name:name.trim(),required:!!g.required});
-  if(items.length)posGroupMods[nk]=items.map(x=>({name:x.name,cents:x.cents}));
+  if(items.length)posGroupMods[nk]=items.map(x=>posWithPct({name:x.name,cents:x.cents},x.pctOfItem));
   posSaveGroups();
   alert(`“${name.trim()}” created with ${items.length} choice${items.length===1?'':'s'} at the same prices.\n\n`+
         `It is NOT on any item yet — put it on the ones it belongs to, or the register will never ask it.`);
@@ -9950,7 +9961,8 @@ function posAddFromInput(enc){
     const at=list.findIndex(m=>(typeof m==='string'?m:m.name)===edit.name);
     if(at>=0){
       // One added here — change it where it sits, so it keeps its place in the row.
-      list[at]={name:typed,cents};
+      const wasM=list[at];
+      list[at]=posWithPct({name:typed,cents},wasM&&typeof wasM==='object'?wasM.pctOfItem:null);
       posGroupMods[k]=list;
     }else{
       // One the register already has. Recorded as a CHANGE to that choice, not as a
@@ -10929,9 +10941,10 @@ function posResolveGroup(g){
   let items=[
     ...(g.choices||[]).filter(c=>!cuts.includes(c.name)).map(c=>{
       const e=edits[c.name];
-      return { key:c.name, name:e?e.name:c.name, cents:(e?e.cents:c.cents)||0 };
+      return posWithPct({ key:c.name, name:e?e.name:c.name, cents:(e?e.cents:c.cents)||0 },
+        e&&e.pctOfItem!=null?e.pctOfItem:c.pctOfItem);
     }),
-    ...posAddedTo(k).map(m=>({ key:m.name, name:m.name, cents:m.cents||0 })),
+    ...posAddedTo(k).map(m=>posWithPct({ key:m.name, name:m.name, cents:m.cents||0 },m.pctOfItem)),
   ];
   if(order){
     const at=(x)=>{const i=order.indexOf(x.key);return i<0?9999:i};
@@ -10941,7 +10954,7 @@ function posResolveGroup(g){
     key:k,
     name:posGroupNames[k]||g.name,
     required:!!g.required, ...posKindFlags(k,g), screen:g.screen||null,
-    choices:items.map(x=>({name:x.name,cents:x.cents})),
+    choices:items.map(x=>posWithPct({name:x.name,cents:x.cents},x.pctOfItem)),
   };
 }
 
@@ -11700,6 +11713,8 @@ function posGroupModsHTML(g){
   const k=posGroupKey(g);
   const enc=posEnc(k);
   const added=posAddedTo(k);
+  // A percent-of-item choice ($DOUBLE) shows what it really charges, not a blank price.
+  const pctTag=(n)=>`<span style="opacity:.85" title="charges this percent of the item it is on"> +${n}% of item</span>`;
   const money=(x)=>x?`<span style="opacity:.85"> +$${(x/100).toFixed(2)}</span>`:'';
 
   const cuts=posCutsFor(k);
@@ -11733,14 +11748,14 @@ function posGroupModsHTML(g){
   const chip=(x)=>{
     if(x.own){
       const {orig,e}=x;
-      const ch=e?{name:e.name,cents:e.cents}:orig;
+      const ch=e?posWithPct({name:e.name,cents:e.cents},e.pctOfItem!=null?e.pctOfItem:orig.pctOfItem):orig;
       return `<span data-ch="${posEnc(orig.name)}"
         style="display:inline-flex;align-items:center;gap:5px;font-size:13px;
         padding:3px 5px 3px 9px;border-radius:7px;touch-action:none;
         background:var(--surface2);border:1px solid var(--border);color:var(--text);${ring(orig.name)}">
         <span onpointerdown="posDragChoice(event,'${enc}')"
           onclick="posEditChoice('${enc}','${posEnc(orig.name)}',${ch.cents||0})"
-          title="drag to reorder · click to edit" style="cursor:grab">${esc(ch.name)}${money(ch.cents)}</span>
+          title="drag to reorder · click to edit" style="cursor:grab">${esc(ch.name)}${ch.pctOfItem?pctTag(ch.pctOfItem):money(ch.cents)}</span>
         <button onclick="posCutChoice('${enc}','${posEnc(orig.name)}')"
           title="take this choice out of the group"
           style="border:none;background:transparent;color:var(--text-muted);
@@ -11752,7 +11767,7 @@ function posGroupModsHTML(g){
       border-radius:7px;touch-action:none;background:var(--surface2);border:1px solid var(--border);color:var(--text);${ring(m.name)}">
       <span onpointerdown="posDragChoice(event,'${enc}')"
         onclick="posEditChoice('${enc}','${posEnc(m.name)}',${m.cents||0})"
-        title="drag to reorder · click to edit" style="cursor:grab">${esc(m.name)}${money(m.cents)}</span>
+        title="drag to reorder · click to edit" style="cursor:grab">${esc(m.name)}${m.pctOfItem?pctTag(m.pctOfItem):money(m.cents)}</span>
       <button onclick="posRemoveGroupMod('${enc}','${posEnc(m.name)}')" title="remove"
         style="border:none;background:transparent;color:var(--text-muted);cursor:pointer;font-size:15px;line-height:1;padding:0 2px">×</button></span>`;
   };
