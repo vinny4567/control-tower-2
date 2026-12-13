@@ -386,6 +386,11 @@
     .gmail-live{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-muted);margin-left:8px;font-weight:500}
     .gmail-live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent2);box-shadow:0 0 6px var(--accent2);animation:livepulse 1.6s ease-in-out infinite}
     @keyframes livepulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.85)}}
+    /* Reservations search (restored from the Control Tower, 12/13) */
+    .gmail-search{flex:1 1 200px;min-width:140px;height:34px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font-size:13px;outline:none;-webkit-appearance:none;appearance:none}
+    .gmail-search:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(108,99,255,.18)}
+    .gmail-search::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;width:16px;height:16px;background:var(--text-dim);mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M18.3 5.71L12 12.01l-6.29-6.3L4.29 7.12 10.59 13.42l-6.3 6.29 1.41 1.42L12 14.83l6.3 6.3 1.41-1.42-6.29-6.29 6.29-6.3z'/></svg>") center/contain no-repeat;-webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M18.3 5.71L12 12.01l-6.29-6.3L4.29 7.12 10.59 13.42l-6.3 6.29 1.41 1.42L12 14.83l6.3 6.3 1.41-1.42-6.29-6.29 6.29-6.3z'/></svg>") center/contain no-repeat;cursor:pointer}
+    body.phone .gmail-search{font-size:16px!important}
     .panel{display:flex;flex-direction:column;background:var(--bg);overflow:hidden;min-width:0;min-height:0}
     .panel.is-fullscreen{position:fixed;top:var(--header-h);left:0;right:0;bottom:env(safe-area-inset-bottom,0);z-index:50}
     .panel-header{height:var(--ph-h);background:var(--ph-bg);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 6px 0 10px;gap:4px;flex-shrink:0;user-select:none}
@@ -1480,7 +1485,9 @@ async function loadGmailTab(){
     gmailTab.emails=results.filter(Boolean);
   }catch(e){console.error('gmail tab fetch',e)}
   gmailTab.loading=false;
-  if(activeTab===3)renderViewport();
+  if(activeTab!==3)return;
+  if(document.getElementById('gmail-list-rows')&&document.activeElement&&document.activeElement.id==='gmail-filter'){renderGmailListRows();updateGmailListCount();return}
+  renderViewport();
 }
 async function selectEmail(id){
   gmailTab.selectedId=id;gmailTab.selectedEmail=null;gmailTab.loadingDetail=true;gmailTab.composing=null;gmailTab.sendStatus=null;
@@ -1592,13 +1599,61 @@ function gmailMailboxHTML(){
     <div class="gmail-detail-pane">${gmailTab.selectedEmail?gmailDetailHTML(false):gmailTab.loadingDetail?'<div class="gmail-loading">Loading email…</div>':'<div class="gmail-empty-detail">Select an email to read</div>'}</div>
   </div></div>`;
 }
+let gmailFilter='';
+function _gmailMatches(e,q){
+  if(!q)return true;
+  q=q.toLowerCase();
+  return (e.sender||'').toLowerCase().includes(q)
+    ||(e.from||'').toLowerCase().includes(q)
+    ||(e.subject||'').toLowerCase().includes(q)
+    ||(e.snippet||'').toLowerCase().includes(q);
+}
+function _gmailRowHTML(e,forTwoPane){
+  return `<div class="gmail-row ${e.unread?'unread':''} ${forTwoPane&&gmailTab.selectedId===e.id?'selected':''}" onclick="selectEmail('${e.id}')"><div class="gmail-row-top"><div class="gmail-row-sender">${e.unread?'<span class="unread-badge">New</span>':''}${esc(e.sender)}</div><div class="gmail-row-time"><button class="gmail-star ${e.starred?'starred':''}" onclick="toggleStar('${e.id}',event)" title="${e.starred?'Unstar (mark as not responded)':'Star (mark as responded)'}">${e.starred?'★':'☆'}</button>${e.time}</div></div><div class="gmail-row-subject">${esc(e.subject)}</div><div class="gmail-row-snippet">${esc(e.snippet)}</div></div>`;
+}
+// Called by the search input's oninput — updates ONLY the row list, never the toolbar
+// (so the input element itself is never replaced and keeps keyboard focus).
+function setGmailFilter(q){
+  gmailFilter=q||'';
+  renderGmailListRows();
+  updateGmailListCount();
+}
+function renderGmailListRows(){
+  const host=document.getElementById('gmail-list-rows');
+  if(!host)return;
+  const forTwoPane=!!document.querySelector('.gmail-list-pane');
+  const list=(gmailTab.emails||[]).filter(e=>_gmailMatches(e,gmailFilter));
+  if(!list.length){
+    host.innerHTML=`<div class="gmail-empty">${gmailFilter?`No matches for "${esc(gmailFilter)}".`:'No emails in inbox.'}</div>`;
+    return;
+  }
+  host.innerHTML=list.map(e=>_gmailRowHTML(e,forTwoPane)).join('');
+}
+function updateGmailListCount(){
+  const el=document.getElementById('gmail-unread-count');
+  if(!el)return;
+  const unread=(gmailTab.emails||[]).filter(e=>e.unread).length;
+  const total=(gmailTab.emails||[]).length;
+  const matching=(gmailTab.emails||[]).filter(e=>_gmailMatches(e,gmailFilter)).length;
+  // No leading " · " now that the "Inbox" label is gone — the count stands on its own
+  if(gmailFilter){
+    el.innerHTML=`<span style="color:var(--text-dim);margin-right:8px">${matching} of ${total}</span>`;
+  }else if(unread){
+    el.innerHTML=`<span style="color:var(--accent);margin-right:8px">${unread} new</span>`;
+  }else{
+    el.innerHTML='';
+  }
+}
 function gmailListHTML(forTwoPane){
   if(gmailTab.emails===null)return `<div class="gmail-toolbar"><span class="gmail-title">Inbox</span></div><div class="gmail-loading">Loading inbox…</div>`;
-  if(gmailTab.emails.length===0)return `<div class="gmail-toolbar"><span class="gmail-title">Inbox</span><button class="gmail-refresh" onclick="loadGmailTab()">⟳</button></div><div class="gmail-empty">No emails in inbox.</div>`;
-  const unread=gmailTab.emails.filter(e=>e.unread).length;
-  const user=gmailUserEmail?`<span class="gmail-user" title="${esc(gmailUserEmail)}">${esc(gmailUserEmail)}</span>`:'';
-  const rows=gmailTab.emails.map(e=>`<div class="gmail-row ${e.unread?'unread':''} ${forTwoPane&&gmailTab.selectedId===e.id?'selected':''}" onclick="selectEmail('${e.id}')"><div class="gmail-row-top"><div class="gmail-row-sender">${e.unread?'<span class="unread-badge">New</span>':''}${esc(e.sender)}</div><div class="gmail-row-time"><button class="gmail-star ${e.starred?'starred':''}" onclick="toggleStar('${e.id}',event)" title="${e.starred?'Unstar (mark as not responded)':'Star (mark as responded)'}">${e.starred?'★':'☆'}</button>${e.time}</div></div><div class="gmail-row-subject">${esc(e.subject)}</div><div class="gmail-row-snippet">${esc(e.snippet)}</div></div>`).join('');
-  return `<div class="gmail-toolbar"><span class="gmail-title">Inbox${unread?` · <span style="color:var(--accent)">${unread} new</span>`:''}<span class="gmail-live" title="Auto-checks for new mail every 5 seconds">live</span></span>${user}<button class="gmail-refresh" onclick="loadGmailTab()" title="Refresh">⟳</button></div><div class="gmail-list-tab">${rows}</div>`;
+  // Same toolbar as the Control Tower's Reservations tab: count + live + SEARCH + refresh (12/13: the
+  // Watch Tower had an older copy with no search box). The input is never rebuilt while typing.
+  const toolbar=`<div class="gmail-toolbar"><span class="gmail-title"><span id="gmail-unread-count"></span><span class="gmail-live" title="Auto-checks for new mail every few seconds">live</span></span><input id="gmail-filter" class="gmail-search" type="search" placeholder="Search inbox…" value="${esc(gmailFilter)}" oninput="setGmailFilter(this.value)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="gmail-refresh" onclick="loadGmailTab()" title="Refresh">⟳</button></div>`;
+  if(gmailTab.emails.length===0)return `${toolbar}<div class="gmail-empty">No emails in inbox.</div>`;
+  const list=gmailTab.emails.filter(e=>_gmailMatches(e,gmailFilter));
+  const rowsHtml=list.length?list.map(e=>_gmailRowHTML(e,forTwoPane)).join(''):`<div class="gmail-empty">${gmailFilter?`No matches for "${esc(gmailFilter)}".`:'No emails in inbox.'}</div>`;
+  setTimeout(updateGmailListCount,0);
+  return `${toolbar}<div class="gmail-list-tab" id="gmail-list-rows">${rowsHtml}</div>`;
 }
 function gmailDetailHTML(forSinglePane){
   const e=gmailTab.selectedEmail;if(!e)return '';
