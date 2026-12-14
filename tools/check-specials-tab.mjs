@@ -339,7 +339,7 @@ ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start f
   B.spSaveRotation(B.spS.draft);
   ok('⛔ clearing them in the tab clears them on the dish (not left behind)', !('pc' in B.spS.db.items['app-crab-cakes']) && !('pname' in B.spS.db.items['app-crab-cakes']), B.spS.db.items['app-crab-cakes']);
 }
-ok('the row shows a Print class picker (default first) and a Print name box defaulting to the dish name', /<select id="sp-pc-\$\{sec\}-\$\{i\}" onchange="spPcSet\('\$\{sec\}',\$\{i\},this\.value\)"/.test(SRC) && /<option value=""\$\{r\.pc\?'':' selected'\}>Register default \(Main\)<\/option>/.test(SRC) && /<input id="sp-pn-\$\{sec\}-\$\{i\}"[^>]*placeholder="\$\{esc\(spChitPh\(r\)\)\}"[^>]*oninput="spDraftSet\('\$\{sec\}',\$\{i\},'chit',this\.value\)"/.test(SRC));
+ok('the row shows a Print class picker (default first) and a Print name box with no example text (Vinny 12/14: "take out the example text")', /<select id="sp-pc-\$\{sec\}-\$\{i\}" onchange="spPcSet\('\$\{sec\}',\$\{i\},this\.value\)"/.test(SRC) && /<option value=""\$\{r\.pc\?'':' selected'\}>Register default \(Main\)<\/option>/.test(SRC) && /<input id="sp-pn-\$\{sec\}-\$\{i\}"[^>]*oninput="spDraftSet\('\$\{sec\}',\$\{i\},'chit',this\.value\)"/.test(SRC) && !/<input id="sp-pn-[^>]*placeholder=/.test(SRC));
 
 // ── NOT ON THE REGISTER (Vinny 12/06: "forget wiring it up to be on the register i changed my mind on that") ──
 // The Specials tab writes ONLY ct_specials. Pinned on the module's CODE (comment lines stripped, so a

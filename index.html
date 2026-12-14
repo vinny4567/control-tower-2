@@ -19258,7 +19258,6 @@ function spRow(sec,item){const r=sec==='soups'?{name:item.name,price:spPrice(ite
 function spPcClean(pc){if(!Array.isArray(pc))return null;const o=[...new Set(pc.map(x=>String(x||'').trim()).filter(Boolean))];return o.length?o:null;}
 function spPname(v){return String(v==null?'':v).replace(/\s+/g,' ').trim().slice(0,SP_CHIT_MAX);}
 const SP_CHIT_MAX=40;
-const spChitPh=r=>String((r&&r.name)||'')||'same as the dish';   // the box shows the dish until a print name is typed
 function spPcOptions(){const out=[],seen=new Set(),add=(id,label,printers)=>{const k=[...printers].sort().join('|');if(!printers.length||seen.has(k))return;seen.add(k);out.push({id,label,printers});};
   for(const c of (spS.pcls||[]))if(c&&Array.isArray(c.printers))add(c.key,c.name,c.printers);
   for(const p of posPrinters())add('s'+p,p+' only',[p]);
@@ -19559,7 +19558,7 @@ function spMakeHTML(){const d=spDraft();if(!spS.pcls&&!spS.pclsBusy&&typeof KV_T
             ${r.pc&&!spPcOptions().some(o=>posSameSet(o.printers,r.pc))?`<option value="__keep" selected>${esc(r.pc.join(' + '))}</option>`:''}
           </select>
           <label style="font-size:12px;color:var(--text-dim);margin-left:6px">Print name</label>
-          <input id="sp-pn-${sec}-${i}" value="${esc(String(r.pname||''))}" maxlength="${SP_CHIT_MAX}" placeholder="${esc(spChitPh(r))}"${spNoFill} oninput="spDraftSet('${sec}',${i},'chit',this.value)" title="What the kitchen chit says. Empty = the dish as listed." style="${spFld};flex:1;min-width:150px">
+          <input id="sp-pn-${sec}-${i}" value="${esc(String(r.pname||''))}" maxlength="${SP_CHIT_MAX}"${spNoFill} oninput="spDraftSet('${sec}',${i},'chit',this.value)" title="What the kitchen chit says. Empty = the dish as listed." style="${spFld};flex:1;min-width:150px">
         </div>`}
       </div>`;};
     return `<div style="margin-top:16px">
