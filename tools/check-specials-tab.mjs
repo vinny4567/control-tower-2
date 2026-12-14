@@ -349,6 +349,10 @@ ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start f
 }
 ok('the row shows a Print class picker (default first) and a Print name box with no example text (Vinny 12/14: "take out the example text")', /<select id="sp-pc-\$\{sec\}-\$\{i\}" onchange="spPcSet\('\$\{sec\}',\$\{i\},this\.value\)"/.test(SRC) && /<option value=""\$\{r\.pc\?'':' selected'\}>Register default \(Main\)<\/option>/.test(SRC) && /<input id="sp-pn-\$\{sec\}-\$\{i\}"[^>]*oninput="spDraftSet\('\$\{sec\}',\$\{i\},'chit',this\.value\)"/.test(SRC) && !/<input id="sp-pn-[^>]*placeholder=/.test(SRC));
 
+// The print names the 4am switch puts on the register (kname) must survive a back-office publish
+// (Jarvis 12/14). The full proof RUNS in check-pos-kname.mjs; this pins the two publish lines.
+ok('⛔ the register publish carries kname on Specials items and on group choices', /added:\(posNewItems\|\|\[\]\)\.map\(i=>posKn\(\{cat:i\.cat,name:i\.name,cents:i\.cents\|\|0\},i\)\)/.test(SRC) && /choices:items\.map\(x=>posKn\(posWithPct\(\{name:x\.name,cents:x\.cents\},x\.pctOfItem\),x\)\)/.test(SRC));
+
 // ── NOT ON THE REGISTER (Vinny 12/06: "forget wiring it up to be on the register i changed my mind on that") ──
 // The Specials tab writes ONLY ct_specials. Pinned on the module's CODE (comment lines stripped, so a
 // comment naming a key can't pass or fail it), and mutant-proved below.

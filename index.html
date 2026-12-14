@@ -9319,7 +9319,7 @@ function posBuildLive(){
     base:(posS.cat&&posS.cat.generated_at)||null,   // which catalog snapshot these sit on
     items,
     deleted:(posDeletedItems||[]).slice(),
-    added:(posNewItems||[]).map(i=>({cat:i.cat,name:i.name,cents:i.cents||0})),
+    added:(posNewItems||[]).map(i=>posKn({cat:i.cat,name:i.name,cents:i.cents||0},i)),
     // Mod groups travel now — their choices, their names, and what they are attached
     // to. The register applies them over its built-in menu the same way it does a price.
     ...posBuildGroups(),
@@ -9779,12 +9779,20 @@ const posRerouted=(r)=>Object.prototype.hasOwnProperty.call(posRouting,r.key);
 // condiment on a letter page are different things that happened to share a spelling.
 // Older saves hold strings, so they are read as a free choice.
 const posAddedTo=(k)=>(posGroupMods[String(k)]||[]).map(
-  m=>typeof m==='string'?{name:m,cents:0}:posWithPct({name:m.name,cents:m.cents||0},m.pctOfItem));
+  m=>typeof m==='string'?{name:m,cents:0}:posKn(posWithPct({name:m.name,cents:m.cents||0},m.pctOfItem),m));
 // ⚠️ MONEY (12/10): A CHOICE PRICED AS A PERCENT OF THE ITEM. The register's $DOUBLE (Liquor
 // add-ons) is { pctOfItem: 100 } — a double costs what the drink costs — and has NO cents.
 // Publishing it as {name, cents:0} rang a double at $0. So a choice keeps its pctOfItem all the
 // way to the publish, through renames and copies. One rule decides: a typed price above $0 is
 // a FIXED price and replaces the percent (it is what Vinny chose); $0 / blank keeps the percent.
+// ⚠️ THE KITCHEN NAME RIDES ALONG (12/14). The mini's 4am Specials switch writes `kname` (the short
+// name on the kitchen chit, typed in the Specials tab) onto a Specials item in ct_pos_new_items and
+// onto a rotating soup choice in ct_pos_group_mods; the mini's ticket prints kname || name. Every
+// place below that rebuilds an item or a choice as a fresh {name,cents} would quietly DROP it, and the
+// next back-office publish would wipe the print names the switch set. So kname is copied wherever an
+// item or choice is rebuilt — and dropped only when the choice is RENAMED by hand (it then names a
+// different dish).
+function posKn(o,src){const k=src&&typeof src==='object'&&typeof src.kname==='string'?src.kname.trim():'';if(k)o.kname=k;return o;}
 function posWithPct(o,pct){
   const n=Number(pct);
   if(!(o.cents>0)&&pct!=null&&isFinite(n)&&n>0)o.pctOfItem=n;
@@ -9858,7 +9866,7 @@ function posDuplicateGroup(encKey){
       return posWithPct({sort:o.name,name:e?e.name:o.name,cents:(e?e.cents:o.cents)||0},
         e&&e.pctOfItem!=null?e.pctOfItem:o.pctOfItem);
     })),
-    ...posAddedTo(k).map(m=>posWithPct({sort:m.name,name:m.name,cents:m.cents||0},m.pctOfItem)),
+    ...posAddedTo(k).map(m=>posKn(posWithPct({sort:m.name,name:m.name,cents:m.cents||0},m.pctOfItem),m)),
   ];
   const order=posChoiceOrder[String(k)]||null;
   if(order){
@@ -9868,7 +9876,7 @@ function posDuplicateGroup(encKey){
   const n=posNewGroups.reduce((m,x)=>Math.max(m,Number(String(x.key).split(':')[1]||0)),0)+1;
   const nk='new:'+n;
   posNewGroups.push({key:nk,name:name.trim(),required:!!g.required});
-  if(items.length)posGroupMods[nk]=items.map(x=>posWithPct({name:x.name,cents:x.cents},x.pctOfItem));
+  if(items.length)posGroupMods[nk]=items.map(x=>posKn(posWithPct({name:x.name,cents:x.cents},x.pctOfItem),x));
   posSaveGroups();
   alert(`“${name.trim()}” created with ${items.length} choice${items.length===1?'':'s'} at the same prices.\n\n`+
         `It is NOT on any item yet — put it on the ones it belongs to, or the register will never ask it.`);
@@ -10128,6 +10136,7 @@ function posAddFromInput(enc){
       // One added here — change it where it sits, so it keeps its place in the row.
       const wasM=list[at];
       list[at]=posWithPct({name:typed,cents},wasM&&typeof wasM==='object'?wasM.pctOfItem:null);
+      if(typed===edit.name)posKn(list[at],wasM);   // repriced: same dish, same kitchen name
       posGroupMods[k]=list;
     }else{
       // One the register already has. Recorded as a CHANGE to that choice, not as a
@@ -11117,10 +11126,11 @@ function posResolveGroup(g){
   let items=[
     ...(g.choices||[]).filter(c=>!cuts.includes(c.name)).map(c=>{
       const e=edits[c.name];
-      return posWithPct({ key:c.name, name:e?e.name:c.name, cents:(e?e.cents:c.cents)||0 },
+      const o=posWithPct({ key:c.name, name:e?e.name:c.name, cents:(e?e.cents:c.cents)||0 },
         e&&e.pctOfItem!=null?e.pctOfItem:c.pctOfItem);
+      return (!e||e.name===c.name)?posKn(o,c):o;
     }),
-    ...posAddedTo(k).map(m=>posWithPct({ key:m.name, name:m.name, cents:m.cents||0 },m.pctOfItem)),
+    ...posAddedTo(k).map(m=>posKn(posWithPct({ key:m.name, name:m.name, cents:m.cents||0 },m.pctOfItem),m)),
   ];
   if(order){
     const at=(x)=>{const i=order.indexOf(x.key);return i<0?9999:i};
@@ -11130,7 +11140,7 @@ function posResolveGroup(g){
     key:k,
     name:posGroupNames[k]||g.name,
     required:!!g.required, ...posKindFlags(k,g), screen:g.screen||null,
-    choices:items.map(x=>posWithPct({name:x.name,cents:x.cents},x.pctOfItem)),
+    choices:items.map(x=>posKn(posWithPct({name:x.name,cents:x.cents},x.pctOfItem),x)),
   };
 }
 
