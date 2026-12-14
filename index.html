@@ -19023,7 +19023,10 @@ function posHTML(){
 // `at` (newest wins) — never whole-blob, so the office and the iPad editing at the same time can't
 // wipe each other's dishes. Every pull merges and, if this device holds anything newer than the
 // store, pushes the merge back up (the same self-heal as the Liquor tab).
-//   item     {id, type:'app'|'entree'|'soup', name, desc, price:'28.95', sheetId?, retired?, src, at}
+//   item     {id, type:'app'|'entree'|'soup', name, desc, price:'28.95', pc?:['Main'], pname?, sheetId?, retired?, src, at}
+//            pc = the printers the dish routes to (a print class's printers, as ct_pos_routing stores
+//            them); missing = the register's default for an added item (Main). pname = the short name
+//            for the kitchen chit; missing/'' = the dish name. Apps + entrées only (12/14).
 //   rotation {id, from:'YYYY-MM-DD', to, label, apps:[{id,name,desc,price}], entrees:[…],
 //             soups:[{name,price}], at}
 // NOTHING IS EVER HARD-DELETED: a dish is retired (hidden from the pickers, still in its history).
@@ -19235,7 +19238,8 @@ function spBlankDraft(){return {rid:null,from:'',to:'',label:'',labelHand:false,
 function spDraft(){if(spS.draft)return spS.draft;try{const d=JSON.parse(localStorage.getItem('ct_specials_draft')||'null');if(d&&Array.isArray(d.apps))spS.draft=d;}catch(e){}
   if(!spS.draft)spS.draft=spBlankDraft();return spS.draft;}
 function spDraftSave(){try{localStorage.setItem('ct_specials_draft',JSON.stringify(spS.draft))}catch(e){}}
-function spDraftSet(sec,i,f,v){if(f==='dish')f='name';const d=spDraft();const row=d[sec]&&d[sec][i];if(!row)return;row[f]=v;spDraftSave();
+function spDraftSet(sec,i,f,v){if(f==='dish')f='name';const d=spDraft();const row=d[sec]&&d[sec][i];if(!row)return;
+  if(f==='chit'){const pn=spPname(v);if(pn)row.pname=pn;else delete row.pname;}else row[f]=v;spDraftSave();
   spS.review=false;spS.pdf=null;
   if(f==='price'){const el=document.getElementById('sp-dl-'+sec+'-'+i);if(el){const dv=spDelivery(v);el.textContent=dv?'delivery '+dv:(String(v).trim()?'not a price':'');el.style.color=dv?'var(--text-muted)':'#f87171';}}}
 function spDates(f,v){const d=spDraft();const was=spLabel(d.from,d.to);d[f]=v;
@@ -19244,7 +19248,26 @@ function spDates(f,v){const d=spDraft();const was=spLabel(d.from,d.to);d[f]=v;
   const el=document.getElementById('sp-label');if(el&&!d.labelHand)el.value=d.label;spRender();}
 function spLabelMatch(){const d=spDraft();d.label=spLabel(d.from,d.to);d.labelHand=false;spDraftSave();spS.review=false;spS.pdf=null;spRender();}
 function spLabelSet(v){const d=spDraft();d.label=v;d.labelHand=!!String(v).trim();spDraftSave();spS.review=false;spS.pdf=null;}
-function spRow(sec,item){const r=sec==='soups'?{name:item.name,price:spPrice(item.price)}:{name:item.name,desc:item.desc||'',price:spPrice(item.price)};if(item.id)r.id=item.id;return r;}
+function spRow(sec,item){const r=sec==='soups'?{name:item.name,price:spPrice(item.price)}:{name:item.name,desc:item.desc||'',price:spPrice(item.price)};if(item.id)r.id=item.id;
+  if(sec!=='soups'){const pc=spPcClean(item.pc),pn=spPname(item.pname);if(pc)r.pc=pc;if(pn)r.pname=pn;}return r;}
+// ── PRINT CLASS + PRINT NAME per dish (Vinny 12/14: "set the print classes and print names right from
+// here, then they can go right to the register"). The choices are the back office's own routing list
+// (posRouteOptions: the print classes built in the POS tab + each printer alone), read from
+// ct_pos_print_classes — never a list of our own. Stored as the PRINTERS, the way ct_pos_routing holds
+// a route, so a renamed class still matches. No route = the register's default for an added item.
+function spPcClean(pc){if(!Array.isArray(pc))return null;const o=[...new Set(pc.map(x=>String(x||'').trim()).filter(Boolean))];return o.length?o:null;}
+function spPname(v){return String(v==null?'':v).replace(/\s+/g,' ').trim().slice(0,SP_CHIT_MAX);}
+const SP_CHIT_MAX=40;
+const spChitPh=r=>String((r&&r.name)||'')||'same as the dish';   // the box shows the dish until a print name is typed
+function spPcOptions(){const out=[],seen=new Set(),add=(id,label,printers)=>{const k=[...printers].sort().join('|');if(!printers.length||seen.has(k))return;seen.add(k);out.push({id,label,printers});};
+  for(const c of (spS.pcls||[]))if(c&&Array.isArray(c.printers))add(c.key,c.name,c.printers);
+  for(const p of posPrinters())add('s'+p,p+' only',[p]);
+  return out;}
+const spPcLabel=pc=>{if(!pc)return 'Register default (Main)';const o=spPcOptions().find(x=>posSameSet(x.printers,pc));return o?o.label:pc.join(' + ');};
+function spPcSet(sec,i,id){const d=spDraft();const row=d[sec]&&d[sec][i];if(!row||sec==='soups'||id==='__keep')return;
+  const o=spPcOptions().find(x=>x.id===id);if(o)row.pc=[...o.printers];else delete row.pc;spDraftSave();spS.review=false;spS.pdf=null;}
+async function spPclsPull(){if(spS.pclsBusy)return;spS.pclsBusy=true;
+  try{const r=await kvGet('ct_pos_print_classes');if(!kvFailed(r)&&r&&Array.isArray(r.v)){spS.pcls=r.v;spRender();}}catch(e){}finally{spS.pclsBusy=false;}}
 function spAddPick(sec,el){const type={apps:'app',entrees:'entree',soups:'soup'}[sec];const v=String(el.value||'').trim();if(!v)return;
   const all=Object.values((spS.db&&spS.db.items)||{}).filter(i=>i&&!i.retired);
   const it=all.find(i=>i.type===type&&spNorm(i.name)===spNorm(v))||all.find(i=>spNorm(i.name)===spNorm(v));
@@ -19277,9 +19300,13 @@ function spReview(){const p=spProblems(spDraft());if(p.length){spStatus(p.join('
 function spSaveRotation(d){const db=spS.db;if(!db)return null;const now=Date.now();
   const link=(sec,type)=>d[sec].map(r=>{const row=spRow(sec,r);let id=r.id&&db.items[r.id]?r.id:null;
     if(!id){const hit=Object.values(db.items).find(i=>i.type===type&&spNorm(i.name)===spNorm(row.name));id=hit?hit.id:null;}
-    if(!id){id=spKey(type,row.name);while(db.items[id])id+='-2';db.items[id]={id,type,name:row.name,desc:row.desc||'',price:row.price,src:'tab',at:now};}
+    if(!id){id=spKey(type,row.name);while(db.items[id])id+='-2';db.items[id]={id,type,name:row.name,desc:row.desc||'',price:row.price,...(row.pc?{pc:row.pc}:{}),...(row.pname?{pname:row.pname}:{}),src:'tab',at:now};}
     else{const it=db.items[id];const nd=type==='soup'?it.desc:(row.desc||'');
-      if(it.name!==row.name||it.price!==row.price||(type!=='soup'&&it.desc!==nd)||it.retired)db.items[id]={...it,name:row.name,desc:nd,price:row.price,retired:false,at:now};}
+      const pcSame=type==='soup'||JSON.stringify(spPcClean(it.pc))===JSON.stringify(row.pc||null),pnSame=type==='soup'||spPname(it.pname)===(row.pname||'');
+      if(it.name!==row.name||it.price!==row.price||(type!=='soup'&&it.desc!==nd)||it.retired||!pcSame||!pnSame){
+        const nx={...it,name:row.name,desc:nd,price:row.price,retired:false,at:now};
+        if(type!=='soup'){delete nx.pc;delete nx.pname;if(row.pc)nx.pc=row.pc;if(row.pname)nx.pname=row.pname;}
+        db.items[id]=nx;}}
     row.id=id;r.id=id;return row;});
   const rid=(d.rid&&!SPEC_DROPPED_ROTATIONS.includes(d.rid))?d.rid:('r-'+now);
   db.rotations[rid]={id:rid,from:d.from,to:d.to,label:String(d.label).trim(),apps:link('apps','app'),entrees:link('entrees','entree'),soups:link('soups','soup'),at:now};
@@ -19510,7 +19537,7 @@ function spSugPick(sec,i){const g=spS.sug,el=document.getElementById('sp-add-'+s
   el.value=g.list[i];spSugClose(sec);spAddPick(sec,el);}
 function spSugClose(sec){const box=document.getElementById('sp-sug-'+sec);if(box){box.style.display='none';box.innerHTML='';}if(spS.sug&&spS.sug.sec===sec)spS.sug=null;}
 function spSugBlur(sec){setTimeout(()=>{const a=document.activeElement;if(!a||a.id!=='sp-add-'+sec)spSugClose(sec);},120);}
-function spMakeHTML(){const d=spDraft();
+function spMakeHTML(){const d=spDraft();if(!spS.pcls&&!spS.pclsBusy&&typeof KV_TOKEN==='function'&&KV_TOKEN())setTimeout(spPclsPull,0);
   const editing=d.rid&&spS.db.rotations[d.rid];
   const rows=(sec,label,type)=>{const L=d[sec];
     const row=(r,i)=>{const dv=spDelivery(r.price);
@@ -19523,7 +19550,17 @@ function spMakeHTML(){const d=spDraft();
           <button onclick="spMove('${sec}',${i},1)" style="${spBtn()};padding:6px 9px" title="Down">▼</button>
           <button onclick="spDrop('${sec}',${i})" style="${spBtn()};padding:6px 9px;color:#f87171" title="Take off this rotation">✕</button>
         </div>
-        ${sec==='soups'?'':`<textarea id="sp-d-${sec}-${i}" rows="2" placeholder="Description"${spNoFillText} oninput="spDraftSet('${sec}',${i},'desc',this.value)" style="${spFld};width:100%;margin-top:6px;resize:vertical;font-size:14px">${esc(String(r.desc||''))}</textarea>`}
+        ${sec==='soups'?'':`<textarea id="sp-d-${sec}-${i}" rows="2" placeholder="Description"${spNoFillText} oninput="spDraftSet('${sec}',${i},'desc',this.value)" style="${spFld};width:100%;margin-top:6px;resize:vertical;font-size:14px">${esc(String(r.desc||''))}</textarea>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">
+          <label style="font-size:12px;color:var(--text-dim)">Print class</label>
+          <select id="sp-pc-${sec}-${i}" onchange="spPcSet('${sec}',${i},this.value)" style="${spFld};min-width:170px" title="Which kitchen printer(s) this dish goes to on the register">
+            <option value=""${r.pc?'':' selected'}>Register default (Main)</option>
+            ${spPcOptions().map(o=>`<option value="${esc(o.id)}"${r.pc&&posSameSet(o.printers,r.pc)?' selected':''}>${esc(o.label)}</option>`).join('')}
+            ${r.pc&&!spPcOptions().some(o=>posSameSet(o.printers,r.pc))?`<option value="__keep" selected>${esc(r.pc.join(' + '))}</option>`:''}
+          </select>
+          <label style="font-size:12px;color:var(--text-dim);margin-left:6px">Print name</label>
+          <input id="sp-pn-${sec}-${i}" value="${esc(String(r.pname||''))}" maxlength="${SP_CHIT_MAX}" placeholder="${esc(spChitPh(r))}"${spNoFill} oninput="spDraftSet('${sec}',${i},'chit',this.value)" title="What the kitchen chit says. Empty = the dish as listed." style="${spFld};flex:1;min-width:150px">
+        </div>`}
       </div>`;};
     return `<div style="margin-top:16px">
       <div style="font-weight:800;color:#c0504d;font-style:italic;font-size:17px;border-bottom:2px solid #cc0000;padding-bottom:3px;margin-bottom:8px">${label} <span style="color:var(--text-muted);font-weight:500;font-style:normal;font-size:13px">${L.length}</span></div>

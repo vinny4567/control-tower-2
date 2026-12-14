@@ -33,11 +33,12 @@ const grabConst = (src, name) => {
   if (c === '[' || c === '{') return src.slice(i, scanEnd(src, j, c, c === '[' ? ']' : '}') + 1) + ';\n';
   return src.slice(i, src.indexOf(';', j) + 1) + '\n';
 };
-const FNS = ['spNorm', 'spKey', 'spPrice', 'spDelivery', 'spCSV', 'spYMD', 'spLabel', 'spFileName', 'spDateShort', 'spMerge', 'spSig', 'spCount',
+const FNS = ['spDraftSet', 'spPcClean', 'spPname', 'spPcOptions', 'spPcSet', 'spNorm', 'spKey', 'spPrice', 'spDelivery', 'spCSV', 'spYMD', 'spLabel', 'spFileName', 'spDateShort', 'spMerge', 'spSig', 'spCount',
   'spItemsFromSheet', 'spApplyFixes', 'spSeedBuild', 'spHistoryOf', 'spWrap', 'spColumn', 'spFit', 'spRow', 'spProblems', 'spMenu', 'spSaveRotation', 'spUpcoming', 'spDateLong', 'spChicago', 'spSugFilter'];
-const CONSTS = ['SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'spIsFuture', 'spIsOn', 'SP_MONTHS', 'SP_FIT', 'SP_ITEM_GAP_MIN', 'spSoupOnePrice', 'SP_BOTTOM', 'SP_PAGE'];
+const CONSTS = ['SP_CHIT_MAX', 'SPEC_FIXES', 'SPEC_TABS', 'SPEC_TYPES', 'SPEC_SOUP_DEFAULT', 'SPEC_EXTRA', 'SPEC_DROPPED_ROTATIONS', 'spLive', 'spIsFuture', 'spIsOn', 'SP_MONTHS', 'SP_FIT', 'SP_ITEM_GAP_MIN', 'spSoupOnePrice', 'SP_BOTTOM', 'SP_PAGE'];
 const build = (src) => new Function(`
   const spS={db:null,draft:null};let saved=0;function spToday(){return '2026-12-05';}function spSave(){saved++;} function spDraftSave(){}
+  const POS_PRINTERS=['Bar','Salad','Main','Pizza'];const posPrinters=()=>POS_PRINTERS;const posSameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));function spDraft(){return spS.draft;}
   ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => grab(src, f)).join('')}
   return {${FNS.join(',')},${CONSTS.join(',')},spS,saved:()=>saved};`)();
 
@@ -300,6 +301,46 @@ ok('Vinny 12/05 "get rid of all these": no soup quick-pick buttons on Make (defa
 ok('"Clear all" sits right after the Upcoming rotations tab, only on Make, plain style', /\$\{tab\('past','Upcoming rotations'\+\(db\?' \('\+nr\+'\)':''\)\)\}\$\{db&&spS\.view==='make'\?`<button onclick="spFresh\(\)" style="\$\{spBtn\(\)\}">Clear all<\/button>`:''\}/.test(SRC));
 ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start fresh/.test(SRC) && /confirm\('Clear all\? What is on screen now is cleared \(saved rotations stay in Upcoming rotations\)\.'\)/.test(SRC));
 
+// ── PRINT CLASS + PRINT NAME per dish (Vinny 12/14: "set the print classes and print names right from here") ──
+{ const B = build(SRC);
+  B.spS.pcls = [{ key: 'pc:1', name: 'Main + Pizza', printers: ['Main', 'Pizza'] }, { key: 'pc:2', name: 'Empty', printers: [] }];
+  const o = B.spPcOptions();
+  ok('⛔ the choices are the back office\'s classes, then each printer alone (an empty class is not offered)', o.map((x) => x.label).join('|') === 'Main + Pizza|Bar only|Salad only|Main only|Pizza only', o.map((x) => x.label));
+  B.spS.pcls = [{ key: 'pc:3', name: 'Just Main', printers: ['Main'] }];
+  ok('…a class that equals one printer is offered once (the class name wins)', B.spPcOptions().filter((x) => x.printers.join() === 'Main').length === 1 && B.spPcOptions()[0].label === 'Just Main');
+  B.spS.pcls = [{ key: 'pc:1', name: 'Main + Pizza', printers: ['Main', 'Pizza'] }];
+  B.spS.draft = { apps: [{ name: 'Crab Cakes', desc: 'x', price: '19.95' }], entrees: [], soups: [{ name: 'Clam Chowder', price: '5.95' }] };
+  B.spPcSet('apps', 0, 'pc:1');
+  ok('⛔ picking a class stores its PRINTERS on the dish row', JSON.stringify(B.spS.draft.apps[0].pc) === '["Main","Pizza"]', B.spS.draft.apps[0]);
+  B.spPcSet('apps', 0, '');
+  ok('…"Register default" removes it (no route stored)', !('pc' in B.spS.draft.apps[0]));
+  B.spPcSet('apps', 0, '__keep');
+  ok('the "keep what it has" choice changes nothing', !('pc' in B.spS.draft.apps[0]));
+  B.spPcSet('soups', 0, 'sMain');
+  ok('⛔ soups get no print class (the register already sells its own soup)', !('pc' in B.spS.draft.soups[0]));
+  B.spDraftSet('apps', 0, 'chit', '  CRAB  CK ');
+  ok('⛔ typing a print name stores it (trimmed) on the row', B.spS.draft.apps[0].pname === 'CRAB CK', B.spS.draft.apps[0]);
+  B.spDraftSet('apps', 0, 'chit', '   ');
+  ok('…emptying the box removes it (back to the dish name)', !('pname' in B.spS.draft.apps[0]));
+  ok('print name: trimmed, spaces squeezed, capped at 40', B.spPname('  Crab   Cakes ') === 'Crab Cakes' && B.spPname('x'.repeat(60)).length === 40 && B.spPname(null) === '');
+  const r = B.spRow('apps', { id: 'app-crab', name: 'Crab Cakes', desc: 'd', price: '19.95', pc: ['Salad'], pname: 'CRAB CK' });
+  ok('⛔ picking a dish from the database brings its print class + print name with it', JSON.stringify(r.pc) === '["Salad"]' && r.pname === 'CRAB CK', r);
+  ok('…a soup row never carries them', !('pc' in B.spRow('soups', { name: 'S', price: '5', pc: ['Main'], pname: 'x' })));
+  ok('…a dish with none set carries none (default route, dish name)', !('pc' in B.spRow('apps', { name: 'A', price: '5' })) && !('pname' in B.spRow('apps', { name: 'A', price: '5' })));
+  B.spS.db = { items: { 'app-crab-cakes': { id: 'app-crab-cakes', type: 'app', name: 'Crab Cakes', desc: 'x', price: '19.95', src: 'pdf', at: 1 } }, rotations: {} };
+  B.spS.draft = { from: '2026-12-15', to: '2026-12-28', label: 'December 15 - 28', apps: [{ id: 'app-crab-cakes', name: 'Crab Cakes', desc: 'x', price: '19.95', pc: ['Main', 'Pizza'], pname: 'CRAB CAKES' }], entrees: [{ name: 'New Veal', desc: 'y', price: '30', pname: 'VEAL' }], soups: [] };
+  const rid = B.spSaveRotation(B.spS.draft);
+  const it = B.spS.db.items['app-crab-cakes'];
+  ok('⛔ saving the rotation stores print class + print name ON THE DISH in ct_specials', JSON.stringify(it.pc) === '["Main","Pizza"]' && it.pname === 'CRAB CAKES' && it.at > 1, it);
+  ok('…and on the rotation\'s copy of the dish', JSON.stringify(B.spS.db.rotations[rid].apps[0].pc) === '["Main","Pizza"]' && B.spS.db.rotations[rid].apps[0].pname === 'CRAB CAKES');
+  const nv = Object.values(B.spS.db.items).find((x) => x.name === 'New Veal');
+  ok('…a dish typed in fresh keeps its print name too', nv && nv.pname === 'VEAL' && !('pc' in nv), nv);
+  B.spS.draft.apps[0] = { id: 'app-crab-cakes', name: 'Crab Cakes', desc: 'x', price: '19.95' };
+  B.spSaveRotation(B.spS.draft);
+  ok('⛔ clearing them in the tab clears them on the dish (not left behind)', !('pc' in B.spS.db.items['app-crab-cakes']) && !('pname' in B.spS.db.items['app-crab-cakes']), B.spS.db.items['app-crab-cakes']);
+}
+ok('the row shows a Print class picker (default first) and a Print name box defaulting to the dish name', /<select id="sp-pc-\$\{sec\}-\$\{i\}" onchange="spPcSet\('\$\{sec\}',\$\{i\},this\.value\)"/.test(SRC) && /<option value=""\$\{r\.pc\?'':' selected'\}>Register default \(Main\)<\/option>/.test(SRC) && /<input id="sp-pn-\$\{sec\}-\$\{i\}"[^>]*placeholder="\$\{esc\(spChitPh\(r\)\)\}"[^>]*oninput="spDraftSet\('\$\{sec\}',\$\{i\},'chit',this\.value\)"/.test(SRC));
+
 // ── NOT ON THE REGISTER (Vinny 12/06: "forget wiring it up to be on the register i changed my mind on that") ──
 // The Specials tab writes ONLY ct_specials. Pinned on the module's CODE (comment lines stripped, so a
 // comment naming a key can't pass or fail it), and mutant-proved below.
@@ -307,7 +348,8 @@ const regChecks = (src) => {
   const mod = src.slice(src.indexOf('const SPEC_SHEET'), src.indexOf('// ── XMAS EVE: pickup time sheet')).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   const r = [];
   const T = (n, c) => r.push([n, c]);
-  T('⛔ the Specials tab names no register store (ct_pos_live / POS_LIVE_KEY / ct_pos_new_items / ct_pos_routing / ct_specials_applied)', mod.length > 20000 && !/ct_pos_|POS_LIVE_KEY|ct_specials_applied/.test(mod));
+  // 12/14: the print-class picker READS the back office's classes — that one read, nothing else.
+  T('⛔ the Specials tab names no register store (ct_pos_live / POS_LIVE_KEY / ct_pos_new_items / ct_pos_routing / ct_specials_applied) — only READS ct_pos_print_classes once', mod.length > 20000 && (mod.match(/kvGet\('ct_pos_print_classes'\)/g) || []).length === 1 && !/ct_pos_|POS_LIVE_KEY|ct_specials_applied/.test(mod.replace("kvGet('ct_pos_print_classes')", '')));
   T('⛔ …calls nothing that publishes or mirrors to the registers (posPublishSend, posPublish, posLiveSoon, posBuildLive, kvSendMini, miniPoke)', !/posPublishSend|posPublish\(|posLiveSoon|posBuildLive|kvSendMini|miniPoke/.test(mod));
   // 12/07 Vinny asked for "Send to Otter": ONE more write, the mini's one-shot job key. Exactly that key,
   // exactly once — anything else still fails here.
