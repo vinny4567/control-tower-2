@@ -318,6 +318,8 @@ ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start f
   ok('the "keep what it has" choice changes nothing', !('pc' in B.spS.draft.apps[0]));
   B.spPcSet('soups', 0, 'sMain');
   ok('⛔ soups get no print class (the register already sells its own soup)', !('pc' in B.spS.draft.soups[0]));
+  B.spDraftSet('soups', 0, 'chit', ' CHOWDA ');
+  ok('a soup row takes a typed print name', B.spS.draft.soups[0].pname === 'CHOWDA');
   B.spDraftSet('apps', 0, 'chit', '  CRAB  CK ');
   ok('⛔ typing a print name stores it (trimmed) on the row', B.spS.draft.apps[0].pname === 'CRAB CK', B.spS.draft.apps[0]);
   B.spDraftSet('apps', 0, 'chit', '   ');
@@ -325,7 +327,8 @@ ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start f
   ok('print name: trimmed, spaces squeezed, capped at 40', B.spPname('  Crab   Cakes ') === 'Crab Cakes' && B.spPname('x'.repeat(60)).length === 40 && B.spPname(null) === '');
   const r = B.spRow('apps', { id: 'app-crab', name: 'Crab Cakes', desc: 'd', price: '19.95', pc: ['Salad'], pname: 'CRAB CK' });
   ok('⛔ picking a dish from the database brings its print class + print name with it', JSON.stringify(r.pc) === '["Salad"]' && r.pname === 'CRAB CK', r);
-  ok('…a soup row never carries them', !('pc' in B.spRow('soups', { name: 'S', price: '5', pc: ['Main'], pname: 'x' })));
+  { const sr = B.spRow('soups', { name: 'S', price: '5', pc: ['Main'], pname: 'MUSH BISQ' });
+    ok('⛔ a soup row carries its print NAME but never a print class (it is a choice on the cup/bowl button)', !('pc' in sr) && sr.pname === 'MUSH BISQ', sr); }
   ok('…a dish with none set carries none (default route, dish name)', !('pc' in B.spRow('apps', { name: 'A', price: '5' })) && !('pname' in B.spRow('apps', { name: 'A', price: '5' })));
   B.spS.db = { items: { 'app-crab-cakes': { id: 'app-crab-cakes', type: 'app', name: 'Crab Cakes', desc: 'x', price: '19.95', src: 'pdf', at: 1 } }, rotations: {} };
   B.spS.draft = { from: '2026-12-15', to: '2026-12-28', label: 'December 15 - 28', apps: [{ id: 'app-crab-cakes', name: 'Crab Cakes', desc: 'x', price: '19.95', pc: ['Main', 'Pizza'], pname: 'CRAB CAKES' }], entrees: [{ name: 'New Veal', desc: 'y', price: '30', pname: 'VEAL' }], soups: [] };
@@ -334,6 +337,11 @@ ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start f
   ok('⛔ saving the rotation stores print class + print name ON THE DISH in ct_specials', JSON.stringify(it.pc) === '["Main","Pizza"]' && it.pname === 'CRAB CAKES' && it.at > 1, it);
   ok('…and on the rotation\'s copy of the dish', JSON.stringify(B.spS.db.rotations[rid].apps[0].pc) === '["Main","Pizza"]' && B.spS.db.rotations[rid].apps[0].pname === 'CRAB CAKES');
   const nv = Object.values(B.spS.db.items).find((x) => x.name === 'New Veal');
+  { B.spS.db.items['soup-mushroom-bisque'] = { id: 'soup-mushroom-bisque', type: 'soup', name: 'Mushroom Bisque', desc: '', price: '5.95', src: 'pdf', at: 1 };
+    B.spS.draft.soups = [{ id: 'soup-mushroom-bisque', name: 'Mushroom Bisque', price: '5.95', pname: 'MUSH BISQ', pc: ['Main'] }];
+    const r2 = B.spSaveRotation(B.spS.draft); const so = Object.values(B.spS.db.items).find((x) => x.name === 'Mushroom Bisque');
+    ok('⛔ a soup saves its print name on the dish (and no print class)', so && so.pname === 'MUSH BISQ' && !('pc' in so), so);
+    B.spS.draft.soups = []; }
   ok('…a dish typed in fresh keeps its print name too', nv && nv.pname === 'VEAL' && !('pc' in nv), nv);
   B.spS.draft.apps[0] = { id: 'app-crab-cakes', name: 'Crab Cakes', desc: 'x', price: '19.95' };
   B.spSaveRotation(B.spS.draft);

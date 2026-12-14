@@ -19249,7 +19249,9 @@ function spDates(f,v){const d=spDraft();const was=spLabel(d.from,d.to);d[f]=v;
 function spLabelMatch(){const d=spDraft();d.label=spLabel(d.from,d.to);d.labelHand=false;spDraftSave();spS.review=false;spS.pdf=null;spRender();}
 function spLabelSet(v){const d=spDraft();d.label=v;d.labelHand=!!String(v).trim();spDraftSave();spS.review=false;spS.pdf=null;}
 function spRow(sec,item){const r=sec==='soups'?{name:item.name,price:spPrice(item.price)}:{name:item.name,desc:item.desc||'',price:spPrice(item.price)};if(item.id)r.id=item.id;
-  if(sec!=='soups'){const pc=spPcClean(item.pc),pn=spPname(item.pname);if(pc)r.pc=pc;if(pn)r.pname=pn;}return r;}
+  const pc=sec==='soups'?null:spPcClean(item.pc),pn=spPname(item.pname);if(pc)r.pc=pc;if(pn)r.pname=pn;return r;}
+// Soups (Vinny 12/14: "theyll both be modifiers") go on the register as CHOICES on the cup/bowl buttons,
+// so they print wherever that button prints: a soup gets a print NAME, never a print class.
 // ── PRINT CLASS + PRINT NAME per dish (Vinny 12/14: "set the print classes and print names right from
 // here, then they can go right to the register"). The choices are the back office's own routing list
 // (posRouteOptions: the print classes built in the POS tab + each printer alone), read from
@@ -19301,10 +19303,10 @@ function spSaveRotation(d){const db=spS.db;if(!db)return null;const now=Date.now
     if(!id){const hit=Object.values(db.items).find(i=>i.type===type&&spNorm(i.name)===spNorm(row.name));id=hit?hit.id:null;}
     if(!id){id=spKey(type,row.name);while(db.items[id])id+='-2';db.items[id]={id,type,name:row.name,desc:row.desc||'',price:row.price,...(row.pc?{pc:row.pc}:{}),...(row.pname?{pname:row.pname}:{}),src:'tab',at:now};}
     else{const it=db.items[id];const nd=type==='soup'?it.desc:(row.desc||'');
-      const pcSame=type==='soup'||JSON.stringify(spPcClean(it.pc))===JSON.stringify(row.pc||null),pnSame=type==='soup'||spPname(it.pname)===(row.pname||'');
+      const pcSame=type==='soup'||JSON.stringify(spPcClean(it.pc))===JSON.stringify(row.pc||null),pnSame=spPname(it.pname)===(row.pname||'');
       if(it.name!==row.name||it.price!==row.price||(type!=='soup'&&it.desc!==nd)||it.retired||!pcSame||!pnSame){
         const nx={...it,name:row.name,desc:nd,price:row.price,retired:false,at:now};
-        if(type!=='soup'){delete nx.pc;delete nx.pname;if(row.pc)nx.pc=row.pc;if(row.pname)nx.pname=row.pname;}
+        delete nx.pname;if(row.pname)nx.pname=row.pname;if(type!=='soup'){delete nx.pc;if(row.pc)nx.pc=row.pc;}
         db.items[id]=nx;}}
     row.id=id;r.id=id;return row;});
   const rid=(d.rid&&!SPEC_DROPPED_ROTATIONS.includes(d.rid))?d.rid:('r-'+now);
@@ -19559,6 +19561,10 @@ function spMakeHTML(){const d=spDraft();if(!spS.pcls&&!spS.pclsBusy&&typeof KV_T
           </select>
           <label style="font-size:12px;color:var(--text-dim);margin-left:6px">Print name</label>
           <input id="sp-pn-${sec}-${i}" value="${esc(String(r.pname||''))}" maxlength="${SP_CHIT_MAX}"${spNoFill} oninput="spDraftSet('${sec}',${i},'chit',this.value)" title="What the kitchen chit says. Empty = the dish as listed." style="${spFld};flex:1;min-width:150px">
+        </div>`}
+        ${sec!=='soups'?'':`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">
+          <label style="font-size:12px;color:var(--text-dim)">Print name</label>
+          <input id="sp-pn-${sec}-${i}" value="${esc(String(r.pname||''))}" maxlength="${SP_CHIT_MAX}"${spNoFill} oninput="spDraftSet('${sec}',${i},'chit',this.value)" title="What the kitchen chit says for this soup choice. Empty = the soup as listed." style="${spFld};flex:1;min-width:150px">
         </div>`}
       </div>`;};
     return `<div style="margin-top:16px">
