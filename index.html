@@ -1684,6 +1684,53 @@ function gmailDetailHTML(forSinglePane){
   }).join('');
   return `<div class="gmail-detail"><div class="gmail-detail-scroll"><div class="gmail-thread">${subjectBar}${msgs}</div></div>${composeUI}</div>`;
 }
+// Copied as-is from the Control Tower (parseReservationFields): reads the website form's
+// "Reservation Date: / Time:" table (or plain "Label: value" lines) out of the email body.
+function parseReservationFields(htmlBody){
+  if(!htmlBody)return null;
+  let doc;
+  try{doc=new DOMParser().parseFromString(htmlBody,'text/html')}catch(e){return null}
+  const fields={};
+  const tds=Array.from(doc.querySelectorAll('td'));
+  for(let i=0;i<tds.length-1;i++){
+    const rawLabel=tds[i].textContent.trim();
+    if(!rawLabel||!/:/.test(rawLabel))continue;
+    const label=rawLabel.replace(/[:.]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+    const value=tds[i+1].textContent.trim();
+    if(label&&value)fields[label]=value;
+  }
+  if(Object.keys(fields).length<2){
+    const lines=(doc.body?doc.body.textContent:'').split(/\n+/);
+    lines.forEach(line=>{
+      const m=line.match(/^([a-zA-Z][^:]{1,80}):\s*(.+)$/);
+      if(m){
+        const label=m[1].trim().toLowerCase().replace(/\s+/g,' ');
+        fields[label]=m[2].trim();
+      }
+    });
+  }
+  const get=(...keys)=>{for(const k of keys){for(const fk of Object.keys(fields)){if(fk.includes(k))return fields[fk]}}return ''};
+  const firstName=get('first name'),lastName=get('last name');
+  return {
+    firstName, lastName,
+    fullName:[firstName,lastName].filter(Boolean).join(' ')||get('name'),
+    email:get('email'),
+    phone:get('phone'),
+    date:get('reservation date','date'),
+    time:get('time'),
+    guests:get('guest count','guests','party'),
+    seating:get('preferred seating','seating'),
+    notes:get('notes','comments','special requests','requests','message','additional info','additional notes','anything else')
+  };
+}
+function resReplyPrefill(body){
+  const f=parseReservationFields(body);
+  const d=f&&f.date, t=f&&f.time;
+  if(d&&t)return `All set for ${d} at ${t}, Thank You!`;
+  if(d)return `All set for ${d}, Thank You!`;
+  if(t)return `All set for ${t}, Thank You!`;
+  return 'All set, Thank You!';
+}
 function renderCompose(){
   const e=gmailTab.selectedEmail;const isReply=gmailTab.composing==='reply';
   let suggestedTo=e.from;let hint='';
@@ -1699,9 +1746,11 @@ function renderCompose(){
     ? `<div style="display:flex;align-items:center;gap:4px">To:<input id="compose-reply-to" type="email" value="${esc(suggestedTo)}" style="${inputStyle}">${hint}</div>`
     : `<div style="display:flex;align-items:center;gap:4px">To:<input id="compose-fwd-to" type="email" placeholder="recipient@example.com" style="${inputStyle}"></div>`;
   const status=gmailTab.sendStatus?`<span class="gmail-compose-status ${gmailTab.sendStatus.kind}">${esc(gmailTab.sendStatus.text)}</span>`:'<span></span>';
-  // Reservation Confirmation emails get auto-filled with "Confirmed." so you can just tap Send
+  // Reservation Confirmation replies auto-fill with the customer's date + time so you can just tap Send —
+  // the Control Tower's message, restored here (Vinny 12/15: "i need the pre typed message to send to
+  // reservation emails that the control tower had").
   const isReservation=(e.subject||'').toLowerCase().includes('reservation confirmation');
-  const prefill=(isReply&&isReservation)?'Confirmed.':'';
+  const prefill=(isReply&&isReservation)?resReplyPrefill(e.body||''):'';
   return `<div class="gmail-compose"><div class="gmail-compose-to">${toLine}</div><textarea id="compose-textarea" placeholder="${isReply?'Type your reply…':'Add a message before the forwarded content…'}">${esc(prefill)}</textarea><div class="gmail-compose-bar">${status}<div style="display:flex;gap:8px"><button class="gmail-action-btn secondary" onclick="cancelCompose()">Cancel</button><button class="gmail-action-btn" onclick="sendCompose()">${isReply?'Send Reply':'Forward'}</button></div></div></div>`;
 }
 // Unregister any stale service workers
