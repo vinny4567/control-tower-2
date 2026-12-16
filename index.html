@@ -2390,7 +2390,13 @@ function mailHTML(){
   return `<div class="mail-wrap"><div class="gmail-mailbox"><div class="gmail-2pane"><div class="gmail-list-pane">${actionbar}${subtabs}<div id="mail-list-region" class="mail-list-region">${mailListHTML(true)}</div></div><div class="gmail-detail-pane">${detail}</div></div></div></div>`;
 }
 // ── Smart folders: Weddings / Catering — keyword matches across ALL accounts, newest first ──
-const MAIL_SMART={wedding:{label:'💍 Weddings',q:'wedding'},catering:{label:'🍱 Catering',q:'catering'},
+// ⚠️ RESERVATIONS ARE NOT CATERING (Vinny 12/15: "can we do one for the reservations here and in the
+// watch tower. i dont know why im getting them there"). Every website reservation email says "Angeli's
+// Restaurant & Catering" in its footer, so the Catering search caught all of them. Catering now drops
+// any reservation subject, and Reservations is its own folder (subject must say reservation).
+const MAIL_RES_SUBJECT=/\breservation/i;
+const MAIL_SMART={wedding:{label:'💍 Weddings',q:'wedding'},catering:{label:'🍱 Catering',q:'catering',keep:'notres'},
+  reservations:{label:'📅 Reservations',q:'reservation',keep:'res'},
   // Vendor billing across every inbox. Measured first: searching the word "invoice" alone
   // returns 20 hits in the Catering box with it in NOBODY's subject — those are customers
   // talking about their own invoice, not a bill. So a hit only counts when the SUBJECT reads
@@ -2429,6 +2435,8 @@ async function mailSmartLoad(k){
   res.flat().forEach(m=>{const key=m.acctId+'|'+m.uid;if(!seen[key])seen[key]=m});
   let all=Object.values(seen);
   if(cfg.keep==='bills')all=all.filter(mailLooksLikeBill);
+  if(cfg.keep==='notres')all=all.filter(m=>!MAIL_RES_SUBJECT.test(String(m.subject||'')));
+  if(cfg.keep==='res')all=all.filter(m=>MAIL_RES_SUBJECT.test(String(m.subject||'')));
   const rows=mailGroupList(all.sort((a,b)=>new Date(b.date)-new Date(a.date))).slice(0,60);
   mailx.smartRes={k,loading:false,rows,err:null};
   renderMailListRegion();}
@@ -2714,8 +2722,29 @@ function mailDetailHTML(){
   }).join('');
   return `<div class="gmail-detail"><div class="gmail-detail-scroll"><div class="gmail-thread">${subjectBar}${blocks}</div></div>${compose}</div>`;
 }
+// ⛔ A REPLY GOES TO THE GUEST, NOT TO OUR OWN FORM (12/15). The website sends every reservation and
+// catering-form email FROM angeliscatering1478, so "reply to the sender" sent 5 guests' confirmations on
+// 12/14 to the catering inbox instead of the guests. When
+// the sender is one of OUR addresses, the reply goes to the customer: the email at the end of the
+// subject ("Reservation Confirmation - Name - guest@x.com"), else the customer email in the body (same
+// reader the host stand's Reservations tab uses). Anyone else's email is answered to them, as before.
+const MAIL_OWN_ADDR=/^angelis(catering|reservations)1478@gmail\.com$/i;
+function mailIsOwnAddr(a){
+  a=String(a||'').trim().toLowerCase();if(!a)return false;
+  if(MAIL_OWN_ADDR.test(a))return true;
+  return (Array.isArray(mailx.accts)?mailx.accts:[]).some(x=>String(x.email||'').toLowerCase()===a);
+}
+function mailReplyDefaultTo(m){
+  const from=String(m.fromAddr||m.from||'').trim();
+  if(!mailIsOwnAddr(from))return from;
+  const subj=String(m.subject||'').match(/([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})\s*$/);
+  if(subj&&!mailIsOwnAddr(subj[1]))return subj[1];
+  const body=extractCustomerEmail(String(m.html||m.text||''),from);
+  if(body&&!mailIsOwnAddr(body))return body;
+  return from;
+}
 function mailComposeHTML(){
-  const m=mailx.selMsg;const to=m.fromAddr||m.from||'';
+  const m=mailx.selMsg;const to=mailReplyDefaultTo(m);
   const inputStyle='background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:6px 10px;color:var(--text);font-size:13px;outline:none;margin-left:4px;flex:1;min-width:0';
   const status=`<span id="mail-reply-status" class="gmail-compose-status ${mailx.sendStatus?mailx.sendStatus.kind:''}">${mailx.sendStatus?esc(mailx.sendStatus.text):''}</span>`;
   // Draft lives in STATE (oninput) and is restored on every render — no repaint can wipe typed text.
