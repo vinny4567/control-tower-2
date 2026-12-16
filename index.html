@@ -19493,6 +19493,117 @@ function spOtterHTML(){if(!SP_OTTER_ON)return '';const o=spS.otter,lt=spOtterLig
     ${o.msg?`<div style="margin-top:8px;font-size:14px;color:${o.bad?'#f87171':'var(--text-dim)'}">${esc(o.msg)}</div>`:''}${miss}${o.note?`<div style="margin-top:8px;font-size:14px;color:#fbbf24">⚠ ${esc(o.note)}</div>`:''}
   </div>`;}
 
+// ── SEND TO POS ─────────────────────────────────────────────────────────────────────────────
+// Vinny 12/16 (via Jarvis): "give me a button under the send to otter that says 'send to pos'". He set
+// print classes + kitchen names on the open rotation but they only save on Make PDF, so the register's
+// Specials button never got them. This button: (1) saves the open sheet over its rotation — the same
+// spSaveRotation the PDF does, pc + pname included, no PDF — and waits until the STORE has it; (2) puts
+// that rotation's appetizers + entrées on the register's Specials button NOW, by the 4am switch's own
+// contract (angelis-pos server/specialsswitch.js runOnce); (3) reads back what landed and says so.
+// ⛔ CONTRACT (same as the mini's switch — do not "simplify"):
+//   · every read FRESH from the cloud; ANY failed read → change nothing (a failed read is not an empty one)
+//   · write ct_pos_new_items, ct_pos_routing, ct_pos_live in that order, each with a fresh `at`
+//     (live: above every `at` it has had). Cloud first, then the mini's own copy. NEVER kvPush('ct_pos_*'):
+//     that arms posLiveSoon, which rebuilds the register's WHOLE overlay from this device's memory — from
+//     the Specials tab the POS stores may never have loaded, and every register would lose every edit.
+//   · the marker ct_specials_applied = {rid, at, by:'wt', names, label} LAST, only after all three landed,
+//     so the 4am switch sees this rotation as applied and never redoes it (or fights a later hand edit).
+//   · the rotating SOUP is not touched here — the 4am switch renames it (it needs the previous rotation).
+// spPosList / spPosPatch are ports of regList / regPatch in specialsswitch.js — keep them in step.
+const SP_POS_CAT='Specials';                                   // EXACTLY as the register spells it
+const SP_POS_MARKER='ct_specials_applied';
+const spPosKey=n=>'m:'+SP_POS_CAT+':'+n;
+function spPosList(rot){const out=[],seen=new Set();
+  for(const sec of ['apps','entrees'])for(const r of ((rot&&rot[sec])||[])){
+    const name=String((r&&r.name)||'').trim().replace(/\s+/g,' '),p=spPrice(r&&r.price);
+    if(!name)return {err:'a dish has no name'};
+    if(!p)return {err:'“'+name+'” has no price'};
+    const k=name.toLowerCase();if(seen.has(k))continue;seen.add(k);
+    const pc=Array.isArray(r.pc)?[...new Set(r.pc.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))]:null;
+    const pname=typeof r.pname==='string'?r.pname.trim().replace(/\s+/g,' ').slice(0,40):'';
+    out.push({name,cents:Math.round(+p*100),...(pc&&pc.length?{pc}:{}),...(pname&&pname!==name?{kname:pname}:{})});}
+  if(!out.length)return {err:'the rotation has no appetizers or entrées'};
+  return {list:out};}
+function spPosPatch(liveBlob,newItems,routing,list){
+  const isSp=a=>!!a&&a.cat===SP_POS_CAT,own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+  const oldKeys=new Set([...((liveBlob&&liveBlob.added)||[]),...(newItems||[])].filter(isSp).map(a=>spPosKey(a.name)));
+  const newKeys=new Set(list.map(i=>spPosKey(i.name)));
+  const R={...(routing||{})},items={...((liveBlob&&liveBlob.items)||{})};
+  const unroute=k=>{if(!items[k]||!own(items[k],'printers'))return;const {printers,...rest}=items[k];if(Object.keys(rest).length)items[k]=rest;else delete items[k];};
+  oldKeys.forEach(k=>{if(newKeys.has(k))return;if(Array.isArray(R[k])&&!R[k].length)delete R[k];unroute(k);});
+  list.forEach(i=>{const k=spPosKey(i.name);if(i.pc)R[k]=i.pc.slice();if(own(R,k))items[k]={...(items[k]||{}),printers:R[k]||[]};else unroute(k);});
+  const mk=i=>({cat:SP_POS_CAT,name:i.name,cents:i.cents,...(i.kname?{kname:i.kname}:{})});
+  return {live:{...liveBlob,items,added:((liveBlob&&liveBlob.added)||[]).filter(a=>!isSp(a)).concat(list.map(mk))},
+          newItems:(newItems||[]).filter(a=>!isSp(a)).concat(list.map(mk)),routing:R};}
+// Cloud write that must WIN (the store echoes the `at` it kept), then the mini's own copy.
+async function spPosPut(k,v,at){
+  const r=await fetch(KV_URL+encodeURIComponent(k),{method:'POST',headers:{'Content-Type':'application/json','x-sync-token':KV_TOKEN()},body:JSON.stringify({v,at})});
+  if(!r.ok)throw new Error(k+': the store said '+r.status+' — nothing after it was changed');
+  let j=null;try{j=await r.json();}catch(e){}
+  if(j&&j.at!=null&&Number(j.at)!==at)throw new Error(k+': a newer copy is already in the store — nothing more was changed');
+  try{posWatchMiniEcho(k,kvSendMini(k,{v,at}));}catch(e){}}
+// What the register's Specials button holds, as one comparable string.
+const spPosSig=added=>(added||[]).filter(a=>a&&a.cat===SP_POS_CAT).map(a=>a.name+'|'+(+a.cents||0)+'|'+(a.kname||'')).join('\n');
+function spPosConfirmText(d,L){return 'Put these on the register’s Specials button now?\n\n'
+  +L.list.map(i=>'• '+i.name+'  $'+(i.cents/100).toFixed(2)+(i.kname?'  (kitchen: '+i.kname+')':'')).join('\n')
+  +'\n\nThey replace whatever is on the Specials button now. The soup is not changed here (the 4am switch does it).';}
+async function spPosSend(){const P=spS.pos||(spS.pos={});if(P.busy)return;
+  const d=spDraft();const probs=spProblems(d);if(probs.length){P.msg=probs.join(' ');P.bad=true;spRender();return;}
+  const L0=spPosList({apps:(d.apps||[]).map(r=>spRow('apps',r)),entrees:(d.entrees||[]).map(r=>spRow('entrees',r))});
+  if(L0.err){P.msg='Not sent to the POS: '+L0.err+'.';P.bad=true;spRender();return;}
+  if(!KV_TOKEN()){P.msg='Not sent to the POS: this device has no sync key (⚙ Settings).';P.bad=true;spRender();return;}
+  if(!confirm(spPosConfirmText(d,L0)))return;
+  P.busy=true;P.bad=false;P.msg='Saving the rotation…';spRender();
+  try{
+    // 1. save exactly what is on screen (print classes + kitchen names too) and make sure the STORE has it
+    const rid=spSaveRotation(d);if(!rid)throw new Error('the specials haven’t loaded yet — try again in a moment');
+    const rotAt=spS.db.rotations[rid].at;kvFlushNow(false);
+    let rot=null;
+    for(let i=0;i<8&&!rot;i++){await new Promise(r=>setTimeout(r,i?1500:700));
+      const r=await kvGet('ct_specials');const x=r&&!kvFailed(r)&&r.v&&r.v.rotations&&r.v.rotations[rid];
+      if(x&&Number(x.at)>=rotAt)rot=x;}
+    if(!rot)throw new Error('the rotation didn’t reach the store, so nothing was put on the register — check the connection and try again');
+    // 2. work from what LANDED, read fresh
+    P.msg='Putting it on the register…';spRender();
+    const L=spPosList(rot);if(L.err)throw new Error(L.err);
+    const [lv,ni,rt,mk]=await Promise.all([kvGet(POS_LIVE_KEY),kvGet('ct_pos_new_items'),kvGet('ct_pos_routing'),kvGet(SP_POS_MARKER)]);
+    if([lv,ni,rt,mk].some(kvFailed))throw new Error('couldn’t read the register settings — nothing was changed');
+    if(!lv||!lv.v||typeof lv.v!=='object'||!Array.isArray(lv.v.added))throw new Error('the register has no published menu to add to — nothing was changed');
+    const now=Date.now(),names=L.list.map(i=>i.name);
+    const marker={rid:rot.id,at:now,by:'wt',names,label:rot.label||''};
+    const R0=(rt&&rt.v&&typeof rt.v==='object')?rt.v:{};
+    const same=spPosSig(lv.v.added)===L.list.map(i=>i.name+'|'+i.cents+'|'+(i.kname||'')).join('\n')
+      &&L.list.every(i=>!i.pc||JSON.stringify(R0[spPosKey(i.name)]||null)===JSON.stringify(i.pc));
+    if(!same){
+      const X=spPosPatch(lv.v,Array.isArray(ni&&ni.v)?ni.v:[],R0,L.list);
+      const niAt=Math.max(now,((ni&&ni.at)||0)+1),rtAt=Math.max(now,((rt&&rt.at)||0)+1);
+      await spPosPut('ct_pos_new_items',X.newItems,niAt);
+      await spPosPut('ct_pos_routing',X.routing,rtAt);
+      const liveAt=Math.max(now,(+lv.v.at||0)+1,((lv&&lv.at)||0)+1,(posLiveAt||0)+1);
+      X.live.at=liveAt;posLiveAt=liveAt;
+      await spPosPut(POS_LIVE_KEY,X.live,liveAt);
+      // this device's POS screen agrees, and its stale-device guard knows these are the newest
+      posNewItems=X.newItems;posRouting=X.routing;
+      posSpSeen.ct_pos_new_items=Math.max(posSpSeen.ct_pos_new_items,niAt);posSpSeen.ct_pos_routing=Math.max(posSpSeen.ct_pos_routing,rtAt);
+      try{miniPoke();}catch(e){}}
+    await spPosPut(SP_POS_MARKER,marker,Math.max(now,((mk&&mk.at)||0)+1));
+    // 3. read back what LANDED — never echo what we sent
+    const back=await kvGet(POS_LIVE_KEY);
+    if(kvFailed(back))throw new Error('sent, but couldn’t read the register back to check — look at the Specials button');
+    const got=((back&&back.v&&back.v.added)||[]).filter(a=>a&&a.cat===SP_POS_CAT);
+    const ok=spPosSig(got)===L.list.map(i=>i.name+'|'+i.cents+'|'+(i.kname||'')).join('\n');
+    P.bad=!ok;
+    P.msg=ok?'✓ On the register now: '+got.map(a=>a.name+' $'+((+a.cents||0)/100).toFixed(2)+(a.kname?' (kitchen: '+a.kname+')':'')).join(' · ')+'.'
+      :'⚠ Sent, but the register shows something else: '+(got.map(a=>a.name).join(', ')||'nothing')+'.';
+  }catch(e){P.msg='Not sent to the POS: '+((e&&e.message)||e)+'.';P.bad=true;}
+  finally{P.busy=false;spRender();}}
+function spPosHTML(){const P=spS.pos||{};
+  return `<div style="margin-top:12px;border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--surface)">
+    <button onclick="spPosSend()" ${P.busy?'disabled':''} style="${spBtn('#60a5fa')}">${P.busy?'Sending…':'Send to POS'}</button>
+    <div style="font-size:12.5px;color:var(--text-muted);margin-top:6px">Saves this sheet (print classes and kitchen names too) and puts its appetizers and entrées on the register’s Specials button now, replacing what’s there. Soups are left to the 4am switch.</div>
+    ${P.msg?`<div style="margin-top:8px;font-size:14px;color:${P.bad?'#f87171':'#4ade80'}">${esc(P.msg)}</div>`:''}
+  </div>`;}
+
 // ── PDF ─────────────────────────────────────────────────────────────────────────────────────
 function spLoadJsPDF(){if(window.jspdf&&window.jspdf.jsPDF)return Promise.resolve(window.jspdf.jsPDF);
   return new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
@@ -19528,11 +19639,12 @@ async function spMakePDF(){
   finally{spS.busy=false;spRender();}
 }
 
-// ── NOT ON THE REGISTER ─────────────────────────────────────────────────────────────────────
+// ── NOT ON THE REGISTER — except the Send to POS button ─────────────────────────────────────
 // Vinny 12/06: "forget wiring it up to be on the register i changed my mind on that". The Specials
 // tab writes ONLY its own store (ct_specials) — never ct_pos_live / ct_pos_new_items /
-// ct_pos_routing / ct_specials_applied. The register's Specials button is edited by hand in the POS
-// back office as before. (The mini's 04:00 job is off too: angelis-pos-server-live 3406fc7.)
+// ct_pos_routing / ct_specials_applied — with ONE exception since 12/16: the "Send to POS" button
+// (its own section above, pressed by hand, never automatic). The mini's 04:00 switch is the only
+// automatic one (angelis-pos server/specialsswitch.js).
 // The stale-device guard (posSpFresh, POS section) stays: it protects any hand edit of Specials.
 // The restaurant's clock (Chicago), whatever timezone the device is in: {ymd:'2026-12-08', hm:'04:15'}.
 function spChicago(d){const P={};new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
@@ -19682,7 +19794,7 @@ function spMakeHTML(){const d=spDraft();if(!spS.pcls&&!spS.pclsBusy&&typeof KV_T
     ${rows('apps','Appetizer','app')}${rows('entrees','Entree','entree')}${rows('soups','Special Soup Homemade','soup')}
     <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">
       <button onclick="spReview()" style="${spBtn('var(--accent)')}">Review before printing</button>
-    </div>${rev}${spOtterHTML()}`;
+    </div>${rev}${spOtterHTML()}${spPosHTML()}`;
 }
 function spReviewHTML(d){const m=spMenu(d);
   const tr=(sec,r)=>`<tr><td style="padding:6px 8px;color:var(--text-dim);white-space:nowrap">${sec}</td><td style="padding:6px 8px;font-weight:700">${esc(r.name)}</td><td style="padding:6px 8px;font-size:13px;color:var(--text-dim)">${esc(r.desc||'')}</td><td style="padding:6px 8px;text-align:right">${esc(r.price)}</td><td style="padding:6px 8px;text-align:right;color:var(--text-muted)">${esc(spDelivery(r.price))}</td></tr>`;

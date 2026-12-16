@@ -357,9 +357,22 @@ ok('⛔ the register publish carries kname on Specials items and on group choice
 // The Specials tab writes ONLY ct_specials. Pinned on the module's CODE (comment lines stripped, so a
 // comment naming a key can't pass or fail it), and mutant-proved below.
 const regChecks = (src) => {
-  const mod = src.slice(src.indexOf('const SPEC_SHEET'), src.indexOf('// ── XMAS EVE: pickup time sheet')).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  // 12/16 Vinny asked for "Send to POS" (Jarvis relayed): the ONE register writer, its own section
+  // (// ── SEND TO POS … // ── PDF), proved by RUNNING it in check-specials-pos.mjs. Everything else in the
+  // tab is still held to "writes only ct_specials" below — the section is cut out before these checks,
+  // and the section itself may only be reached from its own button.
+  const full = src.slice(src.indexOf('const SPEC_SHEET'), src.indexOf('// ── XMAS EVE: pickup time sheet'));
+  const ps = full.indexOf('// ── SEND TO POS'), pe = full.indexOf('// ── PDF', ps);
+  const pos = (ps >= 0 && pe > ps ? full.slice(ps, pe) : '').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  const mod = (ps >= 0 && pe > ps ? full.slice(0, ps) + full.slice(pe) : full).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   const r = [];
   const T = (n, c) => r.push([n, c]);
+  T('⛔ Send to POS is reached ONLY from its own button (no auto-run, no PDF hook)', pos.length > 2000
+    && (mod.match(/\bspPos|\bSP_POS/g) || []).length === 1 && /onclick="spPosSend\(\)"/.test(pos) && /\$\{spPosHTML\(\)\}/.test(mod)
+    && (full.match(/spPosSend\(/g) || []).length === 2 && !/setInterval\(|setTimeout\(spPos/.test(pos));
+  T('⛔ …and its register writes are exactly new_items → routing → live → marker, never kvPush (no posLiveSoon rebuild)',
+    (pos.match(/await spPosPut\(/g) || []).length === 4 && !/kvPush\(|posLiveSoon|posBuildLive|posPublishSend/.test(pos)
+    && /spPosPut\('ct_pos_new_items'[\s\S]*spPosPut\('ct_pos_routing'[\s\S]*spPosPut\(POS_LIVE_KEY[\s\S]*spPosPut\(SP_POS_MARKER/.test(pos));
   // 12/14: the print-class picker READS the back office's classes — that one read, nothing else.
   T('⛔ the Specials tab names no register store (ct_pos_live / POS_LIVE_KEY / ct_pos_new_items / ct_pos_routing / ct_specials_applied) — only READS ct_pos_print_classes once', mod.length > 20000 && (mod.match(/kvGet\('ct_pos_print_classes'\)/g) || []).length === 1 && !/ct_pos_|POS_LIVE_KEY|ct_specials_applied/.test(mod.replace("kvGet('ct_pos_print_classes')", '')));
   T('⛔ …calls nothing that publishes or mirrors to the registers (posPublishSend, posPublish, posLiveSoon, posBuildLive, kvSendMini, miniPoke)', !/posPublishSend|posPublish\(|posLiveSoon|posBuildLive|kvSendMini|miniPoke/.test(mod));
@@ -380,6 +393,10 @@ const REGMUT = [
   ['the blob published from the tab', "function spSave(){spSaveLocal();", "function spSave(){posPublishSend({});spSaveLocal();"],
   ['a background runner back', "function spSave(){spSaveLocal();", "setInterval(()=>{},600000);function spSave(){spSaveLocal();"],
   ['the marker written', "function spSave(){spSaveLocal();", "function spSave(){kvGet('ct_specials_applied');spSaveLocal();"],
+  ['Send to POS run from the PDF save', "spSaveRotation(d);\n    spS.pdf=", "spSaveRotation(d);spPosSend();\n    spS.pdf="],
+  ['Send to POS run on a timer', "function spSave(){spSaveLocal();", "setTimeout(spPosSend,9);function spSave(){spSaveLocal();"],
+  ['Send to POS goes through kvPush', "await spPosPut('ct_pos_routing',X.routing,rtAt);", "kvPush('ct_pos_routing',X.routing,rtAt);"],
+  ['the marker written before the live menu', "await spPosPut(POS_LIVE_KEY,X.live,liveAt);", "await spPosPut(SP_POS_MARKER,{},1);await spPosPut(POS_LIVE_KEY,X.live,liveAt);"],
 ];
 let rk = 0;
 for (const [name, a, b] of REGMUT) {
