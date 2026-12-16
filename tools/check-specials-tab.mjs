@@ -313,7 +313,7 @@ ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start f
   B.spPcSet('apps', 0, 'pc:1');
   ok('⛔ picking a class stores its PRINTERS on the dish row', JSON.stringify(B.spS.draft.apps[0].pc) === '["Main","Pizza"]', B.spS.draft.apps[0]);
   B.spPcSet('apps', 0, '');
-  ok('…"Register default" removes it (no route stored)', !('pc' in B.spS.draft.apps[0]));
+  ok('…the blank choice removes it (no route stored)', !('pc' in B.spS.draft.apps[0]));
   B.spPcSet('apps', 0, '__keep');
   ok('the "keep what it has" choice changes nothing', !('pc' in B.spS.draft.apps[0]));
   B.spPcSet('soups', 0, 'sMain');
@@ -347,7 +347,7 @@ ok('…the old "Start fresh" button is gone, and the confirm matches', !/Start f
   B.spSaveRotation(B.spS.draft);
   ok('⛔ clearing them in the tab clears them on the dish (not left behind)', !('pc' in B.spS.db.items['app-crab-cakes']) && !('pname' in B.spS.db.items['app-crab-cakes']), B.spS.db.items['app-crab-cakes']);
 }
-ok('the row shows a Print class picker (default first) and a Print name box with no example text (Vinny 12/14: "take out the example text")', /<select id="sp-pc-\$\{sec\}-\$\{i\}" onchange="spPcSet\('\$\{sec\}',\$\{i\},this\.value\)"/.test(SRC) && /<option value=""\$\{r\.pc\?'':' selected'\}>Register default \(Main\)<\/option>/.test(SRC) && /<input id="sp-pn-\$\{sec\}-\$\{i\}"[^>]*oninput="spDraftSet\('\$\{sec\}',\$\{i\},'chit',this\.value\)"/.test(SRC) && !/<input id="sp-pn-[^>]*placeholder=/.test(SRC));
+ok('the row shows a Print class picker (blank "— pick a print class —" first, no "Register default (Main)" — Vinny 12/16) and a Print name box with no example text (Vinny 12/14: "take out the example text")', /<select id="sp-pc-\$\{sec\}-\$\{i\}" onchange="spPcSet\('\$\{sec\}',\$\{i\},this\.value\)"/.test(SRC) && /<option value=""\$\{r\.pc\?'':' selected'\}>— pick a print class —<\/option>/.test(SRC) && !/Register default/.test(SRC) && /<input id="sp-pn-\$\{sec\}-\$\{i\}"[^>]*oninput="spDraftSet\('\$\{sec\}',\$\{i\},'chit',this\.value\)"/.test(SRC) && !/<input id="sp-pn-[^>]*placeholder=/.test(SRC));
 
 // The print names the 4am switch puts on the register (kname) must survive a back-office publish
 // (Jarvis 12/14). The full proof RUNS in check-pos-kname.mjs; this pins the two publish lines.

@@ -46,7 +46,7 @@ const LIVE = { at: 500, items: { 'm:Specials:Old Dish': { printers: ['Main'] }, 
 const STORE = { ct_pos_live: { v: LIVE, at: 500 }, ct_pos_new_items: { v: [{ cat: 'Specials', name: 'Old Dish', cents: 1500 }, { cat: 'Bar', name: 'House Red', cents: 900 }], at: 400 },
   ct_pos_routing: { v: { 'm:Specials:Old Dish': ['Main'], 'm:Pasta:Penne': ['Pizza'] }, at: 400 }, ct_specials_applied: { v: { rid: 'r-old' }, at: 300 } };
 const DRAFT = { rid: 'r-1', label: 'Test week', apps: [{ name: 'Test Arancini', price: '12.95', pc: ['Pizza'], pname: 'ARANCINI' }],
-  entrees: [{ name: 'Test Veal Chop', price: '$34', pc: ['Main', 'Grill'] }, { name: 'Test Fish', price: '29.5' }], soups: [] };
+  entrees: [{ name: 'Test Veal Chop', price: '$34', pc: ['Main', 'Grill'] }, { name: 'Test Fish', price: '29.5', pc: ['Main'] }], soups: [] };
 
 { const H = harness(SECTION, { store: STORE, draft: DRAFT }); await H.F.spPosSend();
   const lv = H.store.ct_pos_live.v, sp = lv.added.filter((a) => a.cat === 'Specials');
@@ -57,7 +57,7 @@ const DRAFT = { rid: 'r-1', label: 'Test week', apps: [{ name: 'Test Arancini', 
   ok('⛔ a print name IS the register name (button + check), no kname (Vinny 12/16)', sp[0].name === 'ARANCINI' && sp.every((a) => !('kname' in a)));
   ok('other categories untouched (Bar item, Pasta routing, groups)', lv.added.some((a) => a.name === 'House Red') && lv.items['m:Pasta:Penne'].printers[0] === 'Pizza' && !!lv.groups.g1);
   ok('print classes become routing, in the store AND on the live item', JSON.stringify(H.store.ct_pos_routing.v['m:Specials:Test Veal Chop']) === '["Main","Grill"]' && JSON.stringify((lv.items['m:Specials:ARANCINI'] || {}).printers) === '["Pizza"]');
-  ok('a dish with no print class is left on the register default (no route invented)', !('m:Specials:Test Fish' in H.store.ct_pos_routing.v) && !lv.items['m:Specials:Test Fish']);
+  ok('every dish is routed by its own print class', JSON.stringify(H.store.ct_pos_routing.v['m:Specials:Test Fish']) === '["Main"]');
   ok('the old special’s live route is dropped', !lv.items['m:Specials:Old Dish']);
   ok('live `at` goes up past what it had', lv.at > 500 && H.store.ct_pos_live.at === lv.at);
   const m = H.store.ct_specials_applied.v;
@@ -95,6 +95,14 @@ for (const k of ['ct_pos_live', 'ct_pos_new_items', 'ct_pos_routing', 'ct_specia
   ok('Cancel on the confirm → nothing saved or written', H.writes.length === 0 && !H.ctx.saved); }
 { const H = harness(SECTION, { store: STORE, draft: DRAFT, storeLoses: true }); await H.F.spPosSend();
   ok('the rotation never reached the store → nothing put on the register', H.writes.length === 0 && /didn’t reach the store/.test(H.ctx.spS.pos.msg), H.ctx.spS.pos.msg); }
+for (const [sec, i, pc] of [['entrees', 1, undefined], ['apps', 0, []], ['entrees', 0, ['  ']]]) {
+  const D = JSON.parse(JSON.stringify(DRAFT)); if (pc === undefined) delete D[sec][i].pc; else D[sec][i].pc = pc;
+  const H = harness(SECTION, { store: STORE, draft: D }); let asked = false; H.ctx.confirm = () => { asked = true; return true; }; await H.F.spPosSend();
+  const dish = D[sec][i].name;
+  ok('⛔ "' + dish + '" with no print class (' + JSON.stringify(pc) + ') → refused by name, nothing saved or written, not even asked', H.writes.length === 0 && !H.ctx.saved && !asked && H.ctx.spS.pos.msg === 'Not sent to the POS: “' + dish + '” has no print class — pick one so it prints.', H.ctx.spS.pos.msg); }
+{ const D = JSON.parse(JSON.stringify(DRAFT)); D.soups = [{ name: 'Test Soup', price: '6' }];
+  const H = harness(SECTION, { store: STORE, draft: D }); await H.F.spPosSend();
+  ok('a soup with no print class does NOT block it', H.writes.length === 4 && !H.ctx.spS.pos.bad); }
 { const H = harness(SECTION, { store: STORE, draft: DRAFT, noToken: true }); await H.F.spPosSend();
   ok('no sync key → refused before saving', H.writes.length === 0 && !H.ctx.saved && /no sync key/.test(H.ctx.spS.pos.msg)); }
 { const H = harness(SECTION, { store: { ...STORE, ct_pos_live: { v: null, at: 0 } }, draft: DRAFT }); await H.F.spPosSend();

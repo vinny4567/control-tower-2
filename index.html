@@ -19352,7 +19352,7 @@ function spPcOptions(){const out=[],seen=new Set(),add=(id,label,printers)=>{con
   for(const c of (spS.pcls||[]))if(c&&Array.isArray(c.printers))add(c.key,c.name,c.printers);
   for(const p of posPrinters())add('s'+p,p+' only',[p]);
   return out;}
-const spPcLabel=pc=>{if(!pc)return 'Register default (Main)';const o=spPcOptions().find(x=>posSameSet(x.printers,pc));return o?o.label:pc.join(' + ');};
+const spPcLabel=pc=>{if(!pc)return '— pick a print class —';const o=spPcOptions().find(x=>posSameSet(x.printers,pc));return o?o.label:pc.join(' + ');};
 function spPcSet(sec,i,id){const d=spDraft();const row=d[sec]&&d[sec][i];if(!row||sec==='soups'||id==='__keep')return;
   const o=spPcOptions().find(x=>x.id===id);if(o)row.pc=[...o.printers];else delete row.pc;spDraftSave();spS.review=false;spS.pdf=null;}
 async function spPclsPull(){if(spS.pclsBusy)return;spS.pclsBusy=true;
@@ -19547,6 +19547,12 @@ async function spPosPut(k,v,at){
   try{posWatchMiniEcho(k,kvSendMini(k,{v,at}));}catch(e){}}
 // What the register's Specials button holds, as one comparable string.
 const spPosSig=added=>(added||[]).filter(a=>a&&a.cat===SP_POS_CAT).map(a=>a.name+'|'+(+a.cents||0)+'|'+(a.kname||'')).join('\n');
+// Vinny 12/16 (via Jarvis): "take the register default main out its misleading". Every appetizer and entrée
+// must have a print class before Send to POS, so nothing goes on the register unrouted. → the first dish
+// (by its dish name) that has none, or ''. Soups are not checked (they ride the cup/bowl buttons).
+function spPosUnrouted(rot){for(const sec of ['apps','entrees'])for(const r of ((rot&&rot[sec])||[])){
+  const pc=r&&Array.isArray(r.pc)?r.pc.filter(x=>typeof x==='string'&&x.trim()):[];
+  if(!pc.length)return String((r&&r.name)||'').trim().replace(/\s+/g,' ')||'a dish';}return '';}
 // The dish name beside the register name when a print name renames it ("Meatball Special  (Meatballs & Burrata)").
 function spPosDishOf(d,regName){for(const sec of ['apps','entrees'])for(const r of ((d&&d[sec])||[])){
   const dish=String((r&&r.name)||'').trim().replace(/\s+/g,' ');const pn=typeof r.pname==='string'?r.pname.trim().replace(/\s+/g,' ').slice(0,40):'';
@@ -19558,6 +19564,7 @@ async function spPosSend(){const P=spS.pos||(spS.pos={});if(P.busy)return;
   const d=spDraft();const probs=spProblems(d);if(probs.length){P.msg=probs.join(' ');P.bad=true;spRender();return;}
   const L0=spPosList({apps:(d.apps||[]).map(r=>spRow('apps',r)),entrees:(d.entrees||[]).map(r=>spRow('entrees',r))});
   if(L0.err){P.msg='Not sent to the POS: '+L0.err+'.';P.bad=true;spRender();return;}
+  const nr=spPosUnrouted(d);if(nr){P.msg='Not sent to the POS: “'+nr+'” has no print class — pick one so it prints.';P.bad=true;spRender();return;}
   if(!KV_TOKEN()){P.msg='Not sent to the POS: this device has no sync key (⚙ Settings).';P.bad=true;spRender();return;}
   if(!confirm(spPosConfirmText(d,L0)))return;
   P.busy=true;P.bad=false;P.msg='Saving the rotation…';spRender();
@@ -19573,6 +19580,7 @@ async function spPosSend(){const P=spS.pos||(spS.pos={});if(P.busy)return;
     // 2. work from what LANDED, read fresh
     P.msg='Putting it on the register…';spRender();
     const L=spPosList(rot);if(L.err)throw new Error(L.err);
+    const nr2=spPosUnrouted(rot);if(nr2)throw new Error('“'+nr2+'” has no print class — pick one so it prints');
     const [lv,ni,rt,mk]=await Promise.all([kvGet(POS_LIVE_KEY),kvGet('ct_pos_new_items'),kvGet('ct_pos_routing'),kvGet(SP_POS_MARKER)]);
     if([lv,ni,rt,mk].some(kvFailed))throw new Error('couldn’t read the register settings — nothing was changed');
     if(!lv||!lv.v||typeof lv.v!=='object'||!Array.isArray(lv.v.added))throw new Error('the register has no published menu to add to — nothing was changed');
@@ -19762,12 +19770,12 @@ function spMakeHTML(){const d=spDraft();if(!spS.pcls&&!spS.pclsBusy&&typeof KV_T
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">
           <label style="font-size:12px;color:var(--text-dim)">Print class</label>
           <select id="sp-pc-${sec}-${i}" onchange="spPcSet('${sec}',${i},this.value)" style="${spFld};min-width:170px" title="Which kitchen printer(s) this dish goes to on the register">
-            <option value=""${r.pc?'':' selected'}>Register default (Main)</option>
+            <option value=""${r.pc?'':' selected'}>— pick a print class —</option>
             ${spPcOptions().map(o=>`<option value="${esc(o.id)}"${r.pc&&posSameSet(o.printers,r.pc)?' selected':''}>${esc(o.label)}</option>`).join('')}
             ${r.pc&&!spPcOptions().some(o=>posSameSet(o.printers,r.pc))?`<option value="__keep" selected>${esc(r.pc.join(' + '))}</option>`:''}
           </select>
           <label style="font-size:12px;color:var(--text-dim);margin-left:6px">Print name</label>
-          <input id="sp-pn-${sec}-${i}" value="${esc(String(r.pname||''))}" maxlength="${SP_CHIT_MAX}"${spNoFill} oninput="spDraftSet('${sec}',${i},'chit',this.value)" title="What the kitchen chit says. Empty = the dish as listed." style="${spFld};flex:1;min-width:150px">
+          <input id="sp-pn-${sec}-${i}" value="${esc(String(r.pname||''))}" maxlength="${SP_CHIT_MAX}"${spNoFill} oninput="spDraftSet('${sec}',${i},'chit',this.value)" title="What the register button, the check and the kitchen ticket say. Empty = the dish as listed." style="${spFld};flex:1;min-width:150px">
         </div>`}
         ${sec!=='soups'?'':`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">
           <label style="font-size:12px;color:var(--text-dim)">Print name</label>
