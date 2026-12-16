@@ -19515,13 +19515,16 @@ const SP_POS_MARKER='ct_specials_applied';
 const spPosKey=n=>'m:'+SP_POS_CAT+':'+n;
 function spPosList(rot){const out=[],seen=new Set();
   for(const sec of ['apps','entrees'])for(const r of ((rot&&rot[sec])||[])){
-    const name=String((r&&r.name)||'').trim().replace(/\s+/g,' '),p=spPrice(r&&r.price);
-    if(!name)return {err:'a dish has no name'};
-    if(!p)return {err:'“'+name+'” has no price'};
+    const dish=String((r&&r.name)||'').trim().replace(/\s+/g,' '),p=spPrice(r&&r.price);
+    if(!dish)return {err:'a dish has no name'};
+    if(!p)return {err:'“'+dish+'” has no price'};
+    // 12/16 (Vinny: "i need the print name to be the name of the button and what goes on the check"): a dish
+    // with a print name goes on the register UNDER that name — button, check and kitchen ticket. No kname.
+    const pn=typeof r.pname==='string'?r.pname.trim().replace(/\s+/g,' ').slice(0,40):'';
+    const name=pn||dish;
     const k=name.toLowerCase();if(seen.has(k))continue;seen.add(k);
     const pc=Array.isArray(r.pc)?[...new Set(r.pc.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))]:null;
-    const pname=typeof r.pname==='string'?r.pname.trim().replace(/\s+/g,' ').slice(0,40):'';
-    out.push({name,cents:Math.round(+p*100),...(pc&&pc.length?{pc}:{}),...(pname&&pname!==name?{kname:pname}:{})});}
+    out.push({name,cents:Math.round(+p*100),...(pc&&pc.length?{pc}:{})});}
   if(!out.length)return {err:'the rotation has no appetizers or entrées'};
   return {list:out};}
 function spPosPatch(liveBlob,newItems,routing,list){
@@ -19544,8 +19547,12 @@ async function spPosPut(k,v,at){
   try{posWatchMiniEcho(k,kvSendMini(k,{v,at}));}catch(e){}}
 // What the register's Specials button holds, as one comparable string.
 const spPosSig=added=>(added||[]).filter(a=>a&&a.cat===SP_POS_CAT).map(a=>a.name+'|'+(+a.cents||0)+'|'+(a.kname||'')).join('\n');
+// The dish name beside the register name when a print name renames it ("Meatball Special  (Meatballs & Burrata)").
+function spPosDishOf(d,regName){for(const sec of ['apps','entrees'])for(const r of ((d&&d[sec])||[])){
+  const dish=String((r&&r.name)||'').trim().replace(/\s+/g,' ');const pn=typeof r.pname==='string'?r.pname.trim().replace(/\s+/g,' ').slice(0,40):'';
+  if((pn||dish)===regName)return dish;}return regName;}
 function spPosConfirmText(d,L){return 'Put these on the register’s Specials button now?\n\n'
-  +L.list.map(i=>'• '+i.name+'  $'+(i.cents/100).toFixed(2)+(i.kname?'  (kitchen: '+i.kname+')':'')).join('\n')
+  +L.list.map(i=>{const dish=spPosDishOf(d,i.name);return '• '+i.name+'  $'+(i.cents/100).toFixed(2)+(dish!==i.name?'  ('+dish+')':'');}).join('\n')
   +'\n\nThey replace whatever is on the Specials button now. The soup is not changed here (the 4am switch does it).';}
 async function spPosSend(){const P=spS.pos||(spS.pos={});if(P.busy)return;
   const d=spDraft();const probs=spProblems(d);if(probs.length){P.msg=probs.join(' ');P.bad=true;spRender();return;}
@@ -19593,14 +19600,14 @@ async function spPosSend(){const P=spS.pos||(spS.pos={});if(P.busy)return;
     const got=((back&&back.v&&back.v.added)||[]).filter(a=>a&&a.cat===SP_POS_CAT);
     const ok=spPosSig(got)===L.list.map(i=>i.name+'|'+i.cents+'|'+(i.kname||'')).join('\n');
     P.bad=!ok;
-    P.msg=ok?'✓ On the register now: '+got.map(a=>a.name+' $'+((+a.cents||0)/100).toFixed(2)+(a.kname?' (kitchen: '+a.kname+')':'')).join(' · ')+'.'
+    P.msg=ok?'✓ On the register now: '+got.map(a=>a.name+' $'+((+a.cents||0)/100).toFixed(2)).join(' · ')+'.'
       :'⚠ Sent, but the register shows something else: '+(got.map(a=>a.name).join(', ')||'nothing')+'.';
   }catch(e){P.msg='Not sent to the POS: '+((e&&e.message)||e)+'.';P.bad=true;}
   finally{P.busy=false;spRender();}}
 function spPosHTML(){const P=spS.pos||{};
   return `<div style="margin-top:12px;border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--surface)">
     <button onclick="spPosSend()" ${P.busy?'disabled':''} style="${spBtn('#60a5fa')}">${P.busy?'Sending…':'Send to POS'}</button>
-    <div style="font-size:12.5px;color:var(--text-muted);margin-top:6px">Saves this sheet (print classes and kitchen names too) and puts its appetizers and entrées on the register’s Specials button now, replacing what’s there. Soups are left to the 4am switch.</div>
+    <div style="font-size:12.5px;color:var(--text-muted);margin-top:6px">Saves this sheet (print classes and print names too) and puts its appetizers and entrées on the register’s Specials button now, replacing what’s there. A dish with a print name goes on the register under that name. Soups are left to the 4am switch.</div>
     ${P.msg?`<div style="margin-top:8px;font-size:14px;color:${P.bad?'#f87171':'#4ade80'}">${esc(P.msg)}</div>`:''}
   </div>`;}
 

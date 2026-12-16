@@ -53,18 +53,18 @@ const DRAFT = { rid: 'r-1', label: 'Test week', apps: [{ name: 'Test Arancini', 
   ok('writes exactly new_items → routing → live → marker, in that order', JSON.stringify(H.writes) === JSON.stringify(['ct_pos_new_items', 'ct_pos_routing', 'ct_pos_live', 'ct_specials_applied']), H.writes);
   ok('…each mirrored to the mini too', H.mini.length === 4, H.mini);
   ok('saved the open sheet first (print classes + names)', H.ctx.saved === 1);
-  ok('Specials replaced: the sheet’s 3 dishes, old one gone', sp.map((a) => a.name + ':' + a.cents).join(',') === 'Test Arancini:1295,Test Veal Chop:3400,Test Fish:2950', sp);
-  ok('kitchen name rides as kname (only when set)', sp[0].kname === 'ARANCINI' && !('kname' in sp[1]));
+  ok('Specials replaced: the sheet’s 3 dishes, old one gone', sp.map((a) => a.name + ':' + a.cents).join(',') === 'ARANCINI:1295,Test Veal Chop:3400,Test Fish:2950', sp);
+  ok('⛔ a print name IS the register name (button + check), no kname (Vinny 12/16)', sp[0].name === 'ARANCINI' && sp.every((a) => !('kname' in a)));
   ok('other categories untouched (Bar item, Pasta routing, groups)', lv.added.some((a) => a.name === 'House Red') && lv.items['m:Pasta:Penne'].printers[0] === 'Pizza' && !!lv.groups.g1);
-  ok('print classes become routing, in the store AND on the live item', JSON.stringify(H.store.ct_pos_routing.v['m:Specials:Test Veal Chop']) === '["Main","Grill"]' && JSON.stringify(lv.items['m:Specials:Test Arancini'].printers) === '["Pizza"]');
+  ok('print classes become routing, in the store AND on the live item', JSON.stringify(H.store.ct_pos_routing.v['m:Specials:Test Veal Chop']) === '["Main","Grill"]' && JSON.stringify((lv.items['m:Specials:ARANCINI'] || {}).printers) === '["Pizza"]');
   ok('a dish with no print class is left on the register default (no route invented)', !('m:Specials:Test Fish' in H.store.ct_pos_routing.v) && !lv.items['m:Specials:Test Fish']);
   ok('the old special’s live route is dropped', !lv.items['m:Specials:Old Dish']);
   ok('live `at` goes up past what it had', lv.at > 500 && H.store.ct_pos_live.at === lv.at);
   const m = H.store.ct_specials_applied.v;
-  ok('marker = {rid, by:"wt", names, label} so the 4am switch sees it as applied', m.rid === 'r-1' && m.by === 'wt' && m.names.join('|') === 'Test Arancini|Test Veal Chop|Test Fish' && m.label === 'Test week', m);
+  ok('marker = {rid, by:"wt", names, label} so the 4am switch sees it as applied', m.rid === 'r-1' && m.by === 'wt' && m.names.join('|') === 'ARANCINI|Test Veal Chop|Test Fish' && m.label === 'Test week', m);
   ok('new_items keeps the Bar item and gets the 3 specials', H.store.ct_pos_new_items.v.length === 4);
   ok('this device’s POS memory + stale guard updated', (H.ctx.posNewItems || []).length === 4 && H.ctx.posSpSeen.ct_pos_routing >= H.store.ct_pos_routing.at);
-  ok('says ✓ from the read-back', /^✓ On the register now: Test Arancini \$12\.95 \(kitchen: ARANCINI\)/.test(H.ctx.spS.pos.msg) && !H.ctx.spS.pos.bad, H.ctx.spS.pos.msg);
+  ok('says ✓ from the read-back', /^✓ On the register now: ARANCINI \$12\.95 · Test Veal Chop \$34\.00/.test(H.ctx.spS.pos.msg) && !H.ctx.spS.pos.bad, H.ctx.spS.pos.msg);
   ok('the mini was poked', H.ctx.poked === 1);
   // re-run with nothing changed → marker only
   const H2 = harness(SECTION, { store: H.store, draft: DRAFT }); await H2.F.spPosSend();
@@ -86,6 +86,11 @@ for (const k of ['ct_pos_live', 'ct_pos_new_items', 'ct_pos_routing', 'ct_specia
   ok('a dish with no price → refused, names it, nothing saved or written', !threw && H.writes.length === 0 && !H.ctx.saved && /“Test Veal Chop” has no price/.test((H.ctx.spS.pos || {}).msg), threw ? 'it threw' : (H.ctx.spS.pos || {}).msg); }
 { const H = harness(SECTION, { store: STORE, draft: DRAFT, dropWrite: 'ct_pos_live' }); await H.F.spPosSend();
   ok('the register reads back something else → says ⚠ (never ✓ from what was sent)', H.ctx.spS.pos.bad && /^⚠ Sent, but the register shows something else: Old Dish/.test(H.ctx.spS.pos.msg), H.ctx.spS.pos.msg); }
+{ let q = ''; const H = harness(SECTION, { store: STORE, draft: DRAFT }); H.ctx.confirm = (t) => { q = t; return false; }; await H.F.spPosSend();
+  ok('the confirm shows the register name with the dish beside it when they differ', /• ARANCINI {2}\$12\.95 {2}\(Test Arancini\)/.test(q) && /• Test Veal Chop {2}\$34\.00\n/.test(q), q); }
+{ const D = JSON.parse(JSON.stringify(DRAFT)); D.entrees[1].pname = '  arancini '; D.entrees[1].name = 'Other';
+  const H = harness(SECTION, { store: STORE, draft: D }); await H.F.spPosSend();
+  ok('two dishes with the same register name (any case) → the first one only', H.store.ct_pos_live.v.added.filter((a) => a.cat === 'Specials').map((a) => a.name).join('|') === 'ARANCINI|Test Veal Chop'); }
 { const H = harness(SECTION, { store: STORE, draft: DRAFT, confirm: false }); await H.F.spPosSend();
   ok('Cancel on the confirm → nothing saved or written', H.writes.length === 0 && !H.ctx.saved); }
 { const H = harness(SECTION, { store: STORE, draft: DRAFT, storeLoses: true }); await H.F.spPosSend();
