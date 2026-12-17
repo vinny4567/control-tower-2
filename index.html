@@ -1273,6 +1273,10 @@ async function wtLogin(ev){
     for(const k of ['ct_kv_key','ct_sched_key'])if(typeof keys[k]==='string'&&keys[k])localStorage.setItem(k,keys[k]);
     localStorage.setItem('wt_role',d.role);
     if(d.role==='owner')localStorage.removeItem('wt_host');
+    // The owner login also brings a signed token for the manager-only catering changes (angelis-backend
+    // owner-token.js), so PAID ± doesn't ask for the password each time. Only ever kept on an owner iPad.
+    if(d.role==='owner'&&typeof d.ownerToken==='string'&&d.ownerToken)localStorage.setItem('wt_owner_token',d.ownerToken);
+    else localStorage.removeItem('wt_owner_token');
     location.replace(location.pathname);
   }catch(e){msg.style.color='#ff6b6b';msg.textContent='No connection — try again.';go.disabled=false}
 }
@@ -1280,9 +1284,27 @@ async function wtLogin(ev){
 function wtSignOut(){
   if(!confirm('Sign out of the Watch Tower on this iPad?'))return;
   try{if(localStorage.getItem('wt_role')==='host'){localStorage.removeItem('ct_kv_key');localStorage.removeItem('ct_sched_key')}
-    localStorage.removeItem('wt_role');localStorage.removeItem('wt_host')}catch(e){}
+    localStorage.removeItem('wt_role');localStorage.removeItem('wt_host');localStorage.removeItem('wt_owner_token')}catch(e){}
   location.replace(location.pathname);
 }
+// ── OWNER TOKEN HANDOFF (Vinny 12/17: "id rather just setup the owner login … then just have the access").
+// The catering form (order.angeliscatering.com, framed here or opened from here) asks for the token when PAID ±
+// is pressed. It is handed ONLY to that origin and ONLY when this iPad is logged in as OWNER — a host iPad, or
+// one with no login, answers ''. A fresh token the form got by the password is kept only on an owner iPad, so
+// typing the password once on a host iPad leaves nothing behind. The token is a signature, not a secret key:
+// changing the owner password in Render revokes it, and 🔒 sign-out removes it.
+const WT_TOKEN_ORIGIN='https://order.angeliscatering.com';
+const WT_TOKEN_SHAPE=/^[A-Za-z0-9_-]{16,400}\.[A-Za-z0-9_-]{43}$/;
+window.addEventListener('message',function(e){
+  if(e.origin!==WT_TOKEN_ORIGIN||!e.data||!e.source)return;
+  let role='';try{role=localStorage.getItem('wt_role')||''}catch(err){}
+  if(e.data.ctOwnerTokenAsk){
+    let t='';if(role==='owner'){try{t=localStorage.getItem('wt_owner_token')||''}catch(err){}}
+    try{e.source.postMessage({ctOwnerToken:t},WT_TOKEN_ORIGIN)}catch(err){}
+  }else if(typeof e.data.ctOwnerTokenNew==='string'&&role==='owner'&&WT_TOKEN_SHAPE.test(e.data.ctOwnerTokenNew)){
+    try{localStorage.setItem('wt_owner_token',e.data.ctOwnerTokenNew)}catch(err){}
+  }
+});
 if(WT_ROLE){try{document.getElementById('wt-signout').style.display=''}catch(e){}}
 window.addEventListener('load',()=>{wtLoginGate();initGmail();try{ctSyncBadge()}catch(e){}});
 
