@@ -28,5 +28,7 @@ ok('a message that isn’t the ask gets nothing', R.send('https://order.angelisc
 // every order-list READ in the page goes through the helper (writes are a different matter)
 const reads = [...src.matchAll(/fetch\((CATERING_ORDERS_API|AG_ORDERS_API)[^\n]{0,120}/g)].map((m) => m[0]).filter((l) => !/method:'POST'/.test(l));
 ok('⛔ every order-list read sends the key (' + reads.length + ' of them)', reads.length >= 3 && reads.every((l) => /headers:ordersReadHeaders\(\)/.test(l)), reads);
+const writes = [...src.matchAll(/fetch\((CATERING_ORDERS_API|AG_ORDERS_API),\{method:'(POST|DELETE)'[^\n]{0,160}/g)].map((m) => m[0]);
+ok('⛔ every order WRITE from the Tower sends the key too (' + writes.length + ')', writes.length >= 1 && writes.every((l) => /\.\.\.ordersReadHeaders\(\)/.test(l)), writes);
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);
