@@ -454,18 +454,17 @@
     /* Dark, punchy text on the amber solids (buttons, badges, active pills) */
     .layout-btn.active,.dc-badge,.co-badge,.unread-badge,.mail-acct.active,.url-bar .u-save,.gmail-action-btn:not(.secondary):not(.danger){color:#140f02 !important;font-weight:800}
     /* Amber, monospaced, glowing brandmark */
-    .brand{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-weight:700;text-transform:uppercase;letter-spacing:2px;font-size:13.5px;color:var(--accent);text-shadow:0 0 12px rgba(255,179,0,.5)}
+    .brand{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-weight:700;text-transform:uppercase;letter-spacing:2px;font-size:13.5px;color:var(--accent)}
     body.light .brand{color:var(--text);text-shadow:none}
-    /* Header + tab rail read like a console: amber underglow */
-    #app-header{border-bottom:1px solid rgba(255,179,0,.45);box-shadow:0 0 22px rgba(255,179,0,.10),0 2px 12px rgba(0,0,0,.6)}
+    /* ⛔ NO GLOWS on the header, brand, tabs or a scanline overlay (Vinny 12/17, host iPad: the tab words and
+       "THE WATCH TOWER" looked soft and haloed). The header sits ABOVE the tab row (z 100 vs 90), so its 22px
+       amber glow lay over the tab words; the brand and active tab had text glows; and a full-screen 1px
+       scanline overlay sat over all text. Crisp text beats texture. Border kept. */
+    #app-header{border-bottom:1px solid rgba(255,179,0,.45)}
     body.light #app-header{border-bottom:1px solid var(--border);box-shadow:0 1px 8px rgba(0,0,0,.08)}
     #tab-bar{box-shadow:0 1px 0 rgba(255,179,0,.12),0 2px 8px rgba(0,0,0,.4)}
-    .tab.active{text-shadow:0 0 9px rgba(255,179,0,.45)}
     .live-dot{box-shadow:0 0 8px var(--accent2),0 0 14px var(--accent2)}
     .icon-btn:hover{box-shadow:0 0 10px rgba(255,179,0,.25)}
-    /* Faint CRT scanlines over the whole shell — texture only, never enough to hurt legibility */
-    body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9998;background:repeating-linear-gradient(to bottom,rgba(255,255,255,.016) 0,rgba(255,255,255,.016) 1px,transparent 1px,transparent 3px)}
-    body.light::after{display:none}
     /* ══════════ DOCUMENTS TAB (in-app word processor) ══════════ */
     .docs-wrap{display:flex;height:100%;width:100%;background:var(--bg)}
     .docs-side{width:250px;flex-shrink:0;border-right:1px solid var(--border);display:flex;flex-direction:column;background:var(--surface);min-height:0}
