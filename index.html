@@ -1109,6 +1109,11 @@ let gmailToken=null;try{gmailToken=JSON.parse(localStorage.getItem('gmail_token_
 let gmailUserEmail=null;
 let gmailEmails=null,gmailLoading=false;
 let gmailConnected=null; // null=unknown, true=connected, false=needs connect
+// WHY there is no token, so the Reservations card says the real reason (Vinny 12/17 on the host icon: he connected
+// Google in Safari, came back, and it asked again — a sign-in can't fix a key the scheduler refuses).
+// 'ok' | 'nokey' (this device holds no schedule key) | 'badkey' (the scheduler refused it, 401)
+// | 'notconnected' (the server holds no grant, 404) | 'error' (couldn't reach it)
+let gmailWhy='';
 function gmailValid(){return gmailToken&&gmailToken.expires>Date.now()+30000}
 function gmailSaveToken(t){gmailToken=t;try{localStorage.setItem('gmail_token_v4',JSON.stringify(t))}catch(e){}}
 function gmailClearToken(){gmailToken=null;gmailEmails=null;gmailUserEmail=null;try{localStorage.removeItem('gmail_token_v4');localStorage.removeItem('gmail_token_v3');localStorage.removeItem('gmail_token')}catch(e){}}
@@ -1119,17 +1124,18 @@ async function gmailRefreshFromBackend(){
   if(gmailRefreshing)return gmailValid();
   gmailRefreshing=true;
   try{
+    if(!GMAIL_BACKEND_KEY()){gmailWhy='nokey';return gmailValid()}
     const r=await fetch(GMAIL_TOKEN_ENDPOINT+'?key='+encodeURIComponent(GMAIL_BACKEND_KEY()));
-    if(r.status===401){tipsSetStatus(posAuthNote(),'#f87171');return;}
-  if(r.status===404){gmailConnected=false;gmailClearToken();return false}
-    if(!r.ok)return gmailValid();
+    if(r.status===401){gmailWhy='badkey';try{tipsSetStatus(posAuthNote(),'#f87171')}catch(e){}return gmailValid()}
+    if(r.status===404){gmailWhy='notconnected';gmailConnected=false;gmailClearToken();return false}
+    if(!r.ok){gmailWhy='error';return gmailValid()}
     const data=await r.json();
-    if(data.access_token){
+    if(data.access_token){gmailWhy='ok';
       gmailSaveToken({token:data.access_token,expires:Date.now()+(data.expires_in||3600)*1000});
       gmailConnected=true;
       return true;
     }
-  }catch(e){console.error('gmail token fetch',e)}
+  }catch(e){console.error('gmail token fetch',e);gmailWhy='error'}
   finally{gmailRefreshing=false}
   return gmailValid();
 }
@@ -1140,6 +1146,22 @@ async function initGmail(){
   if(ok){fetchGmailProfile();fetchGmail();if(activeTab===3)loadGmailTab();startGmailPolling()}
   renderViewport();
 }
+// The card shown when there is no inbox token. A Google sign-in only helps when the SERVER holds no grant
+// ('notconnected'); for a key the scheduler refuses it just loops (it completes in Safari, the icon never sees a
+// difference). A host iPad never gets the Google button — the grant is connected once, from the owner's Tower.
+function gmailNoInboxHTML(){
+  const why=gmailWhy;
+  const card=(h,p,btn)=>`<div class="gmail-signin"><div class="gmail-signin-card"><div class="gs-ico">📧</div><h2>${h}</h2><p>${p}</p>${btn||''}</div></div>`;
+  const retry=`<button class="signin-btn" onclick="gmailRetry()">Try again</button>`;
+  if(why==='nokey'||why==='badkey')return card('Reservations key not accepted',
+    (why==='nokey'?'This iPad has no schedule key.':'The schedule app refused this iPad’s schedule key.')+
+    (HOST?' Tap 🔒 (top right) and sign in again with the host password. If it still shows this, tell Vinny: “Reservations key not accepted”.'
+          :' Check the Schedule key in ⚙ Settings — it must match ROSTER_API_KEY on restaurant-scheduler (and on angelis-backend, which hands it to host iPads).'),retry);
+  if(why==='error'||!why)return card(why?'Couldn’t reach the inbox':'Opening the inbox…',why?'The schedule app didn’t answer. Check the connection and try again.':'One moment.',why?retry:'');
+  if(HOST)return card('Inbox not connected','The reservations inbox isn’t connected on the server yet. Vinny connects it once from his own Watch Tower — nothing to do on this iPad.',retry);
+  return card('Connect Gmail','Sign in once to read your inbox and reply to emails inside Control Tower.',`<button class="signin-btn" onclick="gmailSignIn()">Sign in with Google</button>`);
+}
+async function gmailRetry(){gmailWhy='';if(activeTab===3||activeTab===DASH)renderViewport();await initGmail()}
 function gmailSignIn(){
   // Open the server-side OAuth flow; poll the backend until the refresh token lands
   window.open(GMAIL_AUTH_ENDPOINT,'_blank');
@@ -1586,7 +1608,7 @@ async function sendCompose(){
 }
 function closeEmail(){gmailTab.selectedId=null;gmailTab.selectedEmail=null;if(activeTab===3)renderViewport()}
 function gmailMailboxHTML(){
-  if(!gmailValid()){return `<div class="gmail-signin"><div class="gmail-signin-card"><div class="gs-ico">📧</div><h2>Connect Gmail</h2><p>Sign in once to read your inbox and reply to emails inside Control Tower.</p><button class="signin-btn" onclick="gmailSignIn()">Sign in with Google</button></div></div>`}
+  if(!gmailValid())return gmailNoInboxHTML();
   const wide=window.innerWidth>=900;
   // Single-pane mode (narrow screens / portrait) — old behavior
   if(!wide){
