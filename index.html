@@ -19898,7 +19898,7 @@ let xmOrders=null,xmOrdersErr='',xmMarks=null,xmMarksErr='',xmWriting=0,xmSeq=0;
 function xmLoad(){xmLoadOrders();xmLoadMarks()}
 async function xmLoadOrders(){
   try{
-    const r=await fetch(CATERING_ORDERS_API+'?_='+Date.now(),{cache:'no-store'});
+    const r=await fetch(CATERING_ORDERS_API+'?_='+Date.now(),{cache:'no-store',headers:ordersReadHeaders()});
     if(!r.ok)throw new Error('the server answered '+r.status);
     const d=await r.json();if(!Array.isArray(d))throw new Error('unexpected answer');
     xmOrders=d.filter(xmIsEve);xmOrdersErr='';
@@ -20185,6 +20185,15 @@ function fallbackCopyRes(el,done){
   try{document.execCommand('copy');done()}catch(e){}
 }
 // ── CATERING ORDERS ───────────────────────────────────────────────
+// ── The order list is LOCKED (angelis-backend ordersReadGate, Vinny 12/17 "yes lock it"): every read sends the
+// sync key this device already holds. Staff forms on order.angeliscatering.com are public pages with no key of
+// their own; they ask for it by postMessage and get it ONLY at that origin (same trust as ctNotesKey).
+function ordersReadHeaders(){let k='';try{k=localStorage.getItem('ct_kv_key')||''}catch(e){}return k?{'x-sync-token':k}:{}}
+window.addEventListener('message',function(e){
+  if(e.origin!=='https://order.angeliscatering.com'||!e.data||!e.data.ctKvKeyAsk||!e.source)return;
+  let k='';try{k=localStorage.getItem('ct_kv_key')||''}catch(err){}
+  try{e.source.postMessage({ctKvKey:k},'https://order.angeliscatering.com')}catch(err){}
+});
 const CATERING_ORDERS_API='https://order.angeliscatering.com/api/orders';
 // ── DASHBOARD AGENDA + CALENDAR ─────────────────────────────────────────────
 // "Coming Up": every event from all three books on one card —
@@ -20201,7 +20210,7 @@ async function agendaLoad(force){
   ag.loading=true;
   if(!ag.orders&&!ag.feed){try{const c=JSON.parse(localStorage.getItem('ct_agenda')||'null');if(c){ag.orders=c.orders;ag.feed=c.feed}}catch(e){}}
   const [o,f]=await Promise.all([
-    fetch(AG_ORDERS_API).then(r=>r.ok?r.json():null).catch(()=>null),
+    fetch(AG_ORDERS_API,{headers:ordersReadHeaders()}).then(r=>r.ok?r.json():null).catch(()=>null),
     fetch(WED_FEED+'?key='+encodeURIComponent(GMAIL_BACKEND_KEY())).then(r=>r.ok?r.json():null).catch(()=>null)
   ]);
   if(o)ag.orders=o; if(f)ag.feed=f;
@@ -20270,7 +20279,7 @@ async function rqTogglePaid(id){
   o.paidManual=!now; o.paidManualAt=!now?new Date().toISOString():null;   // optimistic
   const el=document.getElementById('rq-card'); if(el)el.outerHTML=readyCardHTML();
   try{
-    const r=await fetch(CATERING_ORDERS_API,{method:'POST',headers:{'Content-Type':'application/json'},
+    const r=await fetch(CATERING_ORDERS_API,{method:'POST',headers:{'Content-Type':'application/json',...ordersReadHeaders()},
       body:JSON.stringify({_id:String(id),paidManual:!now,paidManualAt:o.paidManualAt})});
     if(!r.ok)throw new Error('HTTP '+r.status);
     const j=await r.json(); if(!j||j.success!==true)throw new Error((j&&j.error)||'save refused');
@@ -20462,7 +20471,7 @@ let cateringOrders=null;          // fetched order list (null = not loaded yet)
 let cateringExpanded={};          // order id -> true if its items are expanded
 async function loadCateringOrders(){
   try{
-    const r=await fetch(CATERING_ORDERS_API);
+    const r=await fetch(CATERING_ORDERS_API,{headers:ordersReadHeaders()});
     if(!r.ok)return;
     const data=await r.json();
     cateringOrders=Array.isArray(data)?data:[];
