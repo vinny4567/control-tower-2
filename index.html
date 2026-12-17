@@ -19133,9 +19133,9 @@ function posRegButtonsHTML(){
 // wt-users.js); this screen only shows for an owner sign-in. People are never deleted, only turned off.
 const USER_POWERS=[
   ['owner','Owner','everything, including this Users screen',true],
-  ['orderChange','Change paid catering orders','the PAID ± button — refunds and pay links',true],
-  ['orders','Catering & party order list','read and save orders from the Watch Tower',true],
-  ['data','Tower data key','most tabs need it to load. ⚠️ It opens every tab’s saved data, not just the ticked tabs — narrowing that is the next phase',true],
+  ['orderChange','Adjust paid catering orders','the ADJUST ORDER button — refunds and pay links',true],
+  ['orders','Catering & party order list','see AND change orders from the Watch Tower (save, delete, restore) — not only read',true],
+  ['data','Tower data key','most tabs need it to load. ⚠️ It opens every tab’s saved data, not just the ticked tabs — and the order list too, even without that tick. Narrowing it is the next phase',true],
   ['schedule','Schedule key','Schedule, Tipout and Reservations',true]];
 let usersS={list:null,err:'',busy:false,msg:'',edit:null,adding:false,draft:null};
 function usersAuthHeaders(){const h={'Content-Type':'application/json'};
