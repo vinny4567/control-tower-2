@@ -1054,14 +1054,25 @@ const TIPS='tips';
 // ?host=0 is gone, because that was the way out of the host version.
 const WT_LOGIN_API='https://order.angeliscatering.com/api/wt/login';
 const WT_ROLE=(()=>{try{return localStorage.getItem('wt_role')||''}catch(e){return ''}})();
-const HOST=(()=>{try{if(WT_ROLE)return WT_ROLE==='host';
+// ── USERS (Vinny 12/17, POS → Back office → Users). A person signs in with their own name + password
+// (angelis-backend wt-users.js); wt_user holds their name, powers and ticked tabs as the server last said.
+// A user with the 'owner' power gets the full Tower; anyone else gets exactly their ticked tabs, through the
+// same restricted mode the host stands use. ⚠️ Ticks only hide tabs — the server decides what a key opens.
+const WT_USER=(()=>{try{if(WT_ROLE!=='user')return null;const u=JSON.parse(localStorage.getItem('wt_user')||'null');return u&&typeof u==='object'?u:null}catch(e){return null}})();
+const WT_USER_OWNER=!!(WT_USER&&Array.isArray(WT_USER.perms)&&WT_USER.perms.includes('owner'));
+function wtIsOwner(){return WT_ROLE==='owner'||WT_USER_OWNER}
+const HOST=(()=>{try{if(WT_ROLE==='user')return !WT_USER_OWNER;if(WT_ROLE)return WT_ROLE==='host';
   if(new URLSearchParams(location.search).get('host')==='1')localStorage.setItem('wt_host','1');
   return localStorage.getItem('wt_host')==='1'}catch(e){return false}})();
-const HOST_TABS=[DASH,1,2,3,4,7,8,XMAS];
+// The tabs a person can be given. Email, Banking and the POS back office need keys only the owner sign-in
+// carries, so they are not offered (phase 2).
+function wtUserTabSpecial(){return {[DASH]:['📊','Dashboard'],[XMAS]:['🎄','Xmas Eve'],[WED]:['💍','Weddings'],[LIQ]:['🥃','Liquor'],[SPEC]:['🍝','Specials'],[DOCS]:['📝','Docs'],[ONLINE]:['🤖','Jarvis']}}
+function wtUserTabIds(u){const t=(u&&Array.isArray(u.tabs)?u.tabs:[]).map(x=>/^\d+$/.test(String(x))?Number(x):String(x));return t.length?t:[DASH]}
+const HOST_TABS=WT_ROLE==='user'&&!WT_USER_OWNER?wtUserTabIds(WT_USER):[DASH,1,2,3,4,7,8,XMAS];
 const HOST_PHONE_PINS=[DASH,3,4,1];
 const HOST_RES_PANEL={id:3,emoji:'📧',name:'Reservations',url:'',launcher:false};
 function panelById(id){return (cfg.panels||[]).find(x=>x.id===id)||(HOST&&id===3?HOST_RES_PANEL:null)}
-function hostTabs(){return HOST_TABS.map(id=>id===DASH?{id,emoji:'📊',name:'Dashboard'}:id===XMAS?{id,emoji:'🎄',name:'Xmas Eve'}:panelById(id))
+function hostTabs(){const SP=wtUserTabSpecial();return HOST_TABS.map(id=>SP[id]?{id,emoji:SP[id][0],name:SP[id][1]}:panelById(id))
   .filter(Boolean).map(t=>({id:t.id,emoji:t.emoji||'🔗',name:t.name||'Panel'}))}
 function hostAllows(id){return !HOST||hostTabs().some(t=>t.id===id)}
 // A host iPad keeps only the keys its eight tabs use (sync + schedule). The Email key opens every
@@ -1245,7 +1256,8 @@ function wtLoginHTML(){
   return `<div id="wt-login" style="position:fixed;inset:0;z-index:10000;background:var(--bg,#0a0b0f);display:flex;align-items:center;justify-content:center;padding:24px">
     <form onsubmit="wtLogin(event)" style="width:100%;max-width:360px;display:flex;flex-direction:column;gap:14px;text-align:center">
       <div class="brand" style="justify-content:center;font-size:18px">The Watch Tower</div>
-      <div style="color:var(--text-dim);font-size:15px">Enter the password for this iPad.</div>
+      <div style="color:var(--text-dim);font-size:15px">Your name and password — or just the shared password for this iPad.</div>
+      <input id="wt-login-name" type="text" autocomplete="username" autocapitalize="words" placeholder="Your name (blank = shared password)" style="font-size:20px;padding:14px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
       <input id="wt-login-pw" type="password" autocomplete="current-password" placeholder="Password" style="font-size:20px;padding:14px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
       <button type="submit" id="wt-login-go" class="cfg-btn" style="font-size:18px;padding:14px;font-weight:800">Sign in</button>
       <div id="wt-login-msg" style="min-height:20px;color:#ff6b6b;font-size:14px"></div>
@@ -1266,6 +1278,8 @@ async function wtLogin(ev){
   const pw=document.getElementById('wt-login-pw').value,msg=document.getElementById('wt-login-msg'),go=document.getElementById('wt-login-go');
   if(!pw){msg.textContent='Type the password first.';return}
   go.disabled=true;msg.textContent='Checking…';msg.style.color='var(--text-dim)';
+  const nm=((document.getElementById('wt-login-name')||{}).value||'').trim();
+  if(nm)return wtUserLogin(nm,pw,msg,go);
   try{
     const r=await fetch(WT_LOGIN_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
     const d=await r.json().catch(()=>({}));
@@ -1281,12 +1295,44 @@ async function wtLogin(ev){
     location.replace(location.pathname);
   }catch(e){msg.style.color='#ff6b6b';msg.textContent='No connection — try again.';go.disabled=false}
 }
-// A host sign-out also takes back the two keys the login gave it, so the next person must log in.
+const WT_USER_API='https://order.angeliscatering.com/api/wt';
+async function wtUserLogin(name,pw,msg,go){
+  try{
+    const r=await fetch(WT_USER_API+'/user-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,password:pw})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||d.role!=='user'||!d.userToken||!d.user){msg.style.color='#ff6b6b';msg.textContent=d.error==='wrong name or password'?'Wrong name or password.':(d.error||'Could not sign in.');go.disabled=false;return}
+    // Only the keys the server chose to hand this person; anything a previous sign-in left is taken back.
+    const keys=d.keys&&typeof d.keys==='object'?d.keys:{};
+    for(const k of ['ct_kv_key','ct_sched_key']){if(typeof keys[k]==='string'&&keys[k])localStorage.setItem(k,keys[k]);else localStorage.removeItem(k)}
+    HOST_DROP_KEYS.forEach(k=>localStorage.removeItem(k));
+    localStorage.setItem('wt_role','user');localStorage.setItem('wt_user',JSON.stringify(d.user));localStorage.setItem('wt_user_token',d.userToken);
+    localStorage.removeItem('wt_host');localStorage.removeItem('wt_owner_token');
+    location.replace(location.pathname);
+  }catch(e){msg.style.color='#ff6b6b';msg.textContent='No connection — try again.';go.disabled=false}
+}
+// A host or user sign-out also takes back the keys the login gave it, so the next person must log in.
+function wtSignOutNow(){
+  try{const r=localStorage.getItem('wt_role');if(r==='host'||r==='user'){localStorage.removeItem('ct_kv_key');localStorage.removeItem('ct_sched_key')}
+    ['wt_role','wt_host','wt_owner_token','wt_user','wt_user_token'].forEach(k=>localStorage.removeItem(k))}catch(e){}
+  location.replace(location.pathname);
+}
 function wtSignOut(){
   if(!confirm('Sign out of the Watch Tower on this iPad?'))return;
-  try{if(localStorage.getItem('wt_role')==='host'){localStorage.removeItem('ct_kv_key');localStorage.removeItem('ct_sched_key')}
-    localStorage.removeItem('wt_role');localStorage.removeItem('wt_host');localStorage.removeItem('wt_owner_token')}catch(e){}
-  location.replace(location.pathname);
+  wtSignOutNow();
+}
+// A user's tabs and powers are re-read on every load, so a change on the Users screen shows without signing in
+// again — and someone turned off (or whose password or powers changed) is signed out here too.
+async function wtUserRefresh(){
+  if(WT_ROLE!=='user')return;
+  let tok='';try{tok=localStorage.getItem('wt_user_token')||''}catch(e){}
+  if(!tok)return wtSignOutNow();
+  try{
+    const r=await fetch(WT_USER_API+'/me',{cache:'no-store',headers:{'x-wt-user':tok}});
+    if(r.status===401){const d=await r.json().catch(()=>({}));if(d.signedOut){alert('You have been signed out of the Watch Tower — sign in again.');return wtSignOutNow()}return}
+    if(!r.ok)return;
+    const d=await r.json();const was=JSON.stringify(WT_USER||{}),now={...(WT_USER||{}),...d.user};
+    if(JSON.stringify({p:(WT_USER||{}).perms,t:(WT_USER||{}).tabs})!==JSON.stringify({p:now.perms,t:now.tabs})){localStorage.setItem('wt_user',JSON.stringify(now));location.replace(location.pathname)}
+  }catch(e){/* offline: keep what we have */}
 }
 // ── OWNER TOKEN HANDOFF (Vinny 12/17: "id rather just setup the owner login … then just have the access").
 // The catering form (order.angeliscatering.com, framed here or opened from here) asks for the token when PAID ±
@@ -1300,14 +1346,16 @@ window.addEventListener('message',function(e){
   if(e.origin!==WT_TOKEN_ORIGIN||!e.data||!e.source)return;
   let role='';try{role=localStorage.getItem('wt_role')||''}catch(err){}
   if(e.data.ctOwnerTokenAsk){
-    let t='';if(role==='owner'){try{t=localStorage.getItem('wt_owner_token')||''}catch(err){}}
-    try{e.source.postMessage({ctOwnerToken:t},WT_TOKEN_ORIGIN)}catch(err){}
+    let t='',u='';if(role==='owner'){try{t=localStorage.getItem('wt_owner_token')||''}catch(err){}}
+    // A signed-in user whose powers include changing paid orders hands over THEIR token (x-wt-user on the server).
+    if(role==='user'&&WT_USER&&Array.isArray(WT_USER.perms)&&(WT_USER.perms.includes('orderChange')||WT_USER.perms.includes('owner'))){try{u=localStorage.getItem('wt_user_token')||''}catch(err){}}
+    try{e.source.postMessage({ctOwnerToken:t,ctUserToken:u},WT_TOKEN_ORIGIN)}catch(err){}
   }else if(typeof e.data.ctOwnerTokenNew==='string'&&role==='owner'&&WT_TOKEN_SHAPE.test(e.data.ctOwnerTokenNew)){
     try{localStorage.setItem('wt_owner_token',e.data.ctOwnerTokenNew)}catch(err){}
   }
 });
 if(WT_ROLE){try{document.getElementById('wt-signout').style.display=''}catch(e){}}
-window.addEventListener('load',()=>{wtLoginGate();initGmail();try{ctSyncBadge()}catch(e){}});
+window.addEventListener('load',()=>{wtLoginGate();wtUserRefresh();initGmail();try{ctSyncBadge()}catch(e){}});
 
 // ── GMAIL MAILBOX TAB ─────────────────────────────────────────────
 let gmailTab={emails:null,loading:false,selectedId:null,selectedEmail:null,loadingDetail:false,composing:null,sendStatus:null};
@@ -8323,6 +8371,7 @@ function posSec(s){posS.sec=s;renderViewport();
   if(s===TIPS)tipsRefresh();
   if(s==='stations')posLoadStations();
   if(s==='grazie')posBoot();
+  if(s==='users')usersLoad();
 }
 function posToggleConn(){posS.showConn=!posS.showConn;posRedraw()}
 
@@ -19057,7 +19106,103 @@ function posRegButtonsHTML(){
     posButtons&&posButtons.generated?' (exported '+esc(String(posButtons.generated).slice(0,10))+')':''}.</div>
 </div>`;
 }
-const POS_SECTIONS=[['items','Menu items'],['regbuttons','Register buttons'],['discounts','Discounts'],['printers','Printers'],['reports','Reports'],['grazie','CRM'],['staff','Staff'],['tips','Tips'],['jobrates','Job rates'],['tax','Tax'],['calcs','Calculations'],['stations','Registers']];
+// ── USERS (Vinny 12/17: "a user tab in the back office that lets me set different people and theyre password /
+// what they have access to in the watch tower"). Owner only — the server checks that too (angelis-backend
+// wt-users.js); this screen only shows for an owner sign-in. People are never deleted, only turned off.
+const USER_POWERS=[
+  ['owner','Owner','everything, including this Users screen',true],
+  ['orderChange','Change paid catering orders','the PAID ± button — refunds and pay links',true],
+  ['orders','Catering & party order list','read and save orders from the Watch Tower',true],
+  ['data','Tower data key','most tabs need it to load. ⚠️ It opens every tab’s saved data, not just the ticked tabs — narrowing that is the next phase',true],
+  ['schedule','Schedule key','Schedule, Tipout and Reservations',true]];
+let usersS={list:null,err:'',busy:false,msg:'',edit:null,adding:false,draft:null};
+function usersAuthHeaders(){const h={'Content-Type':'application/json'};
+  try{if(WT_ROLE==='owner'){const t=localStorage.getItem('wt_owner_token')||'';if(t)h['x-wt-owner-token']=t}
+    else if(WT_ROLE==='user'){const t=localStorage.getItem('wt_user_token')||'';if(t)h['x-wt-user']=t}}catch(e){}
+  return h}
+function usersRedraw(){if(activeTab===POS&&posS.sec==='users')renderViewport()}
+async function usersLoad(){
+  if(!wtIsOwner())return;
+  usersS.err='';
+  try{const r=await fetch(WT_USER_API+'/users',{cache:'no-store',headers:usersAuthHeaders()});const d=await r.json().catch(()=>({}));
+    if(!r.ok){usersS.list=null;usersS.err=r.status===401?'This iPad’s owner sign-in is too old for the Users screen — sign out (🔒) and sign in again with the owner password.':(d.error||('HTTP '+r.status))}
+    else usersS.list=d.users||[];
+  }catch(e){usersS.err='No connection — try again.'}
+  usersRedraw();
+}
+function usersTabChoices(){const SP=wtUserTabSpecial(),sp=Object.keys(SP).map(id=>({id:String(id),label:SP[id][0]+' '+SP[id][1]}));
+  const pn=(cfg.panels||[]).map(p=>({id:String(p.id),label:(p.emoji?p.emoji+' ':'')+(p.name||'Panel')}));
+  return [sp[0],...pn,...sp.slice(1)]}
+function usersFormHTML(u){
+  const id=u?u.id:'new',dr=usersS.draft&&usersS.draft.id===id?usersS.draft:null;   // what was typed survives a redraw (an error message)
+  const perms=dr?dr.perms:u?u.perms:['data'],tabs=dr?dr.tabs:u?u.tabs:['dashboard'];
+  const box=(name,val,on,dis)=>`<input type="checkbox" data-${name}="${esc(val)}" ${on?'checked':''} ${dis?'disabled':''} style="width:18px;height:18px;margin:0 8px 0 0;flex:0 0 auto">`;
+  const self=WT_USER&&u&&WT_USER.id===u.id;
+  return `<div id="uf-${esc(id)}" style="${posCardCss};margin:10px 0;border:1px solid var(--accent)">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+      <label style="font-size:12px;color:var(--text-dim)">Name<input class="uf-name" value="${esc(dr?dr.name:u?u.name:'')}" maxlength="40" style="${posInput};width:100%;margin-top:4px"></label>
+      <label style="font-size:12px;color:var(--text-dim)">${u?'New password (blank = keep)':'Password (10+ characters)'}<input class="uf-pw" type="text" value="${esc(dr?dr.password:'')}" autocomplete="off" autocapitalize="off" spellcheck="false" style="${posInput};width:100%;margin-top:4px"></label>
+    </div>
+    <div style="margin-top:12px;font-weight:800;font-size:13px">What they can do <span style="font-weight:600;color:#22c55e;font-size:11px">✓ checked by the server</span></div>
+    ${self?'<div style="font-size:12px;color:var(--text-muted);margin:4px 0">You can’t change your own powers — sign in with the owner password to do that.</div>':''}
+    ${USER_POWERS.map(([k,l,d])=>`<label style="display:flex;align-items:flex-start;gap:2px;margin:7px 0;font-size:13px;line-height:1.35">${box('perm',k,perms.includes(k),self)}<span><b>${esc(l)}</b><br><span style="color:var(--text-muted);font-size:12px">${esc(d)}</span></span></label>`).join('')}
+    <div style="margin-top:12px;font-weight:800;font-size:13px">Tabs they see <span style="font-weight:600;color:var(--text-muted);font-size:11px">only shows or hides the tab — not a lock</span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px">${usersTabChoices().map(t=>`<label style="display:flex;align-items:center;font-size:13px">${box('tab',t.id,tabs.includes(t.id),false)}${esc(t.label)}</label>`).join('')}</div>
+    <div style="color:var(--text-muted);font-size:11px;margin-top:6px">Email, Banking and the POS back office need keys only the owner sign-in carries, so they aren’t offered yet. An Owner gets every tab.</div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+      <button onclick="usersSave('${esc(id)}')" ${usersS.busy?'disabled':''} style="${posBtn('#f59e0b')}">${u?'Save':'Add person'}</button>
+      <button onclick="usersS.edit=null;usersS.adding=false;usersS.msg='';usersS.draft=null;usersRedraw()" style="${posBtn('#3f3f46')}">Cancel</button>
+      ${u&&!self?`<button onclick="usersToggleOff('${esc(id)}')" style="${posBtn(u.disabled?'#16a34a':'#b91c1c')};margin-left:auto">${u.disabled?'Turn sign-in back on':'Turn off sign-in'}</button>`:''}
+    </div></div>`}
+function usersHTML(){
+  if(!wtIsOwner())return `<div style="${posCardCss}">Only the owner can manage users.</div>`;
+  const L=usersS.list;
+  const chip=(t,c)=>`<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:${c||'var(--surface2)'};font-size:11px;font-weight:700;margin:2px 4px 2px 0">${esc(t)}</span>`;
+  const pl=Object.fromEntries(USER_POWERS.map(([k,l])=>[k,l]));
+  const tl=Object.fromEntries(usersTabChoices().map(t=>[t.id,t.label]));
+  const rows=(L||[]).map(u=>usersS.edit===u.id?usersFormHTML(u):`<div style="${posCardCss};margin:8px 0;display:flex;gap:12px;align-items:flex-start;${u.disabled?'opacity:.55':''}">
+      <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:15px">${esc(u.name)} ${u.disabled?chip('OFF','#7f1d1d'):''}</div>
+        <div style="margin-top:4px">${u.perms.length?u.perms.map(p=>chip(pl[p]||p,p==='owner'?'#92400e':'')).join(''):'<span style="color:var(--text-muted);font-size:12px">no powers</span>'}</div>
+        <div style="margin-top:2px;color:var(--text-muted);font-size:12px">${u.perms.includes('owner')?'Every tab':(u.tabs.length?u.tabs.map(t=>esc(tl[t]||t)).join(' · '):'Dashboard only')}</div></div>
+      <button onclick="usersS.edit='${esc(u.id)}';usersS.adding=false;usersS.msg='';usersS.draft=null;usersRedraw()" style="${posBtn('#3f3f46')};padding:7px 12px">Edit</button></div>`).join('');
+  return `<div style="max-width:860px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="font-size:16px">Users</b>
+      <button onclick="usersS.adding=true;usersS.edit=null;usersS.msg='';usersS.draft=null;usersRedraw()" style="${posBtn('#f59e0b')};margin-left:auto">＋ Add a person</button></div>
+    <div style="font-size:12px;color:var(--text-dim);line-height:1.5;padding:8px 10px;background:var(--surface2);border-radius:8px">
+      Each person signs in on the Watch Tower with their <b>own name and password</b>. Changing someone’s password or powers, or turning them off, signs them out within a minute.
+      People are never deleted — turn them off instead. The shared owner password always still works.</div>
+    ${usersS.msg?`<div style="margin-top:10px;font-size:13px;color:${/^✓/.test(usersS.msg)?'#22c55e':'#f87171'}">${esc(usersS.msg)}</div>`:''}
+    ${usersS.adding?usersFormHTML(null):''}
+    ${usersS.err?`<div style="${posCardCss};margin-top:10px;color:#f87171">${esc(usersS.err)}</div>`:L===null?`<div style="margin-top:12px;color:var(--text-muted)">Loading…</div>`:L.length?rows:`<div style="margin-top:12px;color:var(--text-muted)">No one yet — add the first person.</div>`}
+  </div>`}
+function usersFormValues(id){
+  const f=document.getElementById('uf-'+id);if(!f)return null;
+  const q=(sel)=>[...f.querySelectorAll(sel)];
+  return {name:(f.querySelector('.uf-name').value||'').trim(),password:f.querySelector('.uf-pw').value||'',
+    perms:q('input[data-perm]').filter(x=>x.checked).map(x=>x.dataset.perm),tabs:q('input[data-tab]').filter(x=>x.checked).map(x=>x.dataset.tab),
+    permsLocked:q('input[data-perm]').some(x=>x.disabled)}}
+async function usersPost(path,body){
+  usersS.busy=true;
+  try{const r=await fetch(WT_USER_API+path,{method:'POST',headers:usersAuthHeaders(),body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
+  finally{usersS.busy=false}}
+async function usersSave(id){
+  const v=usersFormValues(id);if(!v)return;
+  usersS.draft={id,...v};
+  if(!v.name){usersS.msg='Type a name.';return usersRedraw()}
+  if(id==='new'&&v.password.length<10){usersS.msg='The password needs at least 10 characters.';return usersRedraw()}
+  if(id!=='new'&&v.password&&v.password.length<10){usersS.msg='A new password needs at least 10 characters (or leave it blank).';return usersRedraw()}
+  const body={name:v.name,tabs:v.tabs};if(!v.permsLocked)body.perms=v.perms;if(v.password)body.password=v.password;
+  try{const d=await usersPost(id==='new'?'/users':'/users/'+encodeURIComponent(id),body);
+    usersS.msg='✓ '+(id==='new'?'Added '+d.user.name+' — they can sign in now.':'Saved'+(d.signedOut?' — '+d.user.name+' is signed out and must sign in again.':'.'));
+    usersS.edit=null;usersS.adding=false;usersS.draft=null;await usersLoad();
+  }catch(e){usersS.msg=e.message;usersRedraw()}}
+async function usersToggleOff(id){
+  const u=(usersS.list||[]).find(x=>x.id===id);if(!u)return;
+  if(!u.disabled&&!confirm('Turn off '+u.name+'’s sign-in? They are signed out within a minute. You can turn it back on later.'))return;
+  try{await usersPost('/users/'+encodeURIComponent(id),{disabled:!u.disabled});usersS.msg='✓ '+u.name+(u.disabled?' can sign in again.':' is turned off.');usersS.edit=null;await usersLoad()}
+  catch(e){usersS.msg=e.message;usersRedraw()}}
+const POS_SECTIONS=[['items','Menu items'],['regbuttons','Register buttons'],['discounts','Discounts'],['printers','Printers'],['reports','Reports'],['grazie','CRM'],['staff','Staff'],['tips','Tips'],['jobrates','Job rates'],['tax','Tax'],['calcs','Calculations'],['stations','Registers'],['users','Users']];
 function posConnHTML(){
   return `<div style="${posCardCss};margin-bottom:14px">
     <div style="font-weight:800;font-size:15px;margin-bottom:6px">Connections</div>
@@ -19080,9 +19225,9 @@ function posConnHTML(){
 //
 // The rail collapses to a horizontal strip on a narrow screen (an iPad in portrait, a
 // phone), because a 150px column out of 400 is most of the page spent on navigation.
-const POS_ICONS={items:'🍝',discounts:'%',printers:'🖨',reports:'📊',grazie:'★',staff:'👤',tips:'🧾',jobrates:'$',calcs:'🧮',stations:'📱'};
+const POS_ICONS={users:'🔑',items:'🍝',discounts:'%',printers:'🖨',reports:'📊',grazie:'★',staff:'👤',tips:'🧾',jobrates:'$',calcs:'🧮',stations:'📱'};
 function posHTML(){
-  const nav=POS_SECTIONS.map(([k,l])=>{
+  const nav=POS_SECTIONS.filter(([k])=>k!=='users'||wtIsOwner()).map(([k,l])=>{
     const on=posS.sec===k;
     return `<button onclick="posSec('${k}')" class="pos-railbtn" style="
       display:flex;align-items:center;gap:9px;width:100%;text-align:left;
@@ -19095,7 +19240,7 @@ function posHTML(){
       <span style="white-space:nowrap">${l}</span></button>`;
   }).join('');
   const who=(posS.me&&posS.health==='ok'&&posS.sec==='grazie')?`<span style="font-size:13px;color:var(--text-dim)">${esc(posS.me.username)}</span><button onclick="posLogout()" style="${posBtn('#3f3f46')};padding:7px 12px;font-size:13px">Sign out</button>`:'';
-  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posGrazieHTML();
+  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
   // #viewport is fixed and overflow:hidden, so every tab brings its own scroller —
   // without one, anything past the fold is simply clipped.
   const here=(POS_SECTIONS.find(([k])=>k===posS.sec)||[])[1]||'';
@@ -20210,7 +20355,7 @@ function fallbackCopyRes(el,done){
 // ── The order list is LOCKED (angelis-backend ordersReadGate, Vinny 12/17 "yes lock it"): every read sends the
 // sync key this device already holds. Staff forms on order.angeliscatering.com are public pages with no key of
 // their own; they ask for it by postMessage and get it ONLY at that origin (same trust as ctNotesKey).
-function ordersReadHeaders(){let k='';try{k=localStorage.getItem('ct_kv_key')||''}catch(e){}return k?{'x-sync-token':k}:{}}
+function ordersReadHeaders(){let k='',u='';try{k=localStorage.getItem('ct_kv_key')||'';u=localStorage.getItem('wt_role')==='user'?(localStorage.getItem('wt_user_token')||''):''}catch(e){}const h=k?{'x-sync-token':k}:{};if(u)h['x-wt-user']=u;return h}
 window.addEventListener('message',function(e){
   if(e.origin!=='https://order.angeliscatering.com'||!e.data||!e.data.ctKvKeyAsk||!e.source)return;
   let k='';try{k=localStorage.getItem('ct_kv_key')||''}catch(err){}
