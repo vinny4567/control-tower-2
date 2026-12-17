@@ -11,9 +11,11 @@ const ok = (t, c) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + ' 
 const a = src.indexOf('// ── XMAS EVE: pickup time sheet'), b = src.indexOf('// ── ONLINE TAB: Otter command bridge', a);
 if (a < 0 || b < 0) throw new Error('missing the XMAS EVE block');
 const block = src.slice(a, b), Y = new Date().getFullYear();
+// The real helper every order-list read uses (the list is locked; it sends this device's sync key).
+const ORH = (src.match(/function ordersReadHeaders\(\)\{[^\n]*\}/) || [''])[0];
 
 function page({ key = 'k', orders = [], marks = {}, status = 200, confirm = true } = {}) {
-  const posts = [], alerts = [], draws = [];
+  const posts = [], gets = [], alerts = [], draws = [];
   // a redraw makes a NEW grid, back at the top — exactly what a browser does
   const el = { _h: '', scrollTop: 0, get innerHTML() { return this._h; }, set innerHTML(v) { this._h = v; draws.push(v); this.all = (v.match(/class="xm-(grid|list)"/g) || []).map((c) => ({ c, scrollTop: 0 })); }, all: [], querySelectorAll(q) { return this.all.filter((x) => q.split(',').some((c) => x.c.includes(`"${c.trim().slice(1)}"`))); } };
   const els = { 'xm-body': el };
@@ -24,18 +26,23 @@ function page({ key = 'k', orders = [], marks = {}, status = 200, confirm = true
       if (q.entry === null) delete marks[q.id]; else marks[q.id] = q.entry;
       return J({ entries: marks, order: q.ticket ? { id: q.id, pickupCold: q.entry.temp === 'cold', orderDesc: q.entry.temp === 'cold' ? 'PICKUP COLD' : '' } : undefined }); }
     if (u.includes('/api/xmas/')) return J({ entries: marks }, status);
+    gets.push({ u, key: (o.headers || {})['x-sync-token'] });
     return J(orders);
   };
   const w = new Function('document', 'localStorage', 'fetch', 'confirm', 'alert', `
     const CATERING_ORDERS_API='https://order.angeliscatering.com/api/orders';
+    ${ORH}
     function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
     ${block}
     return {load:async()=>{await xmLoadOrders();await xmLoadMarks()},xmRows,xmTemp,xmTicket,xmHTML,xmSave};`)(
     { getElementById: (i) => els[i] || null, activeElement: null }, { getItem: () => key, setItem() {} }, fetch, () => confirm, (t) => alerts.push(t));
-  return { w, posts, alerts, els, marks, draws };
+  return { w, posts, gets, alerts, els, marks, draws };
 }
 const O = (id, extra = {}) => ({ id, name: 'Sample ' + id, eventDateRaw: Y + '-12-24T18:00:00Z', eventTimeValue: '12:30', serviceType: 'pickup', orderDesc: '', ...extra });
 const row = (p, id) => p.w.xmRows().find((r) => r.id === id);
+{ const p = page({ key: 'sync-key-test', orders: [] }); await p.w.load();
+  const g = p.gets.find((x) => x.u.includes('/api/orders'));
+  ok('⛔ the Xmas tab reads the (locked) order list WITH the sync key', ORH && g && g.key === 'sync-key-test', p.gets); }
 
 { const p = page({ orders: [O('a'), O('b', { pickupCold: true, orderDesc: 'PICKUP COLD' }), O('late', { eventTimeValue: '17:00' }), O('d25', { eventDateRaw: Y + '-12-25T18:00:00Z' }), O('party-1'), O('p9', { type: 'party-booking' }), O('dl', { serviceType: 'delivery' })], marks: { x1: { name: 'Phone Sample', time: '11:00', kind: 'Dinner', temp: '', note: '' } } });
   await p.w.load();
