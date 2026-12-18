@@ -20244,12 +20244,15 @@ function xmOpen(id){
     <label>Name</label><input id="xf-name" value="${esc(r.name)}" autocomplete="off">
     <label>Time</label><select id="xf-time"><option value="">Select a time</option>${opts.join('')}</select>
     <label>Type</label>${sel('xf-kind',[['Pickup','Catering pickup'],['Delivery','Delivery'],['Dinner','Pick up – dinner']],r.kind)}
-    <label>Hot or cold</label>${sel('xf-temp',[['','Not sure yet'],['hot','Hot'],['cold','Cold']],r.temp)}`:`<div style="font-size:14px;color:var(--text-dim);margin-top:6px">${esc(xm12(r.time))} · ${esc(r.kind)}${r.phone?` · <a style="color:var(--accent)" href="tel:${esc(r.phone.replace(/[^\d+]/g,''))}">${esc(r.phone)}</a>`:''}<br>Name and time come from the catering order. Change them there.</div>`}
+    <label>Hot or cold</label>${sel('xf-temp',[['','Not sure yet'],['hot','Hot'],['cold','Cold']],r.temp)}`:`<div style="font-size:14px;color:var(--text-dim);margin-top:6px">${esc(xm12(r.time))} · ${esc(r.kind)}${r.phone?` · <a style="color:var(--accent)" href="tel:${esc(r.phone.replace(/[^\d+]/g,''))}">${esc(r.phone)}</a>`:''}<br>Name and time come from the catering order. Change them there.</div><button class="xm-btn go" style="width:100%;margin-top:10px;font-size:16px;padding:10px" onclick="xmOpenOrder('${esc(id)}')">📄 Open ${esc(String(r.name).split(' ')[0])}’s order</button>`}
     <label>Note</label><input id="xf-note" value="${esc(r.note)}" maxlength="120" placeholder="called to change, ezCater…" autocomplete="off">
     <div class="xm-err" id="xf-err"></div>
     <div class="xm-acts">${id&&r.extra?'<button class="xm-btn" style="margin-right:auto;color:#f87171" onclick="xmRemove()">Remove</button>':''}<button class="xm-btn" onclick="xmClose()">Cancel</button><button class="xm-btn go" id="xf-save" onclick="xmSubmit()">Save</button></div></div>`;
   document.getElementById('xm-form').classList.add('open');
 }
+// Vinny 12/18: open a person's catering order right from the Xmas Eve sheet — the same hand-off the dashboard
+// agenda arrow uses (Catering tab + {ctOpenOrder:id}, retried until the page acks). Hand-added rows have no order.
+function xmOpenOrder(id){xmClose();agOpenCat(id)}
 function xmClose(){const f=document.getElementById('xm-form');f.classList.remove('open');f.innerHTML='';xmEditing=null}
 async function xmSubmit(){
   const v=i=>(document.getElementById(i)||{}).value||'',err=t=>{document.getElementById('xf-err').textContent=t};
