@@ -19176,7 +19176,7 @@ function usersTabChoices(){const SP=wtUserTabSpecial(),sp=Object.keys(SP).map(id
   return [sp[0],...pn,...sp.slice(1)]}
 function usersFormHTML(u){
   const id=u?u.id:'new',dr=usersS.draft&&usersS.draft.id===id?usersS.draft:null;   // what was typed survives a redraw (an error message)
-  const perms=dr?dr.perms:u?u.perms:['data'],tabs=dr?dr.tabs:u?u.tabs:['dashboard'];
+  const perms=dr?dr.perms:u?u.perms:[],tabs=dr?dr.tabs:u?u.tabs:['dashboard'];
   const box=(name,val,on,dis)=>`<input type="checkbox" data-${name}="${esc(val)}" ${on?'checked':''} ${dis?'disabled':''} style="width:18px;height:18px;margin:0 8px 0 0;flex:0 0 auto">`;
   const self=WT_USER&&u&&WT_USER.id===u.id;
   return `<div id="uf-${esc(id)}" style="${posCardCss};margin:10px 0;border:1px solid var(--accent)">

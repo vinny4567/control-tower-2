@@ -113,5 +113,8 @@ ok('⛔ the screen itself refuses a non-owner', /function usersHTML\(\)\{\n  if\
 ok('the screen says which ticks the server checks and which only hide a tab', /✓ checked by the server/.test(src) && /only shows or hides the tab — not a lock/.test(src) && /It opens every tab’s saved data, not just the ticked tabs/.test(src));
 ok('the sign-in screen has the name box', /id="wt-login-name"/.test(src) && /if\(nm\)return wtUserLogin\(nm,pw,msg,go\);/.test(src));
 ok('a user’s profile is re-read on every load', /window\.addEventListener\('load',\(\)=>\{wtLoginGate\(\);wtUserRefresh\(\);/.test(src));
+// Users phase 2a (Jarvis 12/17): a NEW person starts with no powers and only the Dashboard — the owner opts in.
+// (The old default ticked "data", which opens every tab's saved data.)
+ok('⛔ a new person starts with NO powers ticked, only the Dashboard tab', /const perms=dr\?dr\.perms:u\?u\.perms:\[\],tabs=dr\?dr\.tabs:u\?u\.tabs:\['dashboard'\];/.test(src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')));
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);
