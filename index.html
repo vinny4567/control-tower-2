@@ -1302,10 +1302,16 @@ async function wtLogin(ev){
   go.disabled=true;msg.textContent='Checking…';msg.style.color='var(--text-dim)';
   const nm=((document.getElementById('wt-login-name')||{}).value||'').trim();
   if(nm)return wtUserLogin(nm,pw,msg,go);
+  return wtSharedLogin(pw,msg,go,false);
+}
+// The shared owner / host password. afterName: a name was typed but no person signed in with it — Vinny 12/17
+// typed "vinny" + the OWNER password before any users existed and got "Wrong name or password". The same
+// password is tried here once (this route has its own guessing limit), and a miss still says the same thing.
+async function wtSharedLogin(pw,msg,go,afterName){
   try{
     const r=await fetch(WT_LOGIN_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
     const d=await r.json().catch(()=>({}));
-    if(!r.ok||(d.role!=='owner'&&d.role!=='host')){msg.style.color='#ff6b6b';msg.textContent=d.error==='wrong password'?'Wrong password.':(d.error||'Could not sign in.');go.disabled=false;return}
+    if(!r.ok||(d.role!=='owner'&&d.role!=='host')){msg.style.color='#ff6b6b';msg.textContent=d.error==='wrong password'?(afterName?'Wrong name or password.':'Wrong password.'):(d.error||'Could not sign in.');go.disabled=false;return}
     const keys=d.keys&&typeof d.keys==='object'?d.keys:{};
     for(const k of ['ct_kv_key','ct_sched_key'])if(typeof keys[k]==='string'&&keys[k])localStorage.setItem(k,keys[k]);
     localStorage.setItem('wt_role',d.role);
@@ -1322,7 +1328,8 @@ async function wtUserLogin(name,pw,msg,go){
   try{
     const r=await fetch(WT_USER_API+'/user-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,password:pw})});
     const d=await r.json().catch(()=>({}));
-    if(!r.ok||d.role!=='user'||!d.userToken||!d.user){msg.style.color='#ff6b6b';msg.textContent=d.error==='wrong name or password'?'Wrong name or password.':(d.error||'Could not sign in.');go.disabled=false;return}
+    if(r.status===401&&d.error==='wrong name or password')return wtSharedLogin(pw,msg,go,true);   // maybe the shared password
+    if(!r.ok||d.role!=='user'||!d.userToken||!d.user){msg.style.color='#ff6b6b';msg.textContent=d.error||'Could not sign in.';go.disabled=false;return}
     // Only the keys the server chose to hand this person; anything a previous sign-in left is taken back.
     const keys=d.keys&&typeof d.keys==='object'?d.keys:{};
     for(const k of ['ct_kv_key','ct_sched_key']){if(typeof keys[k]==='string'&&keys[k])localStorage.setItem(k,keys[k]);else localStorage.removeItem(k)}
