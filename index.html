@@ -3037,7 +3037,17 @@ function kvFailed(r){return r===KV_FAIL;}
 // status — 401 bad token, 500 store error, 503 no store — is a real failure.
 // That is what makes this split exact: an absent key can never be mistaken for
 // a failure, so guarding on kvFailed() cannot block a brand-new pay period.
-async function kvGet(k){try{const r=await fetch(KV_URL+encodeURIComponent(k),{headers:{'x-sync-token':KV_TOKEN()}});if(!r.ok)return KV_FAIL;return await r.json()}catch(e){return KV_FAIL}}
+// ── USERS PHASE 2a: a signed-in person WITHOUT the sync key reaches the saved data behind their ticked tabs with
+// their own token (x-wt-user); the server decides key by key (angelis-backend wt-users.js KV_FAMILIES) and says
+// 403 to anything else. ⛔ A refused key must never turn into a write (Jarvis 12/17): it reads as EMPTY (no
+// "could not reach" banner — it is not theirs, not broken), is marked here, and every later save of it is
+// skipped. The mini mirror stays sync-key only (kvSendMini). The sync key, when a device has it, always wins.
+function wtUserTok(){try{return localStorage.getItem('wt_role')==='user'?(localStorage.getItem('wt_user_token')||''):''}catch(e){return ''}}
+function kvHeaders(){const k=KV_TOKEN();if(k)return {'x-sync-token':k};const u=wtUserTok();return u?{'x-wt-user':u}:{'x-sync-token':''}}
+function kvCanSync(){return !!(KV_TOKEN()||wtUserTok())}
+const kvRefused=new Set();
+function kvRefusedBy(k,r){if(r&&r.status===403&&!KV_TOKEN()&&wtUserTok()){kvRefused.add(k);return true}return false}
+async function kvGet(k){if(kvRefused.has(k))return null;try{const r=await fetch(KV_URL+encodeURIComponent(k),{headers:kvHeaders()});if(kvRefusedBy(k,r))return null;if(!r.ok)return KV_FAIL;return await r.json()}catch(e){return KV_FAIL}}
 const kvPushTimers={};
 const kvPending={}; // k -> {v,at} not yet sent (debounce window)
 // Phase 1 of bringing the store in-house: every write also goes to the mini on the
@@ -3100,7 +3110,8 @@ function posWatchMiniEcho(k,miniResultPromise){
   miniResultPromise.then(res=>{ if(res&&res.outcome==='lost')posWriteLostSoon(); }).catch(()=>{});
 }
 function kvSend(k,p,keepalive){
-  try{fetch(KV_URL+encodeURIComponent(k),{method:'POST',headers:{'Content-Type':'application/json','x-sync-token':KV_TOKEN()},body:JSON.stringify({v:p.v,at:p.at}),keepalive:!!keepalive}).catch(()=>{})}catch(e){}
+  if(kvRefused.has(k))return;   // ⛔ not this person's data: never written (users phase 2a)
+  try{fetch(KV_URL+encodeURIComponent(k),{method:'POST',headers:{'Content-Type':'application/json',...kvHeaders()},body:JSON.stringify({v:p.v,at:p.at}),keepalive:!!keepalive}).then(r=>kvRefusedBy(k,r)).catch(()=>{})}catch(e){}
   posWatchMiniEcho(k,kvSendMini(k,p,keepalive));   // after the cloud write, and it can't affect it
 }
 // ct_pos_new_items / ct_pos_routing: the newest `at` THIS device has loaded or written. Lets a
@@ -3127,6 +3138,7 @@ function kvPush(k,v,at){
   // overlay on every click. The send publishes deliberately instead. Spelled literally,
   // not via POS_BTN_STORE, because that const is declared thousands of lines below and a
   // kvPush during script evaluation would hit its temporal dead zone.
+  if(kvRefused.has(k))return;   // ⛔ users phase 2a: a refused key is read-only here (and starts no publish)
   try{ if(/^ct_pos_/.test(k) && k!=='ct_pos_live' && k!=='ct_pos_buttons') posLiveSoon(); }catch(e){}
   kvPending[k]={v,at};clearTimeout(kvPushTimers[k]);kvPushTimers[k]=setTimeout(()=>{const p=kvPending[k];delete kvPending[k];if(!p)return;
     // ⛔ Never write this device's stale Specials back over a newer rotation (Jarvis review of 67aea67).
@@ -4450,7 +4462,7 @@ function wedSaveState(txt,cls){const el=document.getElementById('wed-save');
   if(el){el.textContent=txt;el.className='wed-save'+(cls?' '+cls:'')}}
 async function wedPushMerged(){
   if(!wed.data)return;
-  if(!localStorage.getItem('ct_kv_key')){
+  if(!kvCanSync()){
     // No sync key on this device: everything stays local and the other screen never sees it.
     // This used to fail in total silence — it is how a whole floor plan went missing.
     wedSaveState('⚠ Saved on this computer only — no sync key','warn');return;
@@ -20102,11 +20114,11 @@ async function xmLoadOrders(){
   xmPaint();
 }
 async function xmLoadMarks(){
-  if(!xmKey()){xmMarksErr='nokey';xmPaint();return}
+  if(!xmKey()&&!wtUserTok()){xmMarksErr='nokey';xmPaint();return}
   if(xmWriting)return;
   const seq=xmSeq;
   try{
-    const r=await fetch(XM_API+xmYear()+'?_='+Date.now(),{cache:'no-store',headers:{'x-sync-token':xmKey()}});
+    const r=await fetch(XM_API+xmYear()+'?_='+Date.now(),{cache:'no-store',headers:kvHeaders()});
     if(r.status===401){xmMarksErr='badkey';xmPaint();return}
     if(!r.ok)throw new Error('the server answered '+r.status);
     const d=await r.json();
@@ -20186,7 +20198,7 @@ async function xmSaveKey(){
 async function xmSave(id,entry,ticket){
   xmWriting++;xmSeq++;
   try{
-    const r=await fetch(XM_API+xmYear(),{method:'POST',headers:{'Content-Type':'application/json','x-sync-token':xmKey()},body:JSON.stringify({id,entry,ticket:!!ticket})});
+    const r=await fetch(XM_API+xmYear(),{method:'POST',headers:{'Content-Type':'application/json',...kvHeaders()},body:JSON.stringify({id,entry,ticket:!!ticket})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(d.error||'the server answered '+r.status);
     xmMarks=d.entries;xmMarksErr='';
@@ -20213,7 +20225,7 @@ async function xmTicket(id,fixed){
   if(!confirm(fixed?'Has the paper ticket for '+cur.name+' already been changed to '+say+'?':'Print new kitchen tickets for '+cur.name+' ('+say+')? Throw away the old ones.'))return;
   xmBusy[id]=1;xmWriting++;xmSeq++;xmPaint();let err='';
   try{
-    const r=await fetch(XM_API+xmYear()+'/ticket',{method:'POST',headers:{'Content-Type':'application/json','x-sync-token':xmKey()},body:JSON.stringify({id,printed:!!fixed})});
+    const r=await fetch(XM_API+xmYear()+'/ticket',{method:'POST',headers:{'Content-Type':'application/json',...kvHeaders()},body:JSON.stringify({id,printed:!!fixed})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(d.error||'the server answered '+r.status);
     xmMarks=d.entries;
@@ -20387,8 +20399,10 @@ function fallbackCopyRes(el,done){
 function ordersReadHeaders(){let k='',u='';try{k=localStorage.getItem('ct_kv_key')||'';u=localStorage.getItem('wt_role')==='user'?(localStorage.getItem('wt_user_token')||''):''}catch(e){}const h=k?{'x-sync-token':k}:{};if(u)h['x-wt-user']=u;return h}
 window.addEventListener('message',function(e){
   if(e.origin!=='https://order.angeliscatering.com'||!e.data||!e.data.ctKvKeyAsk||!e.source)return;
-  let k='';try{k=localStorage.getItem('ct_kv_key')||''}catch(err){}
-  try{e.source.postMessage({ctKvKey:k},'https://order.angeliscatering.com')}catch(err){}
+  let k='',u='';try{k=localStorage.getItem('ct_kv_key')||''}catch(err){}
+  // Users phase 2a: a person with the orders power has no sync key — their own token instead (x-wt-user).
+  if(!k&&WT_USER&&Array.isArray(WT_USER.perms)&&(WT_USER.perms.includes('orders')||WT_USER.perms.includes('owner')))u=wtUserTok();
+  try{e.source.postMessage({ctKvKey:k,ctUserToken:u},'https://order.angeliscatering.com')}catch(err){}
 });
 const CATERING_ORDERS_API='https://order.angeliscatering.com/api/orders';
 // ── DASHBOARD AGENDA + CALENDAR ─────────────────────────────────────────────
@@ -21278,7 +21292,7 @@ function ctNotesKey(f){try{f.contentWindow.postMessage({ctKvKey:localStorage.get
 // A missing sync key used to be visible only inside Settings, so a device could sit there
 // for weeks saving to itself while everyone assumed it was syncing. Say it on every screen.
 function ctSyncBadge(){const b=document.getElementById('ct-nosync');
-  if(b)b.style.display=localStorage.getItem('ct_kv_key')?'none':'';}
+  if(b)b.style.display=kvCanSync()?'none':'';}
 function ctKeysMissing(){const m=[];if(!localStorage.getItem('ct_kv_key'))m.push('Sync');if(!localStorage.getItem('ct_office_key'))m.push('Back office');if(!localStorage.getItem('ct_sched_key'))m.push('Schedule');if(!localStorage.getItem('ct_mail_key'))m.push('Email');return m}
 // Four keys in one form, not four prompt() dialogs in a row.
 //

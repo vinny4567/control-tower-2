@@ -13,6 +13,9 @@ if (a < 0 || b < 0) throw new Error('missing the XMAS EVE block');
 const block = src.slice(a, b), Y = new Date().getFullYear();
 // The real helper every order-list read uses (the list is locked; it sends this device's sync key).
 const ORH = (src.match(/function ordersReadHeaders\(\)\{[^\n]*\}/) || [''])[0];
+// …and the real kv header helpers the Xmas calls share (users phase 2a: a person's token when there is no sync key).
+const KVH = ['wtUserTok', 'kvHeaders'].map((n) => (src.match(new RegExp('function ' + n + '\\(\\)\\{[^\\n]*\\}')) || [''])[0]).join('\n');
+if (!/function wtUserTok/.test(KVH) || !/function kvHeaders/.test(KVH)) throw new Error('missing the kv header helpers');
 
 function page({ key = 'k', orders = [], marks = {}, status = 200, confirm = true } = {}) {
   const posts = [], gets = [], alerts = [], draws = [];
@@ -32,6 +35,8 @@ function page({ key = 'k', orders = [], marks = {}, status = 200, confirm = true
   const w = new Function('document', 'localStorage', 'fetch', 'confirm', 'alert', `
     const CATERING_ORDERS_API='https://order.angeliscatering.com/api/orders';
     ${ORH}
+    const KV_TOKEN=()=>localStorage.getItem('ct_kv_key')||'';
+    ${KVH}
     function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
     ${block}
     return {load:async()=>{await xmLoadOrders();await xmLoadMarks()},xmRows,xmTemp,xmTicket,xmHTML,xmSave};`)(
