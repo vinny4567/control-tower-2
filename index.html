@@ -13767,7 +13767,7 @@ function posCrmBodyHTML(d){
   <div style="${posCardCss}">
     <div style="font-weight:800;font-size:15px;margin-bottom:8px">Look up a gift card</div>
     <div style="display:flex;gap:8px;max-width:420px"><input id="pos-card" placeholder="last 7 digits" style="${posInput};flex:1" onkeydown="if(event.key==='Enter')posFindCard()"><button onclick="posFindCard()" style="${posBtn('#3f3f46')}">Find</button></div>
-    <div style="color:var(--text-dim);font-size:12px;margin-top:6px">Seven digits never collides across the 6,441 live cards. Fewer works — it asks for more when two cards match.</div>
+    <div style="color:var(--text-dim);font-size:12px;margin-top:6px">Type the last 7 digits (5 works; 4 is too few). Seven never collides across the 6,441 live cards; with fewer it asks for more when two cards match.</div>
     ${posS.card?posResultHTML(posS.card,'card'):''}
   </div>`);
   // Members, and only members.
@@ -14962,10 +14962,23 @@ function posHistMore(){posS.histAll=!posS.histAll;posRedraw()}
 
 // The lookups never guess: an ambiguous tail asks for more digits rather than picking
 // one. Show that answer as-is instead of inventing a best match.
+// Every answer the lookup can give, in words — never the raw status code (Vinny 12/19 typed 4 digits and saw
+// "too_short"). The CRM wants at least 5 digits for a card on purpose: the last 4 are shared across 1,491 card groups.
+function posLookupWords(r,kind){
+  const card=kind==='card',st=r&&r.status,min=Number(r&&r.min)||(card?5:4);
+  if(st==='too_short')return card?`Type at least ${min} digits (the last 4 match too many cards).`:`Type at least ${min} letters or digits.`;
+  if(st==='none')return card?'No card ends in those digits.':'No member matches that.';
+  if(st==='ambiguous'){
+    const n=Number(r.need_more_digits)||0,c=Number(r.count)||0;
+    const who=card?(c===2?'Two cards match':c>2?c+' cards match':'More than one card matches'):(c===2?'Two members match':c>2?c+' members match':'More than one member matches');
+    return who+(card&&n?` — type ${n} more digit${n===1?'':'s'}.`:' — type more.');
+  }
+  return 'Couldn’t look that up — try again.';
+}
 function posResultHTML(r,kind){
   const box='margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);font-size:14px';
   if(!r||!r.status)return'';
-  if(r.status!=='found')return `<div style="${box};color:var(--text-dim)">${esc(r.status==='ambiguous'?'More than one match — type more digits.':(r.message||r.status))}</div>`;
+  if(r.status!=='found')return `<div style="${box};color:var(--text-dim)">${esc(posLookupWords(r,kind))}</div>`;
   if(kind==='card'){const c=r.card||{};return `<div style="${box}">
     <div style="font-weight:800;font-size:20px;font-variant-numeric:tabular-nums">${posMoney(c.balance_cents)}</div>
     <div style="color:var(--text-dim);font-size:12px;margin-top:2px">card ${esc(c.code||'')}</div></div>`}
