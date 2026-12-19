@@ -1038,6 +1038,7 @@ const WED='weddings';
 const LIQ='liquor';
 const BANK='banking';
 const TIPS='tips';
+const CRMT='crm';   // the CRM on its own tab — for a person given the CRM box in Users (Vinny 12/19)
 // ── HOST VERSION (Vinny 12/10: "i want the host version to have, dashboard, schedule, tipout,
 // reservations, catering, private party, calculator, xmas eve. And thats it"). It replaces the
 // old Control Tower on the host iPads. Turned on per device by opening the Tower once with ?host=1
@@ -1066,7 +1067,7 @@ const HOST=(()=>{try{if(WT_ROLE==='user')return !WT_USER_OWNER;if(WT_ROLE)return
   return localStorage.getItem('wt_host')==='1'}catch(e){return false}})();
 // The tabs a person can be given. Email, Banking and the POS back office need keys only the owner sign-in
 // carries, so they are not offered (phase 2).
-function wtUserTabSpecial(){return {[DASH]:['📊','Dashboard'],[XMAS]:['🎄','Xmas Eve'],[WED]:['💍','Weddings'],[LIQ]:['🥃','Liquor'],[SPEC]:['🍝','Specials'],[DOCS]:['📝','Docs'],[ONLINE]:['🤖','Jarvis']}}
+function wtUserTabSpecial(){return {[DASH]:['📊','Dashboard'],[XMAS]:['🎄','Xmas Eve'],[WED]:['💍','Weddings'],[LIQ]:['🥃','Liquor'],[SPEC]:['🍝','Specials'],[DOCS]:['📝','Docs'],[ONLINE]:['🤖','Jarvis'],[CRMT]:['🎁','CRM']}}
 function wtUserTabIds(u){const t=(u&&Array.isArray(u.tabs)?u.tabs:[]).map(x=>/^\d+$/.test(String(x))?Number(x):String(x));return t.length?t:[DASH]}
 const HOST_TABS=WT_ROLE==='user'&&!WT_USER_OWNER?wtUserTabIds(WT_USER):[DASH,1,2,3,4,7,8,XMAS];
 const HOST_PHONE_PINS=[DASH,3,4,1];
@@ -1313,7 +1314,7 @@ async function wtSharedLogin(pw,msg,go,afterName){
     const d=await r.json().catch(()=>({}));
     if(!r.ok||(d.role!=='owner'&&d.role!=='host')){msg.style.color='#ff6b6b';msg.textContent=d.error==='wrong password'?(afterName?'Wrong name or password.':'Wrong password.'):(d.error||'Could not sign in.');go.disabled=false;return}
     const keys=d.keys&&typeof d.keys==='object'?d.keys:{};
-    for(const k of ['ct_kv_key','ct_sched_key'])if(typeof keys[k]==='string'&&keys[k])localStorage.setItem(k,keys[k]);
+    for(const k of ['ct_kv_key','ct_sched_key','ct_office_key'])if(typeof keys[k]==='string'&&keys[k])localStorage.setItem(k,keys[k]);
     localStorage.setItem('wt_role',d.role);
     if(d.role==='owner')localStorage.removeItem('wt_host');
     // The owner login also brings a signed token for the manager-only catering changes (angelis-backend
@@ -1331,9 +1332,13 @@ async function wtUserLogin(name,pw,msg,go){
     if(r.status===401&&d.error==='wrong name or password')return wtSharedLogin(pw,msg,go,true);   // maybe the shared password
     if(!r.ok||d.role!=='user'||!d.userToken||!d.user){msg.style.color='#ff6b6b';msg.textContent=d.error||'Could not sign in.';go.disabled=false;return}
     // Only the keys the server chose to hand this person; anything a previous sign-in left is taken back.
+    // An OWNER-power person keeps what the owner password leaves on a device (Vinny 12/19: signing in as himself had been
+    // deleting the back-office key, so Reports and Staff stopped opening) and is handed the back-office key by the server.
+    // Anyone else: only what the server chose for them, and the owner-only keys are taken back.
     const keys=d.keys&&typeof d.keys==='object'?d.keys:{};
-    for(const k of ['ct_kv_key','ct_sched_key']){if(typeof keys[k]==='string'&&keys[k])localStorage.setItem(k,keys[k]);else localStorage.removeItem(k)}
-    HOST_DROP_KEYS.forEach(k=>localStorage.removeItem(k));
+    const own=Array.isArray(d.user.perms)&&d.user.perms.includes('owner');
+    for(const k of ['ct_kv_key','ct_sched_key','ct_office_key']){if(typeof keys[k]==='string'&&keys[k])localStorage.setItem(k,keys[k]);else if(!own)localStorage.removeItem(k)}
+    if(!own)HOST_DROP_KEYS.forEach(k=>localStorage.removeItem(k));
     localStorage.setItem('wt_role','user');localStorage.setItem('wt_user',JSON.stringify(d.user));localStorage.setItem('wt_user_token',d.userToken);
     localStorage.removeItem('wt_host');localStorage.removeItem('wt_owner_token');
     location.replace(location.pathname);
@@ -1342,6 +1347,8 @@ async function wtUserLogin(name,pw,msg,go){
 // A host or user sign-out also takes back the keys the login gave it, so the next person must log in.
 function wtSignOutNow(){
   try{const r=localStorage.getItem('wt_role');if(r==='host'||r==='user'){localStorage.removeItem('ct_kv_key');localStorage.removeItem('ct_sched_key')}
+    if(r==='user')localStorage.removeItem('ct_office_key');   // handed out again at the next owner sign-in
+    localStorage.removeItem('ct_pos_token');                    // a CRM session made from this sign-in ends with it
     ['wt_role','wt_host','wt_owner_token','wt_user','wt_user_token'].forEach(k=>localStorage.removeItem(k))}catch(e){}
   location.replace(location.pathname);
 }
@@ -8217,6 +8224,7 @@ function renderViewport(){
   if(activeTab===XMAS){document.getElementById('viewport').innerHTML='<div class="xm" id="xm-body"></div>';xmPaint();return}
   if(activeTab===SPEC){document.getElementById('viewport').innerHTML=spHTML();spS.shownView=spS.view;return}
   if(activeTab===WED){document.getElementById('viewport').innerHTML=wedHTML();wedInit();return}if(activeTab===DOCS){docsSetNS('ct_docs');docsPullSync();document.getElementById('viewport').innerHTML=docsHTML();return}if(activeTab===MAIL){document.getElementById('viewport').innerHTML=mailHTML();restoreGmailListScroll();mailAcctsRestore();return}if(activeTab===LIQ){document.getElementById('viewport').innerHTML=liqHTML();return}if(activeTab===BANK){document.getElementById('viewport').innerHTML=bankHTML();return}
+   if(activeTab===CRMT){posS.sec='grazie';document.getElementById('viewport').innerHTML=crmTabHTML();return}
    if(activeTab===POS){document.getElementById('viewport').innerHTML=posHTML();posDriftCheck();return}if(activeTab===ONLINE){document.getElementById('viewport').innerHTML=onlineHTML();renderChat();if(ordersKey())loadCmdConsole();return}if(activeTab===DASH){const vp=document.getElementById('viewport');
    // EVERY scroller on the dash must be listed here. This rebuilds the whole tab, and the Gmail
    // poll fires it every few seconds, so anything not restored snaps back to the top WHILE VINNY
@@ -13653,11 +13661,36 @@ async function posBoot(){
   try{
     const h=await posApi('/api/health');
     posS.health=h.ok?'ok':'down';
-    if(h.ok){const me=await posApi('/api/me');posS.me=me.ok?me.body:null;if(posS.me)await posLoadDash()}
+    if(h.ok){let me=await posApi('/api/me');if(!me.ok&&me.status===401&&await posWtSignin())me=await posApi('/api/me');posS.me=me.ok?me.body:null;if(posS.me)await posLoadDash()}
   }catch(e){posS.health='down';posS.err=String(e&&e.message||e)}
   posRedraw();
 }
 async function posLoadDash(){const d=await posApi('/api/dashboard');if(d.ok){posS.dash=d.body;posLoadCampaigns()}}
+// ── THE CRM WITH THE WATCH TOWER SIGN-IN (Vinny 12/19: "i dont want to have to re login to the crm if im logged in as
+// myself in the watch tower"). The mini (crm/wt-signin.js) checks this device's Watch Tower sign-in with the backend and
+// answers with a 15-minute CRM session: the owner → CRM owner, the Users CRM box → CRM manager, anyone else → refused,
+// and the CRM password form stays as it always was. When the 15 minutes run out this asks again by itself.
+// ⛔ The Watch Tower token is sent ONLY to the mini or this machine (posTrustedHost), never to an address typed anywhere
+// else. A refusal stops the asking until the page is reloaded, so a person turned off can't run up the guess count.
+let posWtTried=0,posWtStop=false;
+function posWtHeaders(){
+  try{const r=localStorage.getItem('wt_role')||'';
+    if(r==='user'){const t=localStorage.getItem('wt_user_token')||'';return t?{'x-wt-user':t}:null}
+    if(r==='owner'){const t=localStorage.getItem('wt_owner_token')||'';return t?{'x-wt-owner-token':t}:null}
+  }catch(e){}
+  return null}
+async function posWtSignin(){
+  if(posWtStop||posS.demo||!posS.url||!posTrustedHost(posS.url))return false;
+  const h=posWtHeaders();if(!h)return false;
+  if(Date.now()-posWtTried<20000)return false;
+  posWtTried=Date.now();
+  try{
+    const r=await fetch(posBaseUrl(posS.url)+'/api/wt-signin',{method:'POST',credentials:'omit',headers:{'content-type':'application/json','x-crm':'1',...h},body:'{}'});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok&&d.token){posSetToken(d.token);posS.me={username:d.username,role:d.role};posS.wtSsoErr='';posWtTried=0;return true}
+    posWtStop=true;posS.wtSsoErr=d.error||('the CRM said '+r.status);
+  }catch(e){posS.wtSsoErr='could not reach the CRM'}
+  return false}
 async function posLogin(){
   const u=(document.getElementById('pos-user')||{}).value||'';
   const p=(document.getElementById('pos-pass')||{}).value||'';
@@ -13671,12 +13704,21 @@ async function posLogin(){
   }catch(e){posS.err=String(e&&e.message||e)}
   posS.busy=false;posRedraw();
 }
-async function posLogout(){try{await posApi('/api/logout',{method:'POST'})}catch(_){}posSetToken('');posS.me=null;posS.dash=null;posS.card=null;posS.cust=null;posRedraw()}
+async function posLogout(){try{await posApi('/api/logout',{method:'POST'})}catch(_){}posWtStop=true;posSetToken('');posS.me=null;posS.dash=null;posS.card=null;posS.cust=null;posRedraw()}
 async function posFindCard(){const q=((document.getElementById('pos-card')||{}).value||'').trim();if(!q)return;
   const r=await posApi('/api/card?q='+encodeURIComponent(q));posS.card=r.body;posRedraw()}
 async function posFindCust(){const q=((document.getElementById('pos-cust')||{}).value||'').trim();if(!q)return;
   const r=await posApi('/api/customer?q='+encodeURIComponent(q));posS.cust=r.body;posRedraw()}
 
+// The 🎁 CRM tab — the same CRM as POS → CRM, on its own, for a person who has the CRM box but not the POS back office.
+function crmTabHTML(){
+  const who=(posS.me&&posS.health==='ok')?`<span style="font-size:13px;color:var(--text-dim)">${esc(posS.me.username)}</span>`:'';
+  return `<div style="height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch"><div style="max-width:1280px;margin:0;padding:4px 18px 56px">
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <h2 style="margin:0;font-size:24px;font-weight:800">🎁 CRM</h2>
+      <span style="margin-left:auto;display:flex;gap:10px;align-items:center">${who}<button onclick="posToggleConn()" style="${posBtn('#3f3f46')};padding:7px 12px;font-size:13px">Connections</button></span></div>
+    ${posS.showConn?posConnHTML():''}
+    <div id="pos-body">${posGrazieHTML()}</div></div></div>`}
 function posGrazieHTML(){
   // ⚠️ THE RULES PAGE DOES NOT WAIT FOR THE PORTAL. Everything else in here reads member
   // records and has to have a connection, but the rules are written down, not fetched —
@@ -13720,12 +13762,13 @@ function posGrazieHTML(){
   if(!posS.me)return `<div style="${posCardCss};max-width:420px">
     <div style="font-weight:800;font-size:16px;margin-bottom:2px">Sign in</div>
     <div style="color:var(--text-dim);font-size:13px;line-height:1.5;margin-bottom:12px">Your portal password — <b>not</b> a register PIN. Being on the tailnet gets you to the door; this opens it.</div>
+    ${posS.wtSsoErr?`<div style="color:var(--text-muted);font-size:12px;line-height:1.45;margin:-4px 0 10px">Your Watch Tower sign-in didn’t open it: ${esc(posS.wtSsoErr)}.</div>`:''}
     <div style="display:flex;flex-direction:column;gap:10px">
       <input id="pos-user" type="text" autocomplete="username" placeholder="username" style="${posInput}">
       <input id="pos-pass" type="password" autocomplete="current-password" placeholder="password" style="${posInput}" onkeydown="if(event.key==='Enter')posLogin()">
       <button onclick="posLogin()" style="${posBtn('#f59e0b')}" ${posS.busy?'disabled':''}>${posS.busy?'…':'Sign in'}</button>
       ${posS.err?`<div style="color:#ef4444;font-size:13px">${esc(posS.err)}</div>`:''}</div></div>`;
-  return posCrmBodyHTML(posS.dash||{});
+  return (posS.crmNote?`<div style="margin-bottom:10px;font-size:13px;color:#22c55e">${esc(posS.crmNote)}</div>`:'')+posCrmBodyHTML(posS.dash||{});
 }
 
 function posCrmBodyHTML(d){
@@ -13793,12 +13836,15 @@ function posCrmAuthLapsed(r){
   posS.err=(r.body&&r.body.error)||'Not signed in — sign in again.';
   posCrmForget();
   posRedraw();
+  // Signed in to the Watch Tower? Then the 15-minute CRM session just ran out — get a new one without asking. What was
+  // pressed is NOT sent again by itself: the screen comes back and says so.
+  if(posWtHeaders())posWtSignin().then(async(ok)=>{if(!ok)return;posS.err='';await posLoadDash();posS.crmNote='Signed back in — press that again if it didn’t go through.';posRedraw()});
   return true;
 }
 // Opening Members shows the members — it does not sit there waiting to be asked a second
 // time. The other two views carry their own content already.
 function posCrmView(v){
-  posS.crmView=v;
+  posS.crmView=v;posS.crmNote='';
   if(v==='members'&&!posS.crmMember&&!posS.crmResults){posCrmShowAll();return}
   if(v==='signups'){
     if(!posS.growth&&!posS.growthBusy)posLoadGrowth();      // paints itself when it lands
@@ -19168,7 +19214,8 @@ const USER_POWERS=[
   ['orderChange','Adjust paid catering orders','the ADJUST ORDER button — refunds and pay links',true],
   ['orders','Catering & party order list','see AND change orders from the Watch Tower (save, delete, restore) — not only read',true],
   ['data','Tower data key','most tabs need it to load. ⚠️ It opens every tab’s saved data, not just the ticked tabs — and the order list too, even without that tick. Narrowing it is the next phase',true],
-  ['schedule','Schedule key','Schedule, Tipout and Reservations',true]];
+  ['schedule','Schedule key','Schedule, Tipout and Reservations',true],
+  ['crm','CRM','everything you can do in the CRM — gift cards (load, adjust), points, offers, campaigns. Signs them in to the CRM with this sign-in; also tick the 🎁 CRM tab',true]];
 let usersS={list:null,err:'',busy:false,msg:'',edit:null,adding:false,draft:null};
 function usersAuthHeaders(){const h={'Content-Type':'application/json'};
   try{if(WT_ROLE==='owner'){const t=localStorage.getItem('wt_owner_token')||'';if(t)h['x-wt-owner-token']=t}
@@ -19202,7 +19249,7 @@ function usersFormHTML(u){
     ${USER_POWERS.map(([k,l,d])=>`<label style="display:flex;align-items:flex-start;gap:2px;margin:7px 0;font-size:13px;line-height:1.35">${box('perm',k,perms.includes(k),self)}<span><b>${esc(l)}</b><br><span style="color:var(--text-muted);font-size:12px">${esc(d)}</span></span></label>`).join('')}
     <div style="margin-top:12px;font-weight:800;font-size:13px">Tabs they see <span style="font-weight:600;color:var(--text-muted);font-size:11px">only shows or hides the tab — not a lock</span></div>
     <div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px">${usersTabChoices().map(t=>`<label style="display:flex;align-items:center;font-size:13px">${box('tab',t.id,tabs.includes(t.id),false)}${esc(t.label)}</label>`).join('')}</div>
-    <div style="color:var(--text-muted);font-size:11px;margin-top:6px">Email, Banking and the POS back office need keys only the owner sign-in carries, so they aren’t offered yet. An Owner gets every tab.</div>
+    <div style="color:var(--text-muted);font-size:11px;margin-top:6px">Email, Banking and the POS back office need keys only the owner sign-in carries, so they aren’t offered yet — the 🎁 CRM tab works with the CRM box above. An Owner gets every tab.</div>
     <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
       <button onclick="usersSave('${esc(id)}')" ${usersS.busy?'disabled':''} style="${posBtn('#f59e0b')}">${u?'Save':'Add person'}</button>
       <button onclick="usersS.edit=null;usersS.adding=false;usersS.msg='';usersS.draft=null;usersRedraw()" style="${posBtn('#3f3f46')}">Cancel</button>
@@ -21164,6 +21211,7 @@ function loadTabData(id){
   if(id===WED){wed.view='list';wedFetchFeed();wedPullSync();wedMetaPull();}
   if(id===LIQ){liqPull();}
   if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();}
+  if(id===CRMT){posS.sec='grazie';posBoot();}
   if(id===BANK){bankPull();}
   if(id===XMAS)xmLoad();
   if(id===SPEC)spPull(true);
