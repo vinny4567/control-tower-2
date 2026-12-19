@@ -144,7 +144,7 @@
     .rq-title{font-size:15px;font-weight:800;color:var(--accent);letter-spacing:.03em;white-space:nowrap}
     .rq-count{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(244,67,54,.16);color:#ff8a80;border:1px solid rgba(244,67,54,.35)}
     .rq-count.rq-ok{background:rgba(76,175,80,.14);color:#a5d6a7;border-color:rgba(76,175,80,.35)}
-    .rq-tabs{display:flex;gap:5px;margin-left:auto}
+    .rq-tabs{display:flex;gap:5px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
     .rq-tab{background:transparent;border:1px solid var(--border);color:var(--text-dim);border-radius:7px;padding:2px 8px;cursor:pointer;font-size:11px}
     .rq-tab.on{color:var(--accent);border-color:var(--accent);background:rgba(255,179,0,.08)}
     .rq-list{display:flex;flex-direction:column;gap:4px;max-height:330px;overflow-y:auto;padding-right:3px}
@@ -20536,7 +20536,7 @@ function agPretty(d){try{return new Date(d+'T00:00:00').toLocaleDateString([],{w
 // and nobody knew until the customer rang the night before. This is the window that
 // makes that impossible to miss: every upcoming order, and the two things that can
 // still be outstanding on it.
-let rqFilter='all';            // 'all' | 'todo'
+let rqFilter='all';            // 'all' | 'todo' | 'deliv' (Vinny 12/19: "a delivery filter … all the catering deliveries")
 function rqSetFilter(f){rqFilter=f;const el=document.getElementById('rq-card');if(el)el.outerHTML=readyCardHTML()}
 // Tick the payment off by hand. A card taken over the phone or a cheque at the desk never
 // reaches Stripe, so without this those orders sit red forever and the real ones stop
@@ -20592,7 +20592,9 @@ function rqItems(){
       sub=[o.serviceType||'',(o.guests&&o.guests!=='—'&&o.guests!=='?')?o.guests+' guests':''].filter(Boolean).join(' · ');
       total=o.total||'';
     }
-    out.push({id,date:d,isParty,printed,paid,paidByHand,who,sub,total,
+    // A delivery is a catering order going out — Delivery or Round Trip, the same test the delivery sheet uses. Never a party.
+    const delivery=!isParty&&!!(o.isDelivery||o.isRoundTrip||/deliver|round/i.test(o.serviceType||''));
+    out.push({id,date:d,isParty,printed,paid,paidByHand,who,sub,total,delivery,
       time:isParty?(o.startTime||''):((o.eventTime&&o.eventTime!=='Select a time')?o.eventTime:''),
       days:agDaysUntil(d)});
   });
@@ -20607,7 +20609,8 @@ function rqWhenLabel(n){return n===0?'TODAY':n===1?'TOMORROW':n<7?('in '+n+' day
 function readyCardHTML(){
   const all=rqItems();
   const todo=all.filter(r=>!r.printed||!r.paid);
-  const list=rqFilter==='todo'?todo:all;
+  const deliv=all.filter(r=>r.delivery);
+  const list=rqFilter==='todo'?todo:rqFilter==='deliv'?deliv:all;
   // "Needs attention" counts only what is close enough to matter. An order three months
   // out with no payment is normal; one three days out with no ticket is not.
   const urgent=todo.filter(r=>r.days<=7).length;
@@ -20633,7 +20636,7 @@ function readyCardHTML(){
       ${r.isParty?'<span class="rq-go rq-go-off"></span>':`<span class="rq-go" onclick="agOpenCat('${esc(r.id)}')" title="Open this order">→</span>`}
     </div>`;
   });
-  if(!list.length)rows=`<div class="rq-empty">${ag.orders===null?'Loading orders…':(rqFilter==='todo'?'Nothing outstanding — every upcoming order is printed and paid.':'Nothing coming up.')}</div>`;
+  if(!list.length)rows=`<div class="rq-empty">${ag.orders===null?'Loading orders…':(rqFilter==='todo'?'Nothing outstanding — every upcoming order is printed and paid.':rqFilter==='deliv'?'No catering deliveries coming up.':'Nothing coming up.')}</div>`;
   return `<div class="dash-card" id="rq-card" style="min-height:auto">
     <div class="rq-head">
       <div class="rq-title">🧾 Upcoming Orders</div>
@@ -20641,6 +20644,7 @@ function readyCardHTML(){
       <div class="rq-tabs">
         <button class="rq-tab${rqFilter==='all'?' on':''}" onclick="rqSetFilter('all')">All ${all.length}</button>
         <button class="rq-tab${rqFilter==='todo'?' on':''}" onclick="rqSetFilter('todo')">Outstanding ${todo.length}</button>
+        <button class="rq-tab${rqFilter==='deliv'?' on':''}" onclick="rqSetFilter('deliv')">🚚 Deliveries ${deliv.length}</button>
       </div>
     </div>
     <div class="rq-list">${rows}</div>
