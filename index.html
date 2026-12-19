@@ -20161,9 +20161,10 @@ function xmRowHTML(r,showTime){
 function xmHTML(){
   const rows=xmRows(),pk=rows.filter(r=>r.kind==='Pickup'),dl=rows.filter(r=>r.kind==='Delivery'),dn=rows.filter(r=>r.kind==='Dinner');
   const n=t=>pk.filter(r=>r.temp===t).length,slots={};
-  // Every 15 minutes of the Christmas Eve pickup window (9:30–3:00, same as the online form), used or not, plus any other time an
-  // order has. Only once the orders are in: empty slots before that would read as "no orders".
-  if(xmOrders)for(let m=570;m<=900;m+=15)slots[String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')]=[];
+  // Every 15 minutes of the Christmas Eve pickup window (9:30–1:45 since 12/18, same as the online form), used or not, plus any
+  // other time an order has (an order already booked after 1:45 still gets its own box). Only once the orders are in: empty slots
+  // before that would read as "no orders".
+  if(xmOrders)for(let m=570;m<=825;m+=15)slots[String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')]=[];
   pk.forEach(r=>(slots[r.time]=slots[r.time]||[]).push(r));
   const box=(h,list,st)=>`<div class="xm-slot${list.length?'':' xm-none'}"><h3>${h}<small class="${!st&&list.length>XM_FIT?'over':''}">${list.length}${st?'':' / '+XM_FIT}</small></h3><div class="xm-list">${list.map(r=>xmRowHTML(r,st)).join('')}${'<div class="xm-row xm-blank"></div>'.repeat(Math.max(0,XM_FIT-list.length))}</div></div>`;
   let warn='';

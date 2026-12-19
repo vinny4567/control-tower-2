@@ -69,10 +69,13 @@ const row = (p, id) => p.w.xmRows().find((r) => r.id === id);
   await p.w.xmTicket('a', true); ok('Already fixed records it and asks for no paper', p.posts.length === 1 && p.posts[0].u.endsWith('/ticket') && p.posts[0].body.printed === true && !row(p, 'a').old); }
 { const p = page({ orders: [O('a'), ...Array.from({ length: 15 }, (_, i) => O('f' + i, { eventTimeValue: '10:00' }))] }), el = p.els['xm-body']; await p.w.load();
   const heads = [...el.innerHTML.matchAll(/<h3>([^<]+)<small class="([^"]*)">([^<]*)/g)].map((m) => m.slice(1).join('|'));
-  ok('9:30 to 3:00 every 15 minutes, used or not', heads.length === 23 && heads[0] === '9:30||0 / 14' && heads[22] === '3:00||0 / 14');
+  ok('9:30 to 1:45 every 15 minutes, used or not (Vinny 12/18: "cut the christmas eve pickup time at 145")', heads.length === 18 && heads[0] === '9:30||0 / 14' && heads[17] === '1:45||0 / 14');
   ok('a slot over 14 is flagged, and everyone in it is still listed', heads[2] === '10:00|over|15 / 14' && (el.innerHTML.match(/Sample f/g) || []).length === 15);
   const n = p.draws.length; el.all[0].scrollTop = 500; el.all[3].scrollTop = 40; await p.w.load(); ok('a check that finds nothing new does not redraw', p.draws.length === n);
-  await p.w.xmTemp('a', 'cold'); ok('a redraw keeps the sheet AND a full slot scrolled where they were', p.draws.length > n && el.all.length === 24 && /grid/.test(el.all[0].c) && el.all.map((x) => x.scrollTop).filter(Boolean).join() === '500,40' && el.all[0].scrollTop === 500 && el.all[3].scrollTop === 40); }
+  await p.w.xmTemp('a', 'cold'); ok('a redraw keeps the sheet AND a full slot scrolled where they were', p.draws.length > n && el.all.length === 19 && /grid/.test(el.all[0].c) && el.all.map((x) => x.scrollTop).filter(Boolean).join() === '500,40' && el.all[0].scrollTop === 500 && el.all[3].scrollTop === 40); }
+{ const p = page({ orders: [O('a'), O('late230', { eventTimeValue: '14:30' })] }); await p.w.load();
+  const heads = [...p.els['xm-body'].innerHTML.matchAll(/<h3>([^<]+)<small/g)].map((m) => m[1]);
+  ok('⛔ an order already booked after 1:45 still gets its own box (2:30), and no empty 2:00/2:15 boxes', heads.includes('2:30') && !heads.includes('2:00') && !heads.includes('2:15') && heads.indexOf('2:30') > heads.indexOf('1:45')); }
 { const p = page({ orders: [O('a')], marks: { a: { temp: 'hot', paper: 'cold' } }, confirm: false }); await p.w.load(); await p.w.xmTicket('a'); ok('⛔ no kitchen print without a yes', p.posts.length === 0); }
 for (const [t, opt, re] of [['no key', { key: '' }, /needs the sync key.*NOT showing/s], ['wrong key', { status: 401 }, /was rejected.*NOT showing/s], ['server down', { status: 500 }, /They are NOT showing/]]) {
   const p = page({ orders: [O('a')], ...opt }); await p.w.load(); ok(t + ': says the marks are not showing, and the Hot/Cold buttons are off', re.test(p.els['xm-body'].innerHTML) && /<button disabled class="" onclick="xmTemp/.test(p.els['xm-body'].innerHTML)); }
