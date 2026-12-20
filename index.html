@@ -8420,6 +8420,7 @@ function posSec(s){posS.sec=s;renderViewport();
   if(s===TIPS)tipsRefresh();
   if(s==='stations')posLoadStations();
   if(s==='suggest')sgLoad();
+  if(s==='resvdates')rdLoad();
   if(s==='grazie')posBoot();
   if(s==='users')usersLoad();
 }
@@ -19075,6 +19076,80 @@ async function sgSave(){
             :{c:'#f59e0b',t:'The server kept something different from what was sent. What it has is shown below.'}};
   sgRender();
 }
+// ── 📅 RESERVATION DATES (12/19) — closed dates for the website reservation form ──────────────────
+// kv ct_resv_closed = {dates:["YYYY-MM-DD",…]}. angelis-backend reservations-form.js refuses those dates ON THE
+// SERVER (re-read every 30 s) and the form greys them out. Mondays and same-day are always closed there, so they
+// are not stored here. kv ct_resv_form = the form's health, {checked_at, unsent, oldest_unsent_at, last_error}:
+// bookings saved whose email has not reached the Reservations inbox yet — shown here so a failure is never silent.
+const RD_KEY='ct_resv_closed', RD_HEALTH='ct_resv_form', RD_FORM_URL='https://order.angeliscatering.com/reservations.html';
+let rdS={loading:false,err:null,dates:null,health:null,saving:false,msg:null};
+function rdRender(){ if(activeTab===POS&&posS.sec==='resvdates')posRedraw(); }
+function rdToday(){ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); }
+function rdClean(list){ const t=rdToday(); return [...new Set((Array.isArray(list)?list:[]).filter(d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>t))].sort(); }
+function rdLabel(iso){ const [y,m,d]=iso.split('-').map(Number); return new Date(y,m-1,d).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'}); }
+async function rdLoad(){
+  if(!kvCanSync()){ rdS={...rdS,err:'nokey'}; return rdRender(); }
+  rdS={...rdS,loading:true,err:null}; rdRender();
+  const [c,h]=await Promise.all([kvGet(RD_KEY),kvGet(RD_HEALTH)]);
+  if(kvFailed(c)||c===null&&kvRefused.has(RD_KEY)){ rdS={...rdS,loading:false,err:kvRefused.has(RD_KEY)?'refused':'Could not reach the store'}; return rdRender(); }
+  rdS={...rdS,loading:false,dates:rdClean(c&&c.v&&c.v.dates),health:(!kvFailed(h)&&h&&h.v)||null};
+  rdRender();
+}
+// Every add or remove saves at once and is READ BACK — "Saved" means the store has it, not that we sent it.
+async function rdSave(next,okText){
+  if(rdS.saving)return;
+  rdS={...rdS,saving:true,msg:{c:'var(--text-dim)',t:'Saving…'}}; rdRender();
+  let r;
+  try{ r=await fetch(KV_URL+encodeURIComponent(RD_KEY),{method:'POST',headers:{...kvHeaders(),'Content-Type':'application/json'},body:JSON.stringify({v:{dates:next},at:Date.now()})}); }
+  catch(e){ rdS={...rdS,saving:false,msg:{c:'#ef4444',t:'No connection — nothing was saved.'}}; return rdRender(); }
+  if(!r.ok){ rdS={...rdS,saving:false,msg:{c:'#ef4444',t:(r.status===401||r.status===403?'This device isn\u2019t allowed to change these.':'Not saved (HTTP '+r.status+').')+' Nothing changed.'}}; return rdRender(); }
+  const back=await kvGet(RD_KEY);
+  if(kvFailed(back)||!back){ rdS={...rdS,saving:false,msg:{c:'#f59e0b',t:'Sent, but the store did not answer when asked again — reload to check.'}}; return rdRender(); }
+  const have=rdClean(back.v&&back.v.dates), same=JSON.stringify(have)===JSON.stringify(next);
+  rdS={...rdS,saving:false,dates:have,msg:same?{c:'#22c55e',t:okText}:{c:'#f59e0b',t:'The store kept something different from what was sent — what it has is shown below.'}};
+  rdRender();
+}
+function rdAdd(){
+  const el=document.getElementById('rd-pick'), iso=el?el.value:'';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)){ rdS={...rdS,msg:{c:'#ef4444',t:'Pick a date first.'}}; return rdRender(); }
+  const [y,m,d]=iso.split('-').map(Number);
+  if(iso<=rdToday()){ rdS={...rdS,msg:{c:'#f59e0b',t:'Today and past days are already closed online (same-day is phone-only).'}}; return rdRender(); }
+  if(new Date(y,m-1,d).getDay()===1){ rdS={...rdS,msg:{c:'#f59e0b',t:'Mondays are already closed every week.'}}; return rdRender(); }
+  if((rdS.dates||[]).includes(iso)){ rdS={...rdS,msg:{c:'#f59e0b',t:rdLabel(iso)+' is already closed.'}}; return rdRender(); }
+  return rdSave(rdClean([...(rdS.dates||[]),iso]),'Saved ✓ — '+rdLabel(iso)+' is closed. The form refuses it within 30 seconds.');
+}
+function rdDel(iso){
+  if(!confirm('Open '+rdLabel(iso)+' for website reservations again?'))return;
+  return rdSave((rdS.dates||[]).filter(x=>x!==iso),'Saved ✓ — '+rdLabel(iso)+' is open again.');
+}
+function rdHealthHTML(h){
+  if(!h)return `<div style="font-size:13.5px;color:var(--text-muted)">No report from the form yet — it writes one every 5 minutes once it is live.</div>`;
+  const ago=h.checked_at?Math.round((Date.now()-h.checked_at)/60000):null;
+  const stale=ago==null||ago>15;
+  if(h.unsent>0)return `<div style="font-size:14.5px;color:#ef4444;font-weight:700">⚠ ${esc(String(h.unsent))} website reservation${h.unsent===1?'':'s'} saved but NOT in the Reservations inbox yet${h.oldest_unsent_at?' — oldest from '+esc(new Date(h.oldest_unsent_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):''}.</div>
+    <div style="font-size:13px;color:var(--text-dim);margin-top:3px">The server keeps retrying every 5 minutes.${h.last_error?' Last error: '+esc(String(h.last_error))+'.':''} Tell Jarvis if this stays.</div>`;
+  return `<div style="font-size:14px;color:${stale?'#f59e0b':'#22c55e'}">${stale?'⚠ The form server hasn\u2019t reported for '+(ago==null?'a while':esc(String(ago))+' min')+'.':'✓ Every website reservation is in the inbox (checked '+esc(String(ago))+' min ago).'}</div>`;
+}
+function rdHTML(){
+  const S=rdS, note=(t,c)=>`<div style="font-size:14px;color:${c};line-height:1.6">${t}</div>`;
+  const head=`<div style="font-size:22px;font-weight:800;margin-bottom:4px">Reservation dates</div>
+    <div style="font-size:13.5px;color:var(--text-dim);margin-bottom:14px;line-height:1.5">Days the <a href="${RD_FORM_URL}" target="_blank" rel="noopener" style="color:var(--accent)">website reservation form</a> won’t take. Mondays and same-day are always closed — no need to add them.</div>`;
+  if(S.err==='nokey')return head+note('This device has no store key — sign in to the Watch Tower again.','#f59e0b');
+  if(S.err==='refused')return head+note('Your sign-in can’t change these — ask Vinny.','#f59e0b');
+  if(S.loading&&!S.dates)return head+note('Loading…','var(--text-dim)');
+  if(S.err&&!S.dates)return head+note(esc(S.err)+' <button onclick="rdLoad()" style="'+posBtn('#3f3f46')+';padding:5px 11px;font-size:13px">Try again</button>','#ef4444');
+  const list=(S.dates||[]).map(d=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:var(--surface)">
+      <span style="font-size:15.5px;font-weight:700">${esc(rdLabel(d))}</span>
+      <button onclick="rdDel('${esc(d)}')" ${S.saving?'disabled':''} title="Open this day again" style="${posBtn('#3f3f46')};padding:5px 12px;font-size:14px">×</button></div>`).join('');
+  return head+`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <input id="rd-pick" type="date" min="${esc(rdToday())}" style="${posInput};font-size:15px;padding:8px 10px;width:auto">
+      <button onclick="rdAdd()" ${S.saving?'disabled':''} style="${posBtn('#f59e0b')};font-size:15px;padding:9px 18px">Close this day</button>
+      <span id="rd-msg" style="font-size:14px">${S.msg?`<span style="color:${S.msg.c}">${esc(S.msg.t)}</span>`:''}</span></div>
+    <div style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin:6px 0 8px">Closed online</div>
+    ${list||'<div style="font-size:13.5px;color:var(--text-muted);margin-bottom:10px">No extra days closed.</div>'}
+    <div style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin:18px 0 8px">Reaching the inbox</div>
+    ${rdHealthHTML(S.health)}`;
+}
 function sgMsgHTML(){
   const m=sgS.msg;
   if(m)return `<span style="color:${m.c}">${esc(m.t)}</span>`;
@@ -19556,7 +19631,7 @@ async function usersToggleOff(id){
   if(!u.disabled&&!confirm('Turn off '+u.name+'’s sign-in? They are signed out within a minute. You can turn it back on later.'))return;
   try{await usersPost('/users/'+encodeURIComponent(id),{disabled:!u.disabled});usersS.msg='✓ '+u.name+(u.disabled?' can sign in again.':' is turned off.');usersS.edit=null;await usersLoad()}
   catch(e){usersS.msg=e.message;usersRedraw()}}
-const POS_SECTIONS=[['items','Menu items'],['regbuttons','Register buttons'],['discounts','Discounts'],['printers','Printers'],['reports','Reports'],['grazie','CRM'],['staff','Staff'],['tips','Tips'],['jobrates','Job rates'],['tax','Tax'],['calcs','Calculations'],['suggest','Suggestions'],['stations','Registers'],['users','Users']];
+const POS_SECTIONS=[['items','Menu items'],['regbuttons','Register buttons'],['discounts','Discounts'],['printers','Printers'],['reports','Reports'],['grazie','CRM'],['staff','Staff'],['tips','Tips'],['jobrates','Job rates'],['tax','Tax'],['calcs','Calculations'],['suggest','Suggestions'],['resvdates','Reservation dates'],['stations','Registers'],['users','Users']];
 function posConnHTML(){
   return `<div style="${posCardCss};margin-bottom:14px">
     <div style="font-weight:800;font-size:15px;margin-bottom:6px">Connections</div>
@@ -19579,7 +19654,7 @@ function posConnHTML(){
 //
 // The rail collapses to a horizontal strip on a narrow screen (an iPad in portrait, a
 // phone), because a 150px column out of 400 is most of the page spent on navigation.
-const POS_ICONS={suggest:'💡',users:'🔑',items:'🍝',discounts:'%',printers:'🖨',reports:'📊',grazie:'★',staff:'👤',tips:'🧾',jobrates:'$',calcs:'🧮',stations:'📱'};
+const POS_ICONS={suggest:'💡',resvdates:'📅',users:'🔑',items:'🍝',discounts:'%',printers:'🖨',reports:'📊',grazie:'★',staff:'👤',tips:'🧾',jobrates:'$',calcs:'🧮',stations:'📱'};
 function posHTML(){
   const nav=POS_SECTIONS.filter(([k])=>k!=='users'||wtIsOwner()).map(([k,l])=>{
     const on=posS.sec===k;
@@ -19594,7 +19669,7 @@ function posHTML(){
       <span style="white-space:nowrap">${l}</span></button>`;
   }).join('');
   const who=(posS.me&&posS.health==='ok'&&posS.sec==='grazie')?`<span style="font-size:13px;color:var(--text-dim)">${esc(posS.me.username)}</span><button onclick="posLogout()" style="${posBtn('#3f3f46')};padding:7px 12px;font-size:13px">Sign out</button>`:'';
-  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
+  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='resvdates'?rdHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
   // #viewport is fixed and overflow:hidden, so every tab brings its own scroller —
   // without one, anything past the fold is simply clipped.
   const here=(POS_SECTIONS.find(([k])=>k===posS.sec)||[])[1]||'';
@@ -21467,7 +21542,7 @@ function loadTabData(id){
   if(id===DASH){loadCateringOrders();loadLiveOrders();}
   if(id===WED){wed.view='list';wedFetchFeed();wedPullSync();wedMetaPull();}
   if(id===LIQ){liqPull();}
-  if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();if(posS.sec==='suggest')sgLoad();}
+  if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();if(posS.sec==='suggest')sgLoad();if(posS.sec==='resvdates')rdLoad();}
   if(id===CRMT){posS.sec='grazie';posBoot();}
   if(id===BANK){bankPull();}
   if(id===XMAS)xmLoad();
