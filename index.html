@@ -8419,6 +8419,7 @@ function posSec(s){posS.sec=s;renderViewport();
   if(s==='staff'||s==='jobrates')staffLoad();
   if(s===TIPS)tipsRefresh();
   if(s==='stations')posLoadStations();
+  if(s==='suggest')sgLoad();
   if(s==='grazie')posBoot();
   if(s==='users')usersLoad();
 }
@@ -18946,6 +18947,202 @@ function posTaxHTML(){
   </div>`;
 }
 
+// ─── SUGGESTIONS (Vinny 12/19/26) ───────────────────────────────────────────────
+//
+// Vinny: "give me a new tab in the back office called suggestions where i can set them to
+// cycle through the suggestions board". Host Stand 1's sign-in screen rotates suggestions for
+// the host; three are built into the mini (cut labor, busser to silverware, start closing) and
+// this is where he edits those and adds his own.
+//
+// THE CONTRACT IS THE MINI'S (Jarvis 12/19 — don't change it without telling him):
+//   GET  /api/host/suggest-config        → {ok, config, at}   (defaults when nothing is saved)
+//   POST /api/host/suggest-config {config} saves the WHOLE thing → {ok, config, at}; bad = 400 + reason
+// Limits: text 1–200, ≤20 custom, slow_guests_per_server 1–50, min_servers 1–10, lead_min 5–180,
+// rotate_sec 3–60, from/to "HH:MM" 24h with from < to. The mini is the authority; the checks here
+// only save a round trip and say it in words.
+//
+// ⚠️ "Saved" ONLY AFTER READING IT BACK (feedback_echo_is_not_confirmation): after the POST the
+// config is fetched again and compared with what was sent. A 200 that stored something else says so.
+const SG_RULES=[
+  ['cut-labor','Cut labor',[['slow_guests_per_server','Slow = fewer than','guests per server in the last hour',1,50],['min_servers','Only when at least','servers are on',1,10]]],
+  ['busser-silverware','Busser to silverware',[['slow_guests_per_server','Slow = fewer than','guests per server in the last hour',1,50]]],
+  ['start-closing','Start closing work',[['lead_min','Show','minutes before close',5,180]]],
+];
+const SG_DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const SG_PATH='/api/host/suggest-config';
+let sgS={loading:false,err:null,unsupported:false,draft:null,at:null,dirty:false,saving:false,msg:null};
+function sgRender(){ if(activeTab===POS&&posS.sec==='suggest')posRedraw(); }
+const sgClone=(x)=>JSON.parse(JSON.stringify(x));
+async function sgLoad(){
+  if(!posS.srv){ sgS={...sgS,err:'nosrv',loading:false}; return sgRender(); }
+  sgS={...sgS,loading:true,err:null}; sgRender();
+  try{
+    const r=await posSrv(SG_PATH);
+    if(r.status===404){ sgS={...sgS,loading:false,unsupported:true}; return sgRender(); }
+    if(r.status===401){ sgS={...sgS,loading:false,err:'auth'}; return sgRender(); }
+    if(!r.ok||!r.body||!r.body.config){ sgS={...sgS,loading:false,err:(r.body&&r.body.error)||('HTTP '+r.status)}; return sgRender(); }
+    sgS={...sgS,loading:false,unsupported:false,err:null,draft:sgClone(r.body.config),at:r.body.at||null,dirty:false};
+  }catch(e){ sgS={...sgS,loading:false,err:(e&&e.message)||String(e)}; }
+  sgRender();
+}
+// Text and number boxes write into the draft as they are typed and do NOT redraw — a redraw
+// would take the cursor out of the box mid-word. Switches, chips, add and delete redraw.
+function sgSet(path,val,redraw){
+  const d=sgS.draft; if(!d)return;
+  const p=path.split('.'); let o=d;
+  for(let i=0;i<p.length-1;i++){ o=o[p[i]]; if(o==null)return; }
+  o[p[p.length-1]]=val;
+  sgS.dirty=true; sgS.msg=null;
+  if(redraw)sgRender(); else{ const m=document.getElementById('sg-msg'); if(m)m.innerHTML=sgMsgHTML(); }
+}
+function sgNum(path,v){ const n=String(v).trim()===''?null:Number(v); sgSet(path,n,false); }
+function sgTime(path,v){ sgSet(path,v?String(v).slice(0,5):null,false); }
+function sgAddCustom(){
+  const d=sgS.draft; if(!d)return;
+  d.custom=d.custom||[];
+  if(d.custom.length>=20)return alert('20 is the most the host stand takes. Delete one to add another.');
+  let id; do{ id='c_'+Math.random().toString(36).slice(2,10); }while(d.custom.some(c=>c.id===id));
+  d.custom.push({id,text:'',on:true,days:null,from:null,to:null});
+  sgS.dirty=true; sgS.msg=null; sgRender();
+  setTimeout(()=>{const el=document.getElementById('sg-ct-'+id); if(el)el.focus();},0);
+}
+function sgDelCustom(i){
+  const d=sgS.draft; if(!d||!d.custom||!d.custom[i])return;
+  const t=String(d.custom[i].text||'').trim();
+  if(t&&!confirm('Delete "'+t+'"?\n\nIt is gone from the host stand once you press Save.'))return;
+  d.custom.splice(i,1); sgS.dirty=true; sgS.msg=null; sgRender();
+}
+function sgDay(i,day){
+  const c=sgS.draft&&sgS.draft.custom&&sgS.draft.custom[i]; if(!c)return;
+  const set=new Set(Array.isArray(c.days)?c.days:[]);
+  if(set.has(day))set.delete(day); else set.add(day);
+  // None picked = every open day, which the contract spells null.
+  c.days=set.size?[...set].sort((a,b)=>a-b):null;
+  sgS.dirty=true; sgS.msg=null; sgRender();
+}
+// The mini's limits, in words. Returns the first problem, or '' when the config is sendable.
+function sgProblem(d){
+  const int=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi;
+  const txt=(t)=>typeof t==='string'&&t.trim().length>=1&&t.trim().length<=200;
+  if(!int(d.rotate_sec,3,60))return 'Seconds per suggestion must be a whole number from 3 to 60.';
+  for(const [k,label,nums] of SG_RULES){
+    const r=(d.rules||{})[k]; if(!r)continue;
+    if(!txt(r.text))return label+': the words must be 1 to 200 characters.';
+    for(const [f,before,after,lo,hi] of nums)
+      if(!int(r[f],lo,hi))return label+': "'+before+' … '+after+'" must be a whole number from '+lo+' to '+hi+'.';
+  }
+  const cs=d.custom||[];
+  if(cs.length>20)return 'At most 20 of your own suggestions.';
+  const hm=/^([01]\d|2[0-3]):[0-5]\d$/;
+  for(let i=0;i<cs.length;i++){
+    const c=cs[i], name='Your suggestion '+(i+1);
+    if(!txt(c.text))return name+': the words must be 1 to 200 characters.';
+    if((c.from==null)!==(c.to==null))return name+': give both a from and a to time, or neither.';
+    if(c.from!=null&&(!hm.test(c.from)||!hm.test(c.to)))return name+': times must look like 16:30.';
+    if(c.from!=null&&c.from>=c.to)return name+': the from time must be before the to time.';
+  }
+  return '';
+}
+// What goes on the wire: trimmed text, nothing the page added for itself.
+function sgOut(d){
+  const o=sgClone(d);
+  for(const k of Object.keys(o.rules||{}))if(typeof o.rules[k].text==='string')o.rules[k].text=o.rules[k].text.trim();
+  o.custom=(o.custom||[]).map(c=>({id:c.id,text:String(c.text||'').trim(),on:!!c.on,
+    days:Array.isArray(c.days)&&c.days.length?c.days.slice():null,from:c.from||null,to:c.to||null}));
+  return o;
+}
+// Key order must not make two equal configs look different.
+const sgCanon=(x)=>JSON.stringify(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,kk)=>(a[kk]=v[kk],a),{}):v);
+async function sgSave(){
+  const d=sgS.draft; if(!d||sgS.saving)return;
+  const bad=sgProblem(d);
+  if(bad){ sgS.msg={c:'#ef4444',t:bad}; return sgRender(); }
+  const sent=sgOut(d);
+  sgS={...sgS,saving:true,msg:{c:'var(--text-dim)',t:'Saving…'}}; sgRender();
+  let r;
+  try{ r=await posSrv(SG_PATH,{method:'POST',body:JSON.stringify({config:sent})}); }
+  catch(e){ sgS={...sgS,saving:false,msg:{c:'#ef4444',t:'Could not reach the host stand server: '+((e&&e.message)||e)+'. Nothing was saved.'}}; return sgRender(); }
+  if(r.status===404){ sgS={...sgS,saving:false,unsupported:true,msg:{c:'#f59e0b',t:'The back office doesn\u2019t have this yet. Nothing was saved.'}}; return sgRender(); }
+  if(r.status===401){ sgS={...sgS,saving:false,msg:{c:'#ef4444',t:posAuthNote().replace(/^⚠ /,'')+' Nothing was saved.'}}; return sgRender(); }
+  if(!r.ok){ sgS={...sgS,saving:false,msg:{c:'#ef4444',t:'Not saved: '+((r.body&&(r.body.reason||r.body.error))||('HTTP '+r.status))}}; return sgRender(); }
+  // READ IT BACK — what the host stand will show is what the mini answers now, not what was sent.
+  let back=null;
+  try{ const g=await posSrv(SG_PATH); if(g.ok&&g.body&&g.body.config)back=g.body; }catch(_){}
+  if(!back){ sgS={...sgS,saving:false,msg:{c:'#f59e0b',t:'Sent, but the server did not answer when asked again, so this page cannot say it saved. Reload this tab to check.'}}; return sgRender(); }
+  const same=sgCanon(sgOut(back.config))===sgCanon(sent);
+  sgS={...sgS,saving:false,draft:sgClone(back.config),at:back.at||null,dirty:false,
+    msg:same?{c:'#22c55e',t:'Saved ✓ — the host stand has these now.'}
+            :{c:'#f59e0b',t:'The server kept something different from what was sent. What it has is shown below.'}};
+  sgRender();
+}
+function sgMsgHTML(){
+  const m=sgS.msg;
+  if(m)return `<span style="color:${m.c}">${esc(m.t)}</span>`;
+  return sgS.dirty?'<span style="color:#f59e0b">Not saved yet</span>':'';
+}
+function sgSwitch(on,click){
+  return `<button onclick="${click}" role="switch" aria-checked="${on?'true':'false'}" title="${on?'On — tap to turn off':'Off — tap to turn on'}"
+    style="flex:none;width:46px;height:26px;border-radius:13px;border:none;cursor:pointer;position:relative;
+      background:${on?'#22c55e':'var(--surface2)'};box-shadow:inset 0 0 0 1px var(--border)">
+    <span style="position:absolute;top:3px;left:${on?'23px':'3px'};width:20px;height:20px;border-radius:50%;background:#fff"></span></button>`;
+}
+function sgHTML(){
+  const S=sgS, note=(t,c)=>`<div style="font-size:14px;color:${c};line-height:1.6">${t}</div>`;
+  const head=`<div style="font-size:22px;font-weight:800;margin-bottom:4px">Suggestions</div>
+    <div style="font-size:13.5px;color:var(--text-dim);margin-bottom:14px;line-height:1.5">What the host sees rotating on the sign-in screen. Shows on Host Stand 1 from 4:30 until close. Nothing on Mondays.</div>`;
+  if(!posS.srv)return head+note('No register server set — <b>POS tab → Connections</b>.','#f59e0b');
+  if(S.loading&&!S.draft)return head+note('Asking the host stand server…','var(--text-dim)');
+  if(S.unsupported&&!S.draft)return head+note('The back office doesn\u2019t have this yet. Nothing to edit until the mini serves it.','#f59e0b');
+  if(S.err==='auth')return head+note(esc(posAuthNote().replace(/^⚠ /,'')),'#ef4444');
+  if(S.err&&!S.draft)return head+note('Could not load the suggestions: '+esc(S.err)+' <button onclick="sgLoad()" style="'+posBtn('#3f3f46')+';padding:5px 11px;font-size:13px">Try again</button>','#ef4444');
+  const d=S.draft; if(!d)return head;
+  const inBox=(w)=>`${posInput};width:${w};font-size:15px;padding:7px 9px`;
+  const numBox=(path,v,lo,hi)=>`<input type="number" inputmode="numeric" min="${lo}" max="${hi}" value="${v==null?'':esc(String(v))}"
+    oninput="sgNum('${path}',this.value)" style="${inBox('64px')};text-align:center">`;
+  const card=(inner,on)=>`<div style="${posCardCss};margin-bottom:10px;max-width:640px;opacity:${on?1:.65}">${inner}</div>`;
+  const rules=SG_RULES.map(([k,label,nums])=>{
+    const r=(d.rules||{})[k]; if(!r)return '';
+    return card(`<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+        ${sgSwitch(!!r.on,`sgSet('rules.${k}.on',${!r.on},true)`)}
+        <span style="font-weight:800;font-size:15px">${esc(label)}</span></div>
+      <textarea rows="2" maxlength="200" oninput="sgSet('rules.${k}.text',this.value,false)"
+        style="${inBox('100%')};resize:vertical;box-sizing:border-box">${esc(r.text||'')}</textarea>
+      ${nums.map(([f,before,after,lo,hi])=>`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:var(--text-dim)">
+        ${esc(before)} ${numBox('rules.'+k+'.'+f,r[f],lo,hi)} ${esc(after)}</div>`).join('')}`,!!r.on);
+  }).join('');
+  const cs=d.custom||[];
+  const customs=cs.map((c,i)=>{
+    const days=Array.isArray(c.days)?c.days:[];
+    const chips=SG_DAYS.map((n,dd)=>{const on=days.includes(dd);
+      return `<button onclick="sgDay(${i},${dd})" style="border:1px solid ${on?'var(--accent,#f59e0b)':'var(--border)'};
+        background:${on?'var(--accent,#f59e0b)':'transparent'};color:${on?'#000':'var(--text-dim)'};border-radius:14px;
+        padding:4px 10px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer">${n}</button>`}).join('');
+    return card(`<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+        ${sgSwitch(!!c.on,`sgSet('custom.${i}.on',${!c.on},true)`)}
+        <span style="font-weight:800;font-size:15px">Your suggestion ${i+1}</span>
+        <button onclick="sgDelCustom(${i})" title="delete" style="margin-left:auto;border:none;background:transparent;color:#ef4444;
+          cursor:pointer;font-size:22px;font-weight:700;line-height:1;padding:0 4px">×</button></div>
+      <textarea id="sg-ct-${esc(c.id)}" rows="2" maxlength="200" placeholder="What should the host see?" oninput="sgSet('custom.${i}.text',this.value,false)"
+        style="${inBox('100%')};resize:vertical;box-sizing:border-box">${esc(c.text||'')}</textarea>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;align-items:center">${chips}
+        <span style="font-size:12.5px;color:var(--text-muted);margin-left:4px">${days.length?'':'none picked = every open day'}</span></div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:var(--text-dim)">
+        from <input type="time" value="${esc(c.from||'')}" oninput="sgTime('custom.${i}.from',this.value)" style="${inBox('auto')}">
+        to <input type="time" value="${esc(c.to||'')}" oninput="sgTime('custom.${i}.to',this.value)" style="${inBox('auto')}">
+        <span style="font-size:12.5px;color:var(--text-muted)">leave both empty for all evening</span></div>`,!!c.on);
+  }).join('');
+  return head+`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;font-size:15px">
+      Seconds per suggestion ${numBox('rotate_sec',d.rotate_sec,3,60)}</div>
+    <div style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin:6px 0 8px">Built in</div>
+    ${rules}
+    <div style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin:16px 0 8px">Your own suggestions</div>
+    ${customs||'<div style="font-size:13.5px;color:var(--text-muted);margin-bottom:10px">None yet.</div>'}
+    ${cs.length<20?`<button onclick="sgAddCustom()" style="${posBtn('#3f3f46')};margin-bottom:16px">+ Add a suggestion</button>`:''}
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;bottom:0;padding:10px 0;background:var(--bg)">
+      <button onclick="sgSave()" ${S.saving?'disabled':''} style="${posBtn('#f59e0b')};font-size:15px;padding:10px 22px">${S.saving?'Saving…':'Save'}</button>
+      <span id="sg-msg" style="font-size:14px">${sgMsgHTML()}</span></div>`;
+}
+
 // ─── THE REGISTER BUTTONS PAGE ───────────────────────────────────────────────
 //
 // Two columns, the way the rail reads on the iPad. Reorder, rename the LABEL, recolour,
@@ -19359,7 +19556,7 @@ async function usersToggleOff(id){
   if(!u.disabled&&!confirm('Turn off '+u.name+'’s sign-in? They are signed out within a minute. You can turn it back on later.'))return;
   try{await usersPost('/users/'+encodeURIComponent(id),{disabled:!u.disabled});usersS.msg='✓ '+u.name+(u.disabled?' can sign in again.':' is turned off.');usersS.edit=null;await usersLoad()}
   catch(e){usersS.msg=e.message;usersRedraw()}}
-const POS_SECTIONS=[['items','Menu items'],['regbuttons','Register buttons'],['discounts','Discounts'],['printers','Printers'],['reports','Reports'],['grazie','CRM'],['staff','Staff'],['tips','Tips'],['jobrates','Job rates'],['tax','Tax'],['calcs','Calculations'],['stations','Registers'],['users','Users']];
+const POS_SECTIONS=[['items','Menu items'],['regbuttons','Register buttons'],['discounts','Discounts'],['printers','Printers'],['reports','Reports'],['grazie','CRM'],['staff','Staff'],['tips','Tips'],['jobrates','Job rates'],['tax','Tax'],['calcs','Calculations'],['suggest','Suggestions'],['stations','Registers'],['users','Users']];
 function posConnHTML(){
   return `<div style="${posCardCss};margin-bottom:14px">
     <div style="font-weight:800;font-size:15px;margin-bottom:6px">Connections</div>
@@ -19382,7 +19579,7 @@ function posConnHTML(){
 //
 // The rail collapses to a horizontal strip on a narrow screen (an iPad in portrait, a
 // phone), because a 150px column out of 400 is most of the page spent on navigation.
-const POS_ICONS={users:'🔑',items:'🍝',discounts:'%',printers:'🖨',reports:'📊',grazie:'★',staff:'👤',tips:'🧾',jobrates:'$',calcs:'🧮',stations:'📱'};
+const POS_ICONS={suggest:'💡',users:'🔑',items:'🍝',discounts:'%',printers:'🖨',reports:'📊',grazie:'★',staff:'👤',tips:'🧾',jobrates:'$',calcs:'🧮',stations:'📱'};
 function posHTML(){
   const nav=POS_SECTIONS.filter(([k])=>k!=='users'||wtIsOwner()).map(([k,l])=>{
     const on=posS.sec===k;
@@ -19397,7 +19594,7 @@ function posHTML(){
       <span style="white-space:nowrap">${l}</span></button>`;
   }).join('');
   const who=(posS.me&&posS.health==='ok'&&posS.sec==='grazie')?`<span style="font-size:13px;color:var(--text-dim)">${esc(posS.me.username)}</span><button onclick="posLogout()" style="${posBtn('#3f3f46')};padding:7px 12px;font-size:13px">Sign out</button>`:'';
-  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
+  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
   // #viewport is fixed and overflow:hidden, so every tab brings its own scroller —
   // without one, anything past the fold is simply clipped.
   const here=(POS_SECTIONS.find(([k])=>k===posS.sec)||[])[1]||'';
@@ -21270,7 +21467,7 @@ function loadTabData(id){
   if(id===DASH){loadCateringOrders();loadLiveOrders();}
   if(id===WED){wed.view='list';wedFetchFeed();wedPullSync();wedMetaPull();}
   if(id===LIQ){liqPull();}
-  if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();}
+  if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();if(posS.sec==='suggest')sgLoad();}
   if(id===CRMT){posS.sec='grazie';posBoot();}
   if(id===BANK){bankPull();}
   if(id===XMAS)xmLoad();
