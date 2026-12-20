@@ -90,6 +90,11 @@ for (const [label, pick, want] of [['a Monday', '2026-12-28', /Mondays are alrea
   const red = w.rdHealthHTML({ checked_at: fresh, unsent: 2, oldest_unsent_at: NOW - 3600e3, last_error: 'gmail 500' });
   ok('⛔ health: bookings NOT in the inbox → red, how many, since when, the error', /⚠ 2 website reservations saved but NOT in the Reservations inbox yet/.test(red) && /oldest from/.test(red) && /gmail 500/.test(red) && /#ef4444/.test(red), red);
   ok('health: no report for 20 min → amber "hasn’t reported"', /hasn’t reported for 20 min|hasn\\u2019t reported for 20 min/.test(w.rdHealthHTML({ checked_at: NOW - 20 * 60000, unsent: 0 })));
+  const down = w.rdHealthHTML({ checked_at: fresh, unsent: null, oldest_unsent_at: null, last_error: 'store unreadable' });
+  ok('⛔ health: the bookings store can’t be read → RED "bookings can’t be saved", with the reason and age — never the green tick', /#ef4444/.test(down) && /bookings can’t be saved/i.test(down) && /call the restaurant line/.test(down) && /store unreadable/.test(down) && /checked 3 min ago/.test(down) && !/Every website reservation is in the inbox/.test(down) && !/#22c55e/.test(down), down);
+  const downOld = w.rdHealthHTML({ checked_at: NOW - 60 * 60000, unsent: null, last_error: 'store unreadable' });
+  ok('…still RED when that report is old (not downgraded to amber)', /#ef4444/.test(downOld) && /bookings can’t be saved/i.test(downOld) && !/#f59e0b/.test(downOld), downOld);
+  ok('…and its reason is escaped', !/<img/.test(w.rdHealthHTML({ checked_at: fresh, unsent: null, last_error: '<img src=x onerror=1>' })));
   ok('health: no report at all → says the form isn’t reporting yet', /No report from the form yet/.test(w.rdHealthHTML(null)));
   ok('an error string is escaped', !/<img/.test(w.rdHealthHTML({ checked_at: fresh, unsent: 1, last_error: '<img src=x onerror=1>' })));
 }

@@ -19126,6 +19126,10 @@ function rdHealthHTML(h){
   if(!h)return `<div style="font-size:13.5px;color:var(--text-muted)">No report from the form yet — it writes one every 5 minutes once it is live.</div>`;
   const ago=h.checked_at?Math.round((Date.now()-h.checked_at)/60000):null;
   const stale=ago==null||ago>15;
+  // unsent:null + an error = the form server can't read its bookings store (no table, a wrong key, Supabase down):
+  // NO website booking can be saved — guests are told to call. Red, even when old (it only clears on a good pass).
+  if(h.unsent==null&&h.last_error)return `<div style="font-size:14.5px;color:#ef4444;font-weight:700">⚠ Website bookings can’t be saved — guests are told to call the restaurant line
+    <div style="font-size:13px;color:var(--text-dim);font-weight:400;margin-top:3px">The form server can’t reach its bookings store (${esc(String(h.last_error))})${ago==null?'':', checked '+esc(String(ago))+' min ago'}. Tell Jarvis.</div></div>`;
   if(h.unsent>0)return `<div style="font-size:14.5px;color:#ef4444;font-weight:700">⚠ ${esc(String(h.unsent))} website reservation${h.unsent===1?'':'s'} saved but NOT in the Reservations inbox yet${h.oldest_unsent_at?' — oldest from '+esc(new Date(h.oldest_unsent_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):''}.</div>
     <div style="font-size:13px;color:var(--text-dim);margin-top:3px">The server keeps retrying every 5 minutes.${h.last_error?' Last error: '+esc(String(h.last_error))+'.':''} Tell Jarvis if this stays.</div>`;
   return `<div style="font-size:14px;color:${stale?'#f59e0b':'#22c55e'}">${stale?'⚠ The form server hasn\u2019t reported for '+(ago==null?'a while':esc(String(ago))+' min')+'.':'✓ Every website reservation is in the inbox (checked '+esc(String(ago))+' min ago).'}</div>`;
