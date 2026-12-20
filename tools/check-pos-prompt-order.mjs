@@ -33,13 +33,16 @@ const modGroups = [
   { num: 300, name: 'Rocks', used_by: ['Patron'] },
   { num: null, name: 'Garnish', used_by: ['Patron'] },
 ];
-function world({ rows, order = {}, attach = {}, detach = {}, newGroups = [], names = {} }) {
+function world({ rows, order = {}, attach = {}, detach = {}, newGroups = [], names = {}, newItems = [] }) {
   const ctx = {};
   new Function('ctx', `
     let posS={cat:{mod_groups:${JSON.stringify(modGroups)}}};
     let posGroupNames=${JSON.stringify(names)};
     let posItemGroupOrder=${JSON.stringify(order)},posGroupAttach=${JSON.stringify(attach)},posGroupDetach=${JSON.stringify(detach)},posNewGroups=${JSON.stringify(newGroups)};
     function posAllRows(){return ${JSON.stringify(rows)};}
+    let posNewItems=${JSON.stringify(newItems)};
+    ${grabConst('posNewItemKey')}
+    ${grab('posNewItemRow')}${grab('posNewItemRows')}
     ${grabConst('posGroupKey')}
     ${grabConst('posGroupLabel')}
     ${grabConst('posPromptKey')}

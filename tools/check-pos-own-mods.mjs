@@ -37,6 +37,9 @@ function world({ catGroups = [{ num: 120, name: 'Pour', used_by: ['Cabernet'], c
     let posChoiceEdits={},posChoiceCuts={},posChoiceOrder={},posGroupKinds={},posDeletedGroups=[];
     const rows=${JSON.stringify(ROWS)};
     function posAllRows(){return rows;}
+    let posNewItems=ctx.newItems||[];
+    ${line('const posNewItemKey=')}
+    ${grab('posNewItemRow')}${grab('posNewItemRows')}${grab('posRowByKey')}
     const document={getElementById:id=>ctx.inputs[id]?{value:ctx.inputs[id]}:null};
     function posEnc(s){return encodeURIComponent(s);} function esc(s){return String(s==null?'':s);}
     const posCardCss='',posInput=''; function posBtn(){return '';}

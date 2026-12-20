@@ -8865,6 +8865,31 @@ const posAddOnlyCats=()=>{
 // Two sides minting a key separately is two keys ([[feedback_one_hold_one_name]]), so
 // this is written to mirror theirs rather than to look tidy here.
 const posNewItemKey=(i)=>'m:'+i.cat+':'+i.name;
+// ─── A NEW ITEM IS A ROW LIKE ANY OTHER (Vinny 12/19/26) ───────────────────────
+//
+// Vinny, on QUART added to Sides: "how come when i added this item in the sides category it
+// doesnt look like the rest and doesnt allow me to add mods". An added item only became a
+// real row once pos-catalog.json — a committed file — was rebuilt with it in, and until then
+// it was a green line with no price box and no "+ mods". The registers had it the moment it
+// was added; only this page treated it as second-class.
+//
+// So it gets a row-shaped object of its own, under the SAME key the register gives it
+// (menulive keyOf: 'm:'+cat+':'+name), and the same chips, panel and "+ mods" every row uses.
+// That works on the register with no change there: the order screen runs added items through
+// withLiveEdits like any other (OrderScreen asRung(withLiveEdits(…))), and promptsFor attaches
+// a group to an item BY NAME — so a group put on QUART here is asked when QUART is rung.
+//
+// ⚠️ NOT IN posAllRows. That list is the catalogue, and posBuildLive walks it to publish price
+// and route overrides; an added item's price travels in `added[].cents` and its route has its
+// own loop. Putting it in both would publish it twice. Lookups by key go through posRowByKey.
+function posNewItemRow(i){
+  return {key:posNewItemKey(i), name:i.name, cat:i.cat, cents:i.cents||0,
+    isNew:true, source:'newitem', hidden:false, groups:[], deferredGroups:[], gaps:[], printers:[]};
+}
+function posNewItemRows(){return (posNewItems||[]).map(posNewItemRow);}
+function posRowByKey(key){
+  return posAllRows().find(x=>x&&x.key===key)||posNewItemRows().find(x=>x.key===key)||null;
+}
 // ⛔ THE 'Specials' CATEGORY BELONGS TO THE SPECIALS TAB (67aea67 puts each rotation there by
 // writing ct_pos_new_items + ct_pos_routing + ct_pos_live directly). This device may have loaded
 // those two stores BEFORE that happened — nothing polls them — and any later edit here would
@@ -8978,6 +9003,30 @@ function posSetNewRoute(encCat,encName,id){
   // instead would mean choosing nowhere and still printing at Main.
   posRouting[posNewItemKey(i)]=opt.printers;
   kvPush('ct_pos_routing',posRouting,Date.now());
+  posKeepScroll(()=>{posRerenderList();posRedraw();});
+}
+// An added item's price IS its entry in ct_pos_new_items — `added[].cents` is what the register
+// rings (menulive addedFor). Not posPrices: that is an override on a catalogue row, and an
+// added item has no catalogue row for posBuildLive to publish it against.
+function posNewPriceCell(i){
+  const v=i.cents||0;
+  return `<input value="${v?(v/100).toFixed(2):''}" placeholder="—" inputmode="decimal"
+    onchange="posSetNewPrice('${posEnc(i.cat)}','${posEnc(i.name)}',this.value)"
+    onkeydown="if(event.key==='Enter')this.blur()"
+    title="The price the registers ring. Empty the box or type 0 to make it cost nothing — the mods then set the price."
+    style="width:100%;text-align:right;font-variant-numeric:tabular-nums;font-size:16px;
+      padding:4px 7px;border-radius:6px;font-family:inherit;border:1px solid var(--border);
+      background:var(--surface2);color:${v?'var(--text)':'var(--text-muted)'}">`;
+}
+function posSetNewPrice(encCat,encName,str){
+  const cat=decodeURIComponent(encCat), name=decodeURIComponent(encName);
+  const i=(posNewItems||[]).find(x=>x.cat===cat&&x.name===name); if(!i)return;
+  const raw=String(str).replace(/[^0-9.]/g,'');
+  const cents=raw?Math.round(parseFloat(raw)*100):0;
+  if(!isFinite(cents)||cents<0)return;
+  if((i.cents||0)===cents)return;
+  i.cents=cents;
+  kvPush('ct_pos_new_items',posNewItems,Date.now());
   posKeepScroll(()=>{posRerenderList();posRedraw();});
 }
 function posRemoveNewItem(encCat,encName){
@@ -9438,7 +9487,7 @@ function posItemGroupKeys(r){
 }
 function posBuildPromptOrder(){
   const out={};
-  for(const r of posAllRows()){
+  for(const r of [...posAllRows(),...posNewItemRows()]){   // an added item orders its groups too
     if(!r||!r.key)continue;
     const ord=posItemGroupOrder[r.key];if(!ord||!ord.length)continue;
     const cur=posItemGroupKeys(r);if(cur.length<2)continue;   // one group has no order to keep
@@ -10851,15 +10900,22 @@ function posItemsBodyHTML(){
             title="take it back out of this section" style="border:none;background:transparent;color:#ef4444;
             cursor:pointer;font-size:22px;font-weight:700;line-height:1;padding:0 4px">×</button></span></div>`;
       }).join('');
-      const mine=posNewItems.filter(i=>posSectionOf(i)===k).map(i=>`<div style="display:flex;gap:8px;padding:5px 0;
-        border-bottom:1px solid var(--border);font-size:16px;align-items:baseline;max-width:730px;color:#22c55e">
-        <span style="width:330px;font-weight:700">${esc(i.name)}
-          <span style="font-size:11px;font-weight:800;letter-spacing:.4px"> NEW</span></span>
-        <span style="width:92px;text-align:right;font-variant-numeric:tabular-nums">${i.cents?'$'+(i.cents/100).toFixed(2):'—'}</span>
-        <span style="width:210px;padding-left:14px">${posNewRouteCell(i)}</span>
-        <span style="width:34px;text-align:right"><button onclick="posRemoveNewItem('${e}','${posEnc(i.name)}')"
-          title="drop it" style="border:none;background:transparent;color:#ef4444;cursor:pointer;
-          font-size:22px;font-weight:700;line-height:1;padding:0 4px">×</button></span></div>`).join('');
+      // Laid out exactly as rowHTML lays out a catalogue row — same columns, same class (so the
+      // two-panel view sizes it the same), the mod chips and "+ mods" under the name, and the
+      // group panel opening beneath it. See posNewItemRow.
+      const mine=posNewItems.filter(i=>posSectionOf(i)===k).map(i=>{
+        const r=posNewItemRow(i);
+        return `<div class="pos-cols" data-newrow="${posEnc(r.key)}" style="display:flex;gap:8px;padding:5px 0;
+          border-bottom:1px solid var(--border);font-size:16px;align-items:baseline;max-width:730px">
+          <span style="width:14px;flex:none"></span>
+          <span style="width:316px">${esc(i.name)} <span style="color:#22c55e;font-size:11px;font-weight:700">new</span>
+            ${posItemGroupsHTML(r)}</span>
+          <span style="width:92px;text-align:right">${posNewPriceCell(i)}</span>
+          <span style="width:210px;padding-left:14px">${posNewRouteCell(i)}</span>
+          <span style="width:34px;text-align:right"><button onclick="posRemoveNewItem('${e}','${posEnc(i.name)}')"
+            title="drop it" style="border:none;background:transparent;color:#ef4444;cursor:pointer;font-family:inherit;
+            line-height:1;padding:0 4px;font-weight:700;font-size:22px">×</button></span></div>${posItemGroupPanelHTML(r)}`;
+      }).join('');
       // Type a name nobody has and Add makes it; type one that exists and the list
       // under the field offers it, which puts the real item in this section too.
       return borrowed+mine+`<div style="display:flex;gap:8px;align-items:center;margin:6px 0 2px;max-width:730px">
@@ -11890,7 +11946,7 @@ function posOwnModsBoxHTML(r){
 }
 function posAddOwnMod(encKey){
   const key=decodeURIComponent(encKey);
-  const r=posAllRows().find(x=>x&&x.key===key); if(!r)return;
+  const r=posRowByKey(key); if(!r)return;   // an item added here has no catalogue row yet
   const n=document.getElementById('om-n-'+encKey), p=document.getElementById('om-p-'+encKey);
   const name=n?String(n.value).trim():''; if(!name)return;
   const raw=p?String(p.value).replace(/[^0-9.]/g,''):'';
