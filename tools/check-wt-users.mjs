@@ -107,7 +107,7 @@ const oa = src.indexOf('function ordersReadHeaders(){'), ob = src.indexOf('\n', 
 const ORH = (store) => new Function('localStorage', src.slice(oa, ob) + '\nreturn ordersReadHeaders();')(lsOf(store));
 ok('a user’s order reads carry her token (the orders power works without the sync key)', JSON.stringify(ORH({ wt_role: 'user', wt_user_token: TOK })) === JSON.stringify({ 'x-wt-user': TOK }));
 ok('⛔ the host / owner iPads send only the sync key, as before', JSON.stringify(ORH({ wt_role: 'host', ct_kv_key: 'k', wt_user_token: TOK })) === '{"x-sync-token":"k"}');
-ok('Users is in the back office list, at the end', /const POS_SECTIONS=\[[^\n]*\['stations','Registers'\],\['users','Users'\]\];/.test(src));
+ok('Users is in the back office list, at the end', /const POS_SECTIONS=\[[^\n]*\['stations','Registers'\],\['register','Office register'\],\['users','Users'\]\];/.test(src));
 ok('⛔ …and the rail shows it only to the owner', /const nav=POS_SECTIONS\.filter\(\(\[k\]\)=>k!=='users'\|\|wtIsOwner\(\)\)\.map/.test(src));
 ok('⛔ the screen itself refuses a non-owner', /function usersHTML\(\)\{\n  if\(!wtIsOwner\(\)\)return/.test(src));
 ok('the screen says which ticks the server checks and which only hide a tab', /✓ checked by the server/.test(src) && /only shows or hides the tab — not a lock/.test(src) && /It opens every tab’s saved data, not just the ticked tabs/.test(src));

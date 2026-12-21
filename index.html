@@ -8412,6 +8412,57 @@ function posSaveConn(){
   posS.health='unknown';posS.me=null;posS.err='';posS.showConn=false;
   posRedraw();posBoot();
 }
+// ---- Office register ---------------------------------------------------------
+// Vinny 12/20 ("Yes, build it"): a register on his own computer. The mini serves the register as a web
+// page at <POS server>/register/ — the SAME origin the Watch Tower already reaches the mini at (posS.srv),
+// so the page keeps its own storage and pairs itself; nothing here signs it in.
+// It opens in its OWN window (never an iframe: the register needs its own storage), straight out of the
+// tap — the check happens when the section opens, so the Open button never awaits before window.open.
+// States: checking → ready | setup (the mini answers but /register/ is 404: POS UI's web build hasn't
+// landed) | away (no POS server answers: off the restaurant network).
+const POS_REG_WINDOW='angelis-office-register';
+function posRegUrl(){return posS.srv?posBaseUrl(posS.srv)+'/register/':''}
+async function posRegTry(url,ms){
+  const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);
+  try{return await fetch(url,{signal:ctl.signal,credentials:'include',cache:'no-store'})}
+  catch(_){return null}finally{clearTimeout(t)}
+}
+async function posRegCheck(){
+  posS.reg={state:'checking'};posRedraw();
+  if(!posS.srv)await posFindLocal('srv');
+  let h=posS.srv?await posRegTry(posBaseUrl(posS.srv)+'/api/health',4000):null;
+  // A tailnet address the machine can't reach (the mini itself): fall back to localhost, as posSrv does.
+  if((!h||!h.ok)&&posS.srv!==POS_LOCAL_SERVER&&await posProbe(POS_LOCAL_SERVER)){posS.srv=POS_LOCAL_SERVER;h={ok:true}}
+  if(!h||!h.ok){posS.reg={state:'away'};posRedraw();return}
+  const url=posRegUrl(),r=await posRegTry(url,6000);
+  posS.reg=r&&r.ok?{state:'ready',url}:{state:(r&&r.status===404)?'setup':'error',url,status:r?r.status:0};
+  posRedraw();
+}
+function posRegOpen(){
+  const g=posS.reg||{};if(g.state!=='ready'||!g.url)return;
+  const w=window.open(g.url,POS_REG_WINDOW);
+  if(!w)alert('The register window was blocked: allow pop-ups for this page.');
+  else try{w.focus()}catch(_){}
+}
+function posRegisterHTML(){
+  const g=posS.reg||{state:'checking'};
+  const say={checking:['Checking the register…','var(--text-dim)'],
+    ready:['The register is ready on this computer.','#34d399'],
+    setup:['Office register is being set up.','#fbbf24'],
+    away:['Works on the restaurant network only.','#fbbf24'],
+    error:['The register page did not answer'+(g.status?' ('+g.status+')':'')+'.','#f87171']}[g.state]||['','var(--text-dim)'];
+  const tail={ready:'It opens in its own window and pairs itself the first time, like a new iPad.',
+    setup:'The mini answers, but the register page is not on it yet. It turns on by itself once it lands.',
+    away:'The register lives on the mini, which this device can’t reach from here.'}[g.state]||'';
+  return `<div style="${posCardCss};max-width:620px">
+    <div style="font-weight:800;font-size:16px;margin-bottom:6px">🖥 Office register</div>
+    <div style="font-size:14px;font-weight:700;color:${say[1]}">${esc(say[0])}</div>
+    ${tail?`<div style="color:var(--text-dim);font-size:13px;line-height:1.6;margin-top:4px">${esc(tail)}</div>`:''}
+    <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+      ${g.state==='ready'?`<button onclick="posRegOpen()" style="${posBtn('#f59e0b')}">Open the register</button>`:''}
+      ${g.state!=='checking'?`<button onclick="posRegCheck()" style="${posBtn('#3f3f46')}">Check again</button>`:''}
+    </div></div>`;
+}
 function posSec(s){posS.sec=s;renderViewport();
   if(s==='items'||s==='printers')posLoadCatalog();
   if(s==='tax')posTaxLoad();
@@ -8423,6 +8474,7 @@ function posSec(s){posS.sec=s;renderViewport();
   if(s==='resvdates')rdLoad();
   if(s==='grazie')posBoot();
   if(s==='users')usersLoad();
+  if(s==='register')posRegCheck();
 }
 function posToggleConn(){posS.showConn=!posS.showConn;posRedraw()}
 
@@ -19830,7 +19882,7 @@ async function usersToggleOff(id){
   if(!u.disabled&&!confirm('Turn off '+u.name+'’s sign-in? They are signed out within a minute. You can turn it back on later.'))return;
   try{await usersPost('/users/'+encodeURIComponent(id),{disabled:!u.disabled});usersS.msg='✓ '+u.name+(u.disabled?' can sign in again.':' is turned off.');usersS.edit=null;await usersLoad()}
   catch(e){usersS.msg=e.message;usersRedraw()}}
-const POS_SECTIONS=[['items','Menu items'],['regbuttons','Register buttons'],['discounts','Discounts'],['printers','Printers'],['reports','Reports'],['grazie','CRM'],['staff','Staff'],['tips','Tips'],['jobrates','Job rates'],['tax','Tax'],['calcs','Calculations'],['suggest','Suggestions'],['resvdates','Reservation dates'],['stations','Registers'],['users','Users']];
+const POS_SECTIONS=[['items','Menu items'],['regbuttons','Register buttons'],['discounts','Discounts'],['printers','Printers'],['reports','Reports'],['grazie','CRM'],['staff','Staff'],['tips','Tips'],['jobrates','Job rates'],['tax','Tax'],['calcs','Calculations'],['suggest','Suggestions'],['resvdates','Reservation dates'],['stations','Registers'],['register','Office register'],['users','Users']];
 function posConnHTML(){
   return `<div style="${posCardCss};margin-bottom:14px">
     <div style="font-weight:800;font-size:15px;margin-bottom:6px">Connections</div>
@@ -19853,7 +19905,7 @@ function posConnHTML(){
 //
 // The rail collapses to a horizontal strip on a narrow screen (an iPad in portrait, a
 // phone), because a 150px column out of 400 is most of the page spent on navigation.
-const POS_ICONS={suggest:'💡',resvdates:'📅',users:'🔑',items:'🍝',discounts:'%',printers:'🖨',reports:'📊',grazie:'★',staff:'👤',tips:'🧾',jobrates:'$',calcs:'🧮',stations:'📱'};
+const POS_ICONS={suggest:'💡',resvdates:'📅',users:'🔑',items:'🍝',discounts:'%',printers:'🖨',reports:'📊',grazie:'★',staff:'👤',tips:'🧾',jobrates:'$',calcs:'🧮',stations:'📱',register:'🖥'};
 function posHTML(){
   const nav=POS_SECTIONS.filter(([k])=>k!=='users'||wtIsOwner()).map(([k,l])=>{
     const on=posS.sec===k;
@@ -19868,7 +19920,7 @@ function posHTML(){
       <span style="white-space:nowrap">${l}</span></button>`;
   }).join('');
   const who=(posS.me&&posS.health==='ok'&&posS.sec==='grazie')?`<span style="font-size:13px;color:var(--text-dim)">${esc(posS.me.username)}</span><button onclick="posLogout()" style="${posBtn('#3f3f46')};padding:7px 12px;font-size:13px">Sign out</button>`:'';
-  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='resvdates'?rdHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
+  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='resvdates'?rdHTML():posS.sec==='register'?posRegisterHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
   // #viewport is fixed and overflow:hidden, so every tab brings its own scroller —
   // without one, anything past the fold is simply clipped.
   const here=(POS_SECTIONS.find(([k])=>k===posS.sec)||[])[1]||'';
@@ -21741,7 +21793,7 @@ function loadTabData(id){
   if(id===DASH){loadCateringOrders();loadLiveOrders();}
   if(id===WED){wed.view='list';wedFetchFeed();wedPullSync();wedMetaPull();}
   if(id===LIQ){liqPull();}
-  if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();if(posS.sec==='suggest')sgLoad();if(posS.sec==='resvdates')rdLoad();}
+  if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();if(posS.sec==='suggest')sgLoad();if(posS.sec==='register')posRegCheck();if(posS.sec==='resvdates')rdLoad();}
   if(id===CRMT){posS.sec='grazie';posBoot();}
   if(id===BANK){bankPull();}
   if(id===XMAS)xmLoad();
