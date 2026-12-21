@@ -15432,10 +15432,6 @@ function posDiscountsHTML(){
       <span style="width:110px;padding-left:16px">Who</span><span style="flex:1;padding-left:8px">What it is</span></div>
     ${KINDS.map(group).join('')}
   </div>
-  ${unset?`<div style="border:1px solid #f59e0b;border-radius:12px;background:rgba(245,158,11,0.10);padding:12px 16px;margin-top:14px">
-    <div style="font-weight:800;font-size:14px;color:#f59e0b">${unset} discount${unset===1?'':'s'} without a rate</div>
-    <div style="font-size:13px;color:var(--text-dim);margin-top:3px">Left blank rather than guessed — a made-up rate is an undercharge that looks like it works. The register will show these and refuse to take anything off until the rate is set.</div>
-  </div>`:''}
   <div style="${posCardCss};margin-top:14px">
     <div style="font-weight:800;font-size:15px;margin-bottom:2px">Add a discount</div>
     <div style="color:var(--text-muted);font-size:12.5px;margin-bottom:10px">It appears in the list above straight away and reaches the iPads when you Publish — same trip as a price.</div>
