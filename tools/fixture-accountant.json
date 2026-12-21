@@ -1,0 +1,563 @@
+{
+ "ok": true,
+ "report": "accountant",
+ "version": 1,
+ "window": {
+  "from": "2026-11-01",
+  "to": "2026-11-30",
+  "from_ms": 1790845200000,
+  "to_ms": 1797760800000,
+  "day_rule": "business day: 4:00 AM to 4:00 AM, the mini's local time; a check counts on the night it FIRST closed, a payment on the night it was taken (the same rule as every mini report)"
+ },
+ "coverage": {
+  "first_sale_day": "2026-10-23",
+  "checks_in_window": 148,
+  "note": "Only checks rung on the new register reach the mini. Sales rung on MICROS are not in it."
+ },
+ "units": "money is integer cents (positive amounts, also for discounts, voids and returns); percentages are numbers, 21.2 = 12.34%",
+ "sales": {
+  "net_sales_cents": 39595,
+  "service_charge_cents": 47514,
+  "charged_tips_cents": 55433,
+  "micros_service_charge_cents": 63352,
+  "tax_collected_cents": 71271,
+  "total_revenue_cents": 79190,
+  "item_discount_cents": null,
+  "subtotal_discount_cents": 87109,
+  "total_discounts_cents": 95028,
+  "comps_cents": 102947,
+  "writeoffs_cents": 110866,
+  "carried_over": {
+   "count": 155,
+   "cents": null
+  },
+  "checks_begun": {
+   "count": 192,
+   "cents": null
+  },
+  "checks_paid": {
+   "count": 229,
+   "cents": null
+  },
+  "outstanding": {
+   "count": 266,
+   "cents": null
+  },
+  "open_at_end": 303,
+  "returns": {
+   "count": 340,
+   "cents": 166299,
+   "owed_count": 14
+  },
+  "voids": {
+   "count": 51,
+   "cents": 190056
+  },
+  "error_corrects": {
+   "count": 125,
+   "cents": 205894
+  },
+  "mgr_voids": null,
+  "cancel": null,
+  "credit_total_cents": null,
+  "rounding_total_cents": 213813,
+  "training_total_cents": null,
+  "grand_total_cents": null,
+  "change_grand_total_cents": null,
+  "gross_receipts_cents": 221732,
+  "charged_receipts_cents": 229651,
+  "service_charges_cents": 237570,
+  "cash_tips_declared_cents": null,
+  "indirect_tips_declared_cents": null,
+  "total_tips_cents": 245489,
+  "tip_pct": 83.92,
+  "tips_paid_cents": 261327,
+  "tips_due_cents": null,
+  "transferred_in": null,
+  "transferred_out": null
+ },
+ "order_types": [
+  {
+   "type": "Dining",
+   "net_sales_cents": 269246,
+   "guests": 95,
+   "avg_per_guest_cents": 285084,
+   "checks": 169,
+   "avg_per_check_cents": 300922,
+   "tables": 243,
+   "avg_per_table_cents": 316760,
+   "net_pct": 69.71,
+   "guests_pct": 77.02,
+   "checks_pct": 84.33,
+   "tables_pct": 11.64
+  },
+  {
+   "type": "Catering",
+   "net_sales_cents": 356355,
+   "guests": 102,
+   "avg_per_guest_cents": 372193,
+   "checks": 176,
+   "avg_per_check_cents": 388031,
+   "tables": 250,
+   "avg_per_table_cents": 403869,
+   "net_pct": 70.12,
+   "guests_pct": 77.43,
+   "checks_pct": 84.74,
+   "tables_pct": 12.05
+  },
+  {
+   "type": "Takeout",
+   "net_sales_cents": 443464,
+   "guests": 109,
+   "avg_per_guest_cents": 459302,
+   "checks": 183,
+   "avg_per_check_cents": 475140,
+   "tables": 257,
+   "avg_per_table_cents": null,
+   "net_pct": 63.22,
+   "guests_pct": 70.53,
+   "checks_pct": 77.84,
+   "tables_pct": 85.15
+  }
+ ],
+ "order_types_total": {
+  "net_sales_cents": 22654,
+  "guests": 79,
+  "checks": 116,
+  "tables": 153,
+  "avg_per_guest_cents": 54330,
+  "avg_per_check_cents": 62249,
+  "avg_per_table_cents": 70168
+ },
+ "order_type_rule": "Catering = a catering check; Takeout = a to-go check; Dining = every other sale (tables and walk-ups). Tables = table sittings: checks on one table open at the same time (a split) are one. A walk-up, to-go or catering check with no table counts no table (MICROS counts each of those order types as 1).",
+ "major_groups": [
+  {
+   "group": "Food",
+   "count": 301,
+   "cents": 86006
+  },
+  {
+   "group": "N/A Bev",
+   "count": 375,
+   "cents": 101844
+  },
+  {
+   "group": "Liquor",
+   "count": 49,
+   "cents": 117682
+  },
+  {
+   "group": "Beer",
+   "count": 123,
+   "cents": 133520
+  },
+  {
+   "group": "Wine",
+   "count": 197,
+   "cents": 149358
+  },
+  {
+   "group": "Retail/Misc",
+   "count": 271,
+   "cents": 165196
+  }
+ ],
+ "major_group_map": {
+  "Soup & Salad": "Food",
+  "VODKA": "Liquor",
+  "Appetizers": "Food"
+ },
+ "major_groups_unmapped": [
+  {
+   "category": "(no category)",
+   "count": 345,
+   "cents": 181034
+  },
+  {
+   "category": "Main",
+   "count": 19,
+   "cents": 196872
+  },
+  {
+   "category": "Salad",
+   "count": 93,
+   "cents": 212710
+  }
+ ],
+ "major_groups_note": "Menu-price line sales by the line's menu category, before check discounts and comps. Deposit and gift-card lines are not sales and are left out.",
+ "taxes": [
+  {
+   "name": "Sales tax",
+   "rate_pct": 7.75,
+   "collected_cents": 228548,
+   "taxable_cents": 236467,
+   "exempt_cents": 244386,
+   "non_taxable_cents": 252305
+  }
+ ],
+ "written_off": {
+  "checks": 352,
+  "menu_cents": 268143,
+  "tax_cents": 276062,
+  "svc_cents": 283981,
+  "note": "Checks an owner closed while they still owed: their food stays in the major groups, but no net sales, tax or service charge was collected on them."
+ },
+ "tax_sheet": {
+  "taxes": [
+   {
+    "name": "Sales tax",
+    "type": "Percent",
+    "rate_pct": 7.75,
+    "collected_cents": 299819,
+    "taxable_cents": 307738,
+    "exempt_cents": 315657,
+    "non_taxable_cents": 323576
+   }
+  ],
+  "grand_total": {
+   "collected_cents": 331495,
+   "non_taxable_cents": 339414,
+   "net_sales_cents": 347333
+  },
+  "micros_lines": [
+   {
+    "name": "Food Tax",
+    "rate_pct": 8
+   },
+   {
+    "name": "Liq Add Tax",
+    "rate_pct": 8
+   },
+   {
+    "name": "Naperville Food",
+    "rate_pct": 1
+   },
+   {
+    "name": "Naperville Liq Add",
+    "rate_pct": 1
+   }
+  ],
+  "note": "The register charges ONE combined rate (12.34%) on every taxable line. It does not split state from city or food from liquor, so MICROS's four lines cannot be produced."
+ },
+ "service_charges": [],
+ "charged_tips": {
+  "count": 144,
+  "cents": 394847
+ },
+ "deposits": {
+  "received": {
+   "count": 218,
+   "cents": 410685
+  },
+  "redeemed": {
+   "count": 292,
+   "cents": 426523
+  }
+ },
+ "gift_cards": {
+  "sold": {
+   "count": 366,
+   "cents": 442361
+  },
+  "redeemed": {
+   "count": 40,
+   "cents": 458199
+  }
+ },
+ "discounts": [
+  {
+   "name": "$10 Reward",
+   "count": 114,
+   "cents": 474037
+  },
+  {
+   "name": "Verify Test",
+   "count": 188,
+   "cents": 489875
+  }
+ ],
+ "discounts_total_cents": 497794,
+ "comps": {
+  "cents": 5713,
+  "note": "Comps are a tender on the register, valued here at menu price (already out of net sales). MICROS has no line for them."
+ },
+ "payments": [
+  {
+   "tender": "Cash",
+   "method": "cash",
+   "count": 336,
+   "cents": 21551,
+   "tip_cents": 29470
+  },
+  {
+   "tender": "Card",
+   "method": "card",
+   "count": 47,
+   "cents": 45308,
+   "tip_cents": 53227
+  }
+ ],
+ "card_brands": null,
+ "total_payments_cents": 61146,
+ "cash": {
+  "cash": {
+   "count": 195,
+   "cents": 76984
+  },
+  "tips_paid": {
+   "cents": 84903
+  },
+  "paid_out": {
+   "count": 306,
+   "cents": 100741
+  },
+  "paid_in": {
+   "count": 380,
+   "cents": 116579
+  },
+  "cash_due_cents": 124498
+ },
+ "cash_rule": "cash − tips paid − paid out + paid in. Tips paid = every charged tip and service charge, paid out in cash the same night (MICROS: Tips Due 0). A starting-bank top-up is not a paid in; a cash refund is under sales.returns.",
+ "labor": {
+  "categories": [
+   {
+    "category": "Kitchen",
+    "regular_hours": 179.1,
+    "overtime_hours": 192.8,
+    "total_hours": 206.5,
+    "regular_cents": 156174,
+    "overtime_cents": 164093,
+    "total_cents": 172012,
+    "pct_of_sales": 59.19
+   },
+   {
+    "category": "Restaurant",
+    "regular_hours": 275.0,
+    "overtime_hours": 288.7,
+    "total_hours": 302.4,
+    "regular_cents": 211607,
+    "overtime_cents": 219526,
+    "total_cents": 227445,
+    "pct_of_sales": 30.36
+   }
+  ],
+  "total": {
+   "regular_hours": 70.9,
+   "overtime_hours": 84.6,
+   "total_hours": 98.3,
+   "regular_cents": 267040,
+   "overtime_cents": 274959,
+   "total_cents": 282878,
+   "pct_of_sales": 81.53
+  },
+  "job_map": {
+   "Server": "Restaurant",
+   "Bartender": "Restaurant",
+   "Busser": "Restaurant",
+   "Food Runner": "Restaurant"
+  },
+  "unmapped_jobs": [],
+  "unrated_hours": 166.8,
+  "unrated_jobs": 105,
+  "pay_complete": true,
+  "open_shifts": 142,
+  "rule": "Overtime is weekly (over 40 h in a Sunday-4am week). A job with no pay rate is counted in hours and left out of the dollars (unrated_hours), never priced at $0."
+ },
+ "definitions": {
+  "service_charge_cents": "service charges added to checks (party / open % gratuity), not voided — charged tips are NOT in it",
+  "charged_tips_cents": "tips added to card and other non-comp payments",
+  "micros_service_charge_cents": "service_charge + charged_tips: MICROS's sales-block \"Service Charge\" includes Charge Tips",
+  "gross_receipts_cents": "net sales + tax. MICROS limits its Gross Receipts to tip-tracked servers, so its figure is not comparable",
+  "charged_receipts_cents": "card payments, without their tips",
+  "voids": "lines voided after they were sent to the kitchen",
+  "error_corrects": "lines voided before they were sent (only ones the mini heard of; a line removed before it synced never reached it)"
+ },
+ "ties": [
+  {
+   "name": "order types = net sales",
+   "kind": "exact",
+   "left_cents": 322473,
+   "right_cents": 322473,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "net + service charge (incl. charged tips) + tax = total revenue",
+   "kind": "exact",
+   "left_cents": 346230,
+   "right_cents": 346230,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "tax lines = tax collected",
+   "kind": "exact",
+   "left_cents": 369987,
+   "right_cents": 369987,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "tax collected + tax on written-off checks = the sales report's tax",
+   "kind": "exact",
+   "left_cents": 393744,
+   "right_cents": 393744,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "service charge + service charge on written-off checks = the sales report's service charge",
+   "kind": "exact",
+   "left_cents": 417501,
+   "right_cents": 417501,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "per tax: collected = rate × taxable (each check rounds to the cent)",
+   "kind": "exact",
+   "left_cents": 441258,
+   "right_cents": 441258,
+   "diff_cents": 0,
+   "ties": true,
+   "tolerance_cents": 53
+  },
+  {
+   "name": "service charge lines = service charge",
+   "kind": "exact",
+   "left_cents": 472934,
+   "right_cents": 472934,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "charged tip payments = charged tips",
+   "kind": "exact",
+   "left_cents": 496691,
+   "right_cents": 496691,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "deposit checks = deposits received",
+   "kind": "exact",
+   "left_cents": 20448,
+   "right_cents": 20448,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "gift card checks = gift cards sold",
+   "kind": "exact",
+   "left_cents": 44205,
+   "right_cents": 44205,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "discount lines = total discounts",
+   "kind": "exact",
+   "left_cents": 67962,
+   "right_cents": 67962,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "tenders = total payments",
+   "kind": "exact",
+   "left_cents": 91719,
+   "right_cents": 91719,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "cash − tips paid − paid out + paid in = cash due",
+   "kind": "exact",
+   "left_cents": 115476,
+   "right_cents": 115476,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "major groups (incl. unmapped) = menu-price sales",
+   "kind": "exact",
+   "left_cents": 139233,
+   "right_cents": 139233,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "labor categories + unmapped jobs = the labor report's pay",
+   "kind": "exact",
+   "left_cents": 162990,
+   "right_cents": 162990,
+   "diff_cents": 0,
+   "ties": true
+  },
+  {
+   "name": "labor % = labor $ / net sales",
+   "kind": "exact",
+   "shown_pct": 47.03,
+   "recomputed_pct": 47.03,
+   "ties": true
+  },
+  {
+   "name": "tip % = total tips / gross receipts",
+   "kind": "exact",
+   "shown_pct": 61.65,
+   "recomputed_pct": 61.65,
+   "ties": true
+  },
+  {
+   "name": "carried over + begun − paid = open at the end",
+   "kind": "exact",
+   "left": 29,
+   "right": 29,
+   "ties": true
+  },
+  {
+   "name": "major groups − discounts − comps = net sales",
+   "kind": "known_gap",
+   "left_cents": 234261,
+   "right_cents": 242180,
+   "diff_cents": 250099,
+   "note": "A check never nets below $0, a written-off check nets $0 (its food stays in the groups), and unmapped categories are in the left side."
+  },
+  {
+   "name": "total revenue + deposits + gift cards sold vs total payments",
+   "kind": "micros_also_differs",
+   "left_cents": 258018,
+   "right_cents": 265937,
+   "diff_cents": 273856,
+   "note": "MICROS shows this difference too (12.34 in Nov 2026). Payments land on the night they are taken; revenue on the night a check first closes."
+  },
+  {
+   "name": "sales-block discounts vs discount lines",
+   "kind": "micros_also_differs",
+   "left_cents": 281775,
+   "right_cents": 289694,
+   "diff_cents": 297613,
+   "note": "MICROS shows 12.34 here in Nov 2026; the register has one discount list, so this is 0."
+  }
+ ],
+ "ties_ok": true,
+ "nulls": {
+  "sales.grand_total_cents": "MICROS-only counter",
+  "sales.change_grand_total_cents": "MICROS-only counter",
+  "sales.training_total_cents": "the register has no training mode",
+  "sales.credit_total_cents": "MICROS-only counter",
+  "sales.cancel": "MICROS-only counter",
+  "sales.item_discount_cents": "the register discounts the check, not an item",
+  "sales.mgr_voids": "the mini stores who voided a line, not whether a manager approved it",
+  "sales.cash_tips_declared_cents": "cash tips are not declared on the register",
+  "sales.indirect_tips_declared_cents": "not tracked",
+  "sales.tips_due_cents": "the mini does not record tips handed out",
+  "sales.transferred_in": "MICROS-only counter",
+  "sales.transferred_out": "MICROS-only counter",
+  "sales.carried_over.cents": "the mini prices a check when it closes, not while it is open",
+  "sales.checks_begun.cents": "the mini prices a check when it closes, not while it is open",
+  "sales.checks_paid.cents": "the mini prices a check when it closes, not while it is open",
+  "sales.outstanding.cents": "the mini prices a check when it closes, not while it is open",
+  "card_brands": "the card brand is not stored with a payment"
+ }
+}

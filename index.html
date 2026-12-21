@@ -12497,7 +12497,7 @@ function posRangeHonored(){
   if(!rep)return true;
   // Whichever payload this report actually loaded — only sales used to be checked, so
   // a menu-item report run for August against an old mini said nothing at all.
-  const b=['sales','items','voids','labor','payouts','nights','closed','balance'].map(k=>rep[k]).find(x=>x&&(x.window||x.from!=null));
+  const b=['sales','items','voids','labor','payouts','nights','closed','balance','accountant'].map(k=>rep[k]).find(x=>x&&(x.window||x.from!=null));
   if(!b)return true;
   // The mini echoes the business days it actually used (`window`, or a string `from` on
   // the labor report). Comparing those is exact — no timezone guesswork, and no 36-hour
@@ -12534,7 +12534,8 @@ async function posLoadReports(){
               discounts:got.discounts!==undefined?got.discounts:null,
               closed:got.closed!==undefined?got.closed:null,
               balance:got.balance!==undefined?got.balance:null,
-              takeout:got.takeout!==undefined?got.takeout:null};
+              takeout:got.takeout!==undefined?got.takeout:null,
+              accountant:got.accountant!==undefined?got.accountant:null};
   }catch(e){posS.rep=null;posS.repErr=String(e&&e.message||e)}
   posS.repBusy=false;posRedraw();
 }
@@ -12559,21 +12560,25 @@ const POS_REPORTS = [
   { k:'balancing', name:'Balancing' },
   { k:'checks',  name:'Every check' },
   { k:'discounts', name:'Discounts & offers' },
+  { k:'accountant', name:'Accountant (monthly)' },
 ];
 // What each one has to fetch. Sales rides along with labor because labor as a share of
 // sales is the number that report exists for.
 const POS_REPORT_NEEDS = {
   sales:['sales'], menu:['items'], labor:['labor','sales'], voids:['voids'],
   payouts:['payouts'], nights:['nights'], checks:['nights'], discounts:['discounts'],
-  closed:['closed'], balancing:['balance'], takeout:['takeout'],
+  closed:['closed'], balancing:['balance'], takeout:['takeout'], accountant:['accountant'],
 };
 const POS_REPORT_PATHS = {
   sales:'/api/reports/sales', items:'/api/reports/items', voids:'/api/reports/voids',
   payouts:'/api/reports/payouts', nights:'/api/reports/nights', labor:'/api/reports/labor',
   discounts:'/api/reports/discounts', closed:'/api/reports/closed-by-hand',
   balance:'/api/balance/nights', takeout:'/api/reports/takeout',
+  accountant:'/api/reports/accountant',
 };
-function posRepOpen(k){posS.repShow=k;posLoadReports()}
+// The accountant sheets are MONTHLY: opened on the untouched default (Tonight) they run for last month;
+// a range picked first is kept.
+function posRepOpen(k){if(k==='accountant'&&posRange().label==='Tonight')posS.repRange=posRangeMonth(1);posS.repShow=k;posLoadReports()}
 function posRepBack(){posS.repShow=null;posS.rep=null;posS.repErr='';posRedraw()}
 
 function posReportListHTML(){
@@ -13093,9 +13098,199 @@ function posRepBalancing(r){
   </div>`;
 }
 
+// ---- Accountant (monthly) ----------------------------------------------------
+// Vinny 12/20: "these are sales reports we send to our accountant every month. I need our own version
+// of this here in the back office". The two MICROS sheets are "Consolidated RVC System Sales Detail"
+// and "Consolidated SYS Tax Totals". This lays the mini's answer out in THEIR order (blocks A–H, then
+// the tax sheet) so the accountant recognises it, with Print / Save PDF.
+// Mini (angelis-pos 096a2f3): GET /api/reports/accountant?from&to. Money is integer cents, always
+// POSITIVE (also discounts, voids and returns); the minus signs MICROS prints are added here, never
+// computed. NOTHING here adds money up: every total on this page is one the mini sent. A figure the
+// register can't produce comes back null with its reason in `nulls` → "—" + that reason, never $0.00.
+// `ties` are the mini's own cross-checks: green when they tie, red with the difference when not.
+function posAcctMoney(c){const n=+c||0;return (n<0?'−':'')+(Math.abs(n)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function posAcctPct(p){return p==null?'':(Math.round(+p*100)/100).toFixed(2)+'%'}
+function posAcctCount(n){return n==null?'':(+n||0).toLocaleString('en-US')}
+// The value at a dotted path, or the null-with-reason cell. `neg` prints MICROS's minus sign.
+function posAcctGet(a,path){return path.split('.').reduce((o,k)=>o==null?undefined:o[k],a)}
+function posAcctNull(a,path){const why=(a.nulls||{})[path];return `<span class="acct-null">—<small>${esc(why||'not available')}</small></span>`}
+function posAcctAmt(a,path,neg){const v=posAcctGet(a,path);if(v==null)return posAcctNull(a,path);return esc((neg&&+v?'−':'')+posAcctMoney(v))}
+function posAcctCnt(a,path){const v=posAcctGet(a,path);if(v===null)return posAcctNull(a,path);return v===undefined?'':esc(posAcctCount(v))}
+// One line: label · count · amount, the way every MICROS block reads.
+function posAcctRow(label,cnt,amt,cls){return `<tr class="${cls||''}"><td>${esc(label)}</td><td class="n">${cnt||''}</td><td class="n">${amt||''}</td></tr>`}
+function posAcctBlock(title,rows,note){return `<div class="acct-blk"><div class="acct-bt">${esc(title)}</div><table>${rows}</table>${note?`<div class="acct-note">${esc(note)}</div>`:''}</div>`}
+function posAcctTie(t){
+  const c=(k)=>t[k]==null?null:+t[k];
+  const known=t.kind==='known_gap'||t.kind==='micros_also_differs';
+  let diff='';
+  if(c('diff_cents')!=null)diff=posAcctMoney(c('diff_cents'));
+  else if(c('shown_pct')!=null)diff=posAcctPct(c('shown_pct'))+' vs '+posAcctPct(c('recomputed_pct'));
+  else if(c('left')!=null)diff=posAcctCount(c('left'))+' vs '+posAcctCount(c('right'));
+  // A tie the mini calls good but whose own sides disagree past its tolerance is NOT trusted green.
+  const sides=c('left_cents')!=null&&c('right_cents')!=null?Math.abs(c('left_cents')-c('right_cents')):0;
+  const good=!known&&t.ties===true&&sides<=(c('tolerance_cents')||0);
+  const st=known?'gap':(good?'ok':'bad');
+  const mark=st==='ok'?'✓ ties':(st==='bad'?'✗ off by '+diff:(+t.diff_cents?'differs by '+diff:'✓ 0 here'));
+  return `<tr class="acct-tie-${st}"><td>${esc(t.name||'')}${t.note?`<small>${esc(t.note)}</small>`:''}</td><td class="n">${esc(mark)}</td></tr>`;
+}
+function posAcctHTML(a){
+  const s=a.sales||{},w=a.window||{},cv=a.coverage||{},M=posAcctMoney;
+  const ties=Array.isArray(a.ties)?a.ties:[];
+  const tieBad=ties.filter(t=>t.kind!=='known_gap'&&t.kind!=='micros_also_differs'&&posAcctTie(t).indexOf('acct-tie-bad')>=0);
+  const unG=a.major_groups_unmapped||[],unJ=(a.labor&&a.labor.unmapped_jobs)||[];
+  const L=(label,path,o)=>posAcctRow(label,(o&&o.cnt)?posAcctCnt(a,o.cnt):'',path?posAcctAmt(a,path,o&&o.neg):((o&&o.raw)||''),(o&&o.cls)||'');
+  const head=`<div class="acct-head"><div class="acct-h1">Angeli's — Accountant report</div>
+    <div class="acct-meta">Period from ${esc(w.from||'')} to ${esc(w.to||'')}<span>${esc(w.day_rule||'')}</span></div></div>
+  <div class="acct-cov">${esc(cv.note||'')}${cv.first_sale_day?` First sale on the new register: <b>${esc(cv.first_sale_day)}</b>.`:''} <b>${esc(posAcctCount(cv.checks_in_window))}</b> checks in this period.</div>
+  ${unG.length||unJ.length?`<div class="acct-warn">⚠ Not mapped to a MICROS group yet: ${[...unG.map(u=>'menu category “'+(u.category||'')+'” ('+M(u.cents)+')'),...unJ.map(j=>'job “'+(typeof j==='string'?j:(j.job||j.name||''))+'”')].map(esc).join(', ')}. They are counted separately below, not left out.</div>`:''}
+  <div class="acct-tiesum ${tieBad.length||a.ties_ok===false?'bad':'ok'}">${tieBad.length||a.ties_ok===false?`✗ ${tieBad.length||'Some'} of ${ties.length} checks don’t tie. See “Checks” at the end.`:`✓ All ${ties.filter(t=>t.kind!=='known_gap'&&t.kind!=='micros_also_differs').length} checks tie.`}</div>`;
+
+  // ---- sheet 1: System Sales Detail ----
+  const A=posAcctBlock('Sales',
+     L('Net Sales','sales.net_sales_cents')
+    +L('+ Service Charge','sales.micros_service_charge_cents')
+    +L('+ Tax Collected','sales.tax_collected_cents')
+    +L('= Total Revenue','sales.total_revenue_cents',{cls:'t'})
+    +L('Item Discount','sales.item_discount_cents',{neg:1})
+    +L('+ Subtotal Discount','sales.subtotal_discount_cents',{neg:1})
+    +L('= Total Discounts','sales.total_discounts_cents',{neg:1,cls:'t'})
+    +L('Carried Over','sales.carried_over.cents',{cnt:'sales.carried_over.count'})
+    +L('+ Checks Begun','sales.checks_begun.cents',{cnt:'sales.checks_begun.count'})
+    +L('− Checks Paid','sales.checks_paid.cents',{cnt:'sales.checks_paid.count'})
+    +L('= Outstanding','sales.outstanding.cents',{cnt:'sales.outstanding.count',cls:'t'}),
+    (a.definitions||{}).micros_service_charge_cents?'Service Charge = '+a.definitions.micros_service_charge_cents:'');
+  const B=posAcctBlock('Adjustments',
+     L('Returns','sales.returns.cents',{cnt:'sales.returns.count',neg:1})
+    +L('Voids','sales.voids.cents',{cnt:'sales.voids.count',neg:1})
+    +L('Credit Total','sales.credit_total_cents',{neg:1})
+    +L('Change Grand Ttl','sales.change_grand_total_cents')
+    +L('Rounding Total','sales.rounding_total_cents')
+    +L('Grand Total','sales.grand_total_cents')
+    +L('Training Total','sales.training_total_cents')
+    +L('Mgr Voids','sales.mgr_voids')
+    +L('Error Corrects','sales.error_corrects.cents',{cnt:'sales.error_corrects.count'})
+    +L('Cancel','sales.cancel')
+    +(a.written_off?posAcctRow('Written off (owner-closed, unpaid)',esc(posAcctCount(a.written_off.checks)),esc(M(a.written_off.menu_cents))):''),
+    a.written_off&&a.written_off.note);
+  const C=posAcctBlock('Receipts & tips',
+     L('Gross Receipts','sales.gross_receipts_cents')
+    +L('Charged Receipts','sales.charged_receipts_cents')
+    +L('Service Charges','sales.service_charges_cents')
+    +L('+ Charged Tips','sales.charged_tips_cents')
+    +L('+ Cash Tips Decl','sales.cash_tips_declared_cents')
+    +L('+ Indirect Tips Decl','sales.indirect_tips_declared_cents')
+    +posAcctRow('= Total Tips',esc(posAcctPct(s.tip_pct)),posAcctAmt(a,'sales.total_tips_cents'),'t')
+    +L('Tips Paid','sales.tips_paid_cents')
+    +L('Tips Due','sales.tips_due_cents')
+    +L('+ Transferred IN','sales.transferred_in')
+    +L('− Transferred OUT','sales.transferred_out'),
+    (a.definitions||{}).gross_receipts_cents?'Gross Receipts = '+a.definitions.gross_receipts_cents:'');
+  const ot=a.order_types||[],ott=a.order_types_total||{};
+  const otCell=(v,f)=>v==null?'—':esc(f(v));
+  const D=`<div class="acct-blk acct-wide"><div class="acct-bt">Order types</div><table class="acct-grid">
+    <tr><th>Order Type</th><th>Net Sales</th><th>% of Ttl</th><th>Guests</th><th>% of Ttl</th><th>Avg/Guest</th><th>Checks</th><th>% of Ttl</th><th>Avg/Chk</th><th>Tables</th><th>% of Ttl</th><th>Avg/Tbl</th></tr>
+    ${ot.map(o=>`<tr><td>${esc(o.type||'')}</td><td class="n">${otCell(o.net_sales_cents,M)}</td><td class="n">${otCell(o.net_pct,posAcctPct)}</td><td class="n">${otCell(o.guests,posAcctCount)}</td><td class="n">${otCell(o.guests_pct,posAcctPct)}</td><td class="n">${otCell(o.avg_per_guest_cents,M)}</td><td class="n">${otCell(o.checks,posAcctCount)}</td><td class="n">${otCell(o.checks_pct,posAcctPct)}</td><td class="n">${otCell(o.avg_per_check_cents,M)}</td><td class="n">${otCell(o.tables,posAcctCount)}</td><td class="n">${otCell(o.tables_pct,posAcctPct)}</td><td class="n">${otCell(o.avg_per_table_cents,M)}</td></tr>`).join('')}
+    <tr class="t"><td>Total</td><td class="n">${otCell(ott.net_sales_cents,M)}</td><td></td><td class="n">${otCell(ott.guests,posAcctCount)}</td><td></td><td class="n">${otCell(ott.avg_per_guest_cents,M)}</td><td class="n">${otCell(ott.checks,posAcctCount)}</td><td></td><td class="n">${otCell(ott.avg_per_check_cents,M)}</td><td class="n">${otCell(ott.tables,posAcctCount)}</td><td></td><td class="n">${otCell(ott.avg_per_table_cents,M)}</td></tr>
+  </table>${a.order_type_rule?`<div class="acct-note">${esc(a.order_type_rule)}</div>`:''}</div>`;
+  const cc=(x)=>esc(posAcctCount(x&&x.count)),ca=(x,neg)=>x&&x.cents!=null?esc((neg&&+x.cents?'−':'')+M(x.cents)):'';
+  const E=posAcctBlock('Sales by group, tax & other revenue',
+     (a.major_groups||[]).map(g=>posAcctRow(g.group+' Sales',cc(g),ca(g))).join('')
+    +unG.map(u=>posAcctRow('Unmapped: '+(u.category||''),cc(u),ca(u),'warn')).join('')
+    +(a.taxes||[]).map(t=>posAcctRow(t.name||'Tax','',ca({cents:t.collected_cents}))).join('')
+    +(a.service_charges||[]).map(x=>posAcctRow(x.name||'Service charge',cc(x),ca(x))).join('')
+    +posAcctRow('Charge Tips',cc(a.charged_tips),ca(a.charged_tips))
+    +posAcctRow('Deposit Received',cc(a.deposits&&a.deposits.received),ca(a.deposits&&a.deposits.received))
+    +posAcctRow('Gift Cards Sold',cc(a.gift_cards&&a.gift_cards.sold),ca(a.gift_cards&&a.gift_cards.sold)),
+    a.major_groups_note);
+  const F=posAcctBlock('Discounts',
+     (a.discounts||[]).map(d=>posAcctRow(d.name||'',cc(d),ca(d,1))).join('')
+    +posAcctRow('= Total Discounts','',a.discounts_total_cents==null?'—':esc((+a.discounts_total_cents?'−':'')+M(a.discounts_total_cents)),'t')
+    +(a.comps?posAcctRow('Comps (at menu price)','',ca(a.comps)):''),
+    a.comps&&a.comps.note);
+  const cs=a.cash||{};
+  const G=posAcctBlock('Cash & payments',
+     posAcctRow('Cash',cc(cs.cash),ca(cs.cash))
+    +posAcctRow('− Tips Paid','',ca(cs.tips_paid,1))
+    +posAcctRow('− Paid Out',cc(cs.paid_out),ca(cs.paid_out,1))
+    +posAcctRow('+ Paid In',cc(cs.paid_in),ca(cs.paid_in))
+    +posAcctRow('= Cash Due','',cs.cash_due_cents==null?'—':esc(M(cs.cash_due_cents)),'t')
+    +(a.payments||[]).map(p=>posAcctRow(p.tender||p.method||'',cc(p),ca(p))).join('')
+    +(a.card_brands==null?posAcctRow('Card brands','',posAcctNull(a,'card_brands')):(a.card_brands||[]).map(b=>posAcctRow(b.brand||b.name||'',cc(b),ca(b))).join(''))
+    +posAcctRow('Gift Card Redeem',cc(a.gift_cards&&a.gift_cards.redeemed),ca(a.gift_cards&&a.gift_cards.redeemed))
+    +posAcctRow('Deposit Redeem',cc(a.deposits&&a.deposits.redeemed),ca(a.deposits&&a.deposits.redeemed))
+    +posAcctRow('= Total Payments','',a.total_payments_cents==null?'—':esc(M(a.total_payments_cents)),'t'),
+    a.cash_rule);
+  const lb=a.labor||{},hr=(h)=>h==null?'':(+h||0).toFixed(2);
+  const lrow=(name,x,cls)=>`<tr class="${cls||''}"><td>${esc(name)}</td><td class="n">${hr(x.regular_hours)}</td><td class="n">${hr(x.overtime_hours)}</td><td class="n">${hr(x.total_hours)}</td><td class="n">${esc(M(x.regular_cents))}</td><td class="n">${esc(M(x.overtime_cents))}</td><td class="n">${esc(M(x.total_cents))}</td><td class="n">${esc(posAcctPct(x.pct_of_sales))}</td></tr>`;
+  const lwarn=[lb.unrated_hours?`${hr(lb.unrated_hours)} hrs on ${lb.unrated_jobs} job(s) with no pay rate are in the hours, not the dollars.`:'',
+    lb.open_shifts?`${lb.open_shifts} shift(s) still clocked in.`:'',lb.pay_complete===false?'Some pay rates are unknown: the dollars are a floor.':''].filter(Boolean);
+  const H=`<div class="acct-blk acct-wide"><div class="acct-bt">Labor</div><table class="acct-grid">
+    <tr><th>Labor Category</th><th>Regular Hours</th><th>Overtime Hours</th><th>Total Hours</th><th>Regular Total</th><th>Overtime Total</th><th>Total</th><th>%Labor/Sales</th></tr>
+    ${(lb.categories||[]).map(x=>lrow(x.category||'',x)).join('')}
+    ${lb.total?lrow('Total',lb.total,'t'):''}</table>
+    ${lwarn.length?`<div class="acct-warn">⚠ ${esc(lwarn.join(' '))}</div>`:''}${lb.rule?`<div class="acct-note">${esc(lb.rule)}</div>`:''}</div>`;
+
+  // ---- sheet 2: SYS Tax Totals ----
+  const ts=a.tax_sheet||{},gt=ts.grand_total||{};
+  const T=`<div class="acct-sheet acct-page"><div class="acct-sh">Tax Totals</div><div class="acct-blk acct-wide"><table class="acct-grid">
+    <tr><th>Tax</th><th>Type</th><th>Rate</th><th>Tax Collected</th><th>Taxable Sales</th><th>Tax Exempt</th><th>Non-Taxable</th><th>Net Sales</th></tr>
+    ${(ts.taxes||[]).map(t=>`<tr><td>${esc(t.name||'')}</td><td>${esc(t.type||'')}</td><td class="n">${t.rate_pct==null?'':esc((+t.rate_pct).toFixed(2))}</td><td class="n">${t.collected_cents==null?'—':esc(M(t.collected_cents))}</td><td class="n">${t.taxable_cents==null?'—':esc(M(t.taxable_cents))}</td><td class="n">${t.exempt_cents==null?'—':esc(M(t.exempt_cents))}</td><td class="n">${t.non_taxable_cents==null?'':esc(M(t.non_taxable_cents))}</td><td></td></tr>`).join('')}
+    <tr class="t"><td colspan="3">Grand Total</td><td class="n">${gt.collected_cents==null?'—':esc(M(gt.collected_cents))}</td><td></td><td></td><td class="n">${gt.non_taxable_cents==null?'—':esc(M(gt.non_taxable_cents))}</td><td class="n">${gt.net_sales_cents==null?'—':esc(M(gt.net_sales_cents))}</td></tr>
+  </table>${ts.note?`<div class="acct-note">${esc(ts.note)}${(ts.micros_lines||[]).length?' MICROS’s lines: '+esc(ts.micros_lines.map(m=>m.name+' '+m.rate_pct+'%').join(', '))+'.':''}</div>`:''}</div></div>`;
+
+  const defs=Object.entries(a.definitions||{});
+  const X=`<div class="acct-sheet acct-page"><div class="acct-sh">Checks</div><div class="acct-blk acct-wide"><table class="acct-ties">${ties.map(posAcctTie).join('')}</table></div>
+    ${defs.length?`<div class="acct-blk acct-wide"><div class="acct-bt">Definitions</div><table>${defs.map(([k,v])=>`<tr><td>${esc(k.replace(/_cents$/,'').replace(/_/g,' '))}</td><td>${esc(v)}</td></tr>`).join('')}</table></div>`:''}</div>`;
+  return head+`<div class="acct-sheet"><div class="acct-sh">System Sales Detail</div><div class="acct-cols">${A}${B}${C}</div>${D}<div class="acct-cols">${E}${F}${G}</div>${H}</div>`+T+X;
+}
+// Screen colours follow the Tower's theme; the print copy is black on white (posAcctPrint).
+const POS_ACCT_CSS=`.acct table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.acct td,.acct th{padding:3px 6px;vertical-align:top;text-align:left}.acct .n{text-align:right;white-space:nowrap}
+.acct th{font-size:11px;color:var(--text-muted);font-weight:600;border-bottom:1px solid var(--border)}.acct .acct-grid th:not(:first-child){text-align:right}
+.acct tr.t td{font-weight:800;border-top:1px solid var(--border)}.acct tr.warn td{color:#fbbf24}
+.acct-h1{font-size:18px;font-weight:800}.acct-meta{color:var(--text-dim);font-size:13px}.acct-meta span{display:block;font-size:11px;color:var(--text-muted)}
+.acct-cov,.acct-warn,.acct-tiesum{margin:10px 0;padding:8px 12px;border-radius:8px;font-size:13px;line-height:1.5}
+.acct-cov{background:var(--surface2)}.acct-warn{background:rgba(251,191,36,0.12);color:#fbbf24}
+.acct-tiesum.ok{background:rgba(52,211,153,0.12);color:#34d399}.acct-tiesum.bad{background:rgba(248,113,113,0.14);color:#f87171;font-weight:700}
+.acct-sheet{margin-top:18px}.acct-sh{font-size:16px;font-weight:800;margin-bottom:8px;border-bottom:2px solid var(--border);padding-bottom:4px}
+.acct-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.acct-blk{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:12px;background:var(--surface)}.acct-wide{overflow-x:auto}
+.acct-bt{font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--text-muted);margin-bottom:4px;font-weight:700}
+.acct-note{font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.5}
+.acct-null{color:var(--text-muted)}.acct-null small,.acct-ties small{display:block;font-size:10px;line-height:1.3;white-space:normal;text-align:right}
+.acct-ties small{text-align:left;color:var(--text-muted)}
+.acct tr.acct-tie-ok td:last-child{color:#34d399;font-weight:700}.acct tr.acct-tie-bad td{color:#f87171;font-weight:700}.acct tr.acct-tie-gap td:last-child{color:var(--text-dim)}`;
+function posRepAccountant(r){
+  const a=r.accountant;
+  if(a===null)return posRepMissing('the accountant report','It appears here once the mini is updated.');
+  if(!a||a.ok===false)return posRepEmpty((a&&a.error)||'The mini sent no report.');
+  return `<style>${POS_ACCT_CSS}</style>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button onclick="posAcctPrint()" style="${posBtn('#f59e0b')};padding:8px 16px;font-size:13px">🖨 Print / Save PDF</button></div>
+    <div class="acct">${posAcctHTML(a)}</div>`;
+}
+// Opens the print window FIRST thing in the tap (iPad Safari only opens one straight out of a tap):
+// the report is already loaded, so nothing is awaited. "Save as PDF" is in the same print dialog.
+function posAcctPrint(){
+  const a=posS.rep&&posS.rep.accountant;if(!a)return;
+  const w=window.open('','_blank');if(!w){alert('The print window was blocked: allow pop-ups for this page.');return}
+  const wd=a.window||{};
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Angeli's accountant report ${esc(wd.from||'')} to ${esc(wd.to||'')}</title><style>
+    :root{--text:#000;--text-dim:#222;--text-muted:#555;--border:#000;--surface:#fff;--surface2:#f2f2f2}
+    @page{size:letter landscape;margin:0.45in}
+    body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#000;background:#fff;margin:0;font-size:11px}
+    ${POS_ACCT_CSS}
+    .acct table{font-size:10.5px}.acct-blk{border-radius:0;break-inside:avoid;padding:4px 6px;margin-bottom:8px}.acct-page{break-before:page}
+    .acct-cols{grid-template-columns:repeat(3,1fr);gap:8px}.acct-wide{overflow:visible}
+    .acct-warn,.acct-tiesum.ok,.acct-tiesum.bad,.acct tr.warn td,.acct tr.acct-tie-ok td:last-child,.acct tr.acct-tie-bad td{color:#000;background:#fff;border:1px solid #000}
+    .acct tr.acct-tie-ok td:last-child,.acct tr.acct-tie-bad td{border:none}.acct tr.acct-tie-bad td{text-decoration:underline}
+  </style></head><body><div class="acct">${posAcctHTML(a)}</div></body></html>`);
+  w.document.close();setTimeout(()=>{try{w.print()}catch(e){}},400);
+}
+
 const POS_REPORT_RENDER={sales:posRepSales,menu:posRepMenuItems,labor:posRepLabor,
   voids:posRepVoids,payouts:posRepPayouts,nights:posRepNights,checks:posRepChecks,
-  discounts:posRepDiscounts,closed:posRepClosedByHand,balancing:posRepBalancing,takeout:posRepTakeout};
+  discounts:posRepDiscounts,closed:posRepClosedByHand,balancing:posRepBalancing,takeout:posRepTakeout,
+  accountant:posRepAccountant};
 
 const posRepEmpty=(msg)=>`<div style="${posCardCss};max-width:620px;color:var(--text-dim);font-size:13px;line-height:1.6">${esc(msg)}</div>`;
 // An endpoint the mini has not learned yet is NOT an empty report, and must never look
