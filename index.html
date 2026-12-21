@@ -9377,8 +9377,8 @@ function posPruneOrphans(){
   // a pick one / several / how many setting that is just what the catalog says already
   for(const [k,v] of Object.entries(posGroupKinds)){
     const g=byKey[k]; if(!g)continue;
-    const own=g.qty?'qty':(g.multi?'multi':'one');
-    if(v===own||v==='qty')drop(posGroupKinds,k,'ct_pos_group_kinds');   // 'qty' is no longer a choice
+    const own=g.qty?'qty':(g.multi!=null?(g.multi?'multi':'one'):'');   // '' = the catalog doesn't say: then the setting here is
+    if((own&&v===own)||v==='qty')drop(posGroupKinds,k,'ct_pos_group_kinds');   // the only word on it, kept. 'qty' is no longer a choice
   }
   // prices and routing the catalog now matches
   for(const [k,cents] of Object.entries(posPrices)){
@@ -9423,8 +9423,13 @@ function posPruneOrphans(){
 // register's multi has only an optional `min`). The switch NEVER publishes qty:true; a stored
 // 'qty' from the brief three-way version is ignored, and the catalog's own qty (if a built-in
 // group has one) is left exactly as it was — the switch only overrides when it is set.
-function posGroupKind(k,g){const v=posGroupKinds[String(k)];if(v==='one'||v==='multi')return v;return g&&g.qty?'qty':(g&&g.multi?'multi':'one');}
-function posKindFlags(k,g){const set=posGroupKinds[String(k)];if(set==='one'||set==='multi')return {multi:set==='multi',qty:false};return {multi:!!(g&&g.multi),qty:!!(g&&g.qty)};}
+// ⛔ A FLAG THE CATALOG DOESN'T CARRY IS UNKNOWN, NOT OFF (12/21). pos-catalog.json is exported without `multi`, so every
+// group read "pick one" here and every publish of a group said multi:false: one price edit to Salad Prep (chicken → $8)
+// turned the register's pick-several Salad Prep into pick one. Not set here and not in the catalog = '' on the card (neither
+// button lit) and NOTHING published for it, so the register keeps what it ships.
+function posGroupKind(k,g){const v=posGroupKinds[String(k)];if(v==='one'||v==='multi')return v;if(g&&g.qty)return 'qty';return g&&g.multi!=null?(g.multi?'multi':'one'):'';}
+function posKindFlags(k,g){const set=posGroupKinds[String(k)];if(set==='one'||set==='multi')return {multi:set==='multi',qty:false};
+  const f={};if(g&&g.multi!=null)f.multi=!!g.multi;if(g&&g.qty!=null)f.qty=!!g.qty;return f;}
 function posSetGroupKind(enc,kind){
   if(!['one','multi'].includes(kind))return;
   posGroupKinds[decodeURIComponent(enc)]=kind;
@@ -9434,7 +9439,7 @@ function posSetGroupKind(enc,kind){
 function posGroupKindHTML(g){
   const k=String(posGroupKey(g)),cur=posGroupKind(k,g),enc=posEnc(k);
   const b=(v,l,t)=>`<button onclick="event.stopPropagation();posSetGroupKind('${enc}','${v}')" title="${t}" style="border:none;padding:2px 8px;font-size:11px;font-weight:700;font-family:inherit;cursor:pointer;background:${cur===v?'var(--accent)':'transparent'};color:${cur===v?'#000':'var(--text-muted)'}">${l}</button>`;
-  return `<span data-kind="${cur}" style="display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden">`
+  return `<span data-kind="${cur}"${cur?'':' title="Not set here: the register asks it the way it ships"'} style="display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden">`
     +b('one','pick one','The server picks ONE choice')
     +b('multi','pick several','The server can pick as many as they like, then Done')
     +`</span>`;
