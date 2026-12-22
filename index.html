@@ -173,6 +173,7 @@
     .rq-name.rq-name-saving{opacity:.7}
     .rq-name.rq-name-ok{border-color:#4caf50}
     .rq-name.rq-name-bad{border-color:#f44336;background:rgba(244,67,54,.08)}
+    .rq-name.rq-name-gone{border-color:#f44336;background:rgba(244,67,54,.08);text-decoration:line-through}
     /* a narrow screen without phone mode: the box takes its own line rather than pushing the PRINTED/PAID chips off the edge */
     @media (max-width:640px){.rq-row:has(.rq-name){flex-wrap:wrap}.rq-row .rq-name{order:9;flex:1 1 100%;width:auto}}
     .rq-empty{color:var(--text-muted);font-size:12px;padding:18px;text-align:center}
@@ -21072,11 +21073,12 @@ async function agendaLoad(force){
   if(ag.loading)return; if(!force&&ag.at&&Date.now()-ag.at<60000)return;
   ag.loading=true;
   if(!ag.orders&&!ag.feed){try{const c=JSON.parse(localStorage.getItem('ct_agenda')||'null');if(c){ag.orders=c.orders;ag.feed=c.feed}}catch(e){}}
+  const t0=Date.now();
   const [o,f]=await Promise.all([
     fetch(AG_ORDERS_API,{headers:ordersReadHeaders()}).then(r=>r.ok?r.json():null).catch(()=>null),
     fetch(WED_FEED+'?key='+encodeURIComponent(GMAIL_BACKEND_KEY())).then(r=>r.ok?r.json():null).catch(()=>null)
   ]);
-  if(o)ag.orders=o; if(f)ag.feed=f;
+  if(o){ag.orders=o;rqGoneSeen(o,t0)} if(f)ag.feed=f;
   ag.err=((!o&&!ag.orders)||(!f&&!ag.feed))?'a calendar feed is offline':null;
   ag.at=Date.now();ag.loading=false;
   try{localStorage.setItem('ct_agenda',JSON.stringify({orders:ag.orders,feed:ag.feed}))}catch(e){}
@@ -21134,6 +21136,19 @@ var rqNameDraft={};            // order id → typed, not saved yet. Survives th
 var rqNameState={};            // order id → 'saving' | 'ok' | 'bad' — the box's border
 var rqNameMine={};             // order id → {v,at}: what this screen saved, until a fresh read of the orders catches up
 var rqNameRedraw=false;        // a dashboard redraw was held back while a name was being typed
+// An order the server says is no longer in the order log (deleted while this screen held its copy). A write to it is
+// answered 404 {notFound:true} and NOTHING is saved (angelis-app server.js, Jarvis 12/21 — it used to plant a new,
+// nameless order made of the one field sent). The row turns red and stops offering writes until a fresh read drops it.
+var rqGone={};                 // order id → when the server said so
+var RQ_GONE_MSG='This order is no longer in the order log — it was deleted, so nothing was saved to it.';
+async function rqIsGone(r,id){
+  if(!r||r.status!==404)return false;
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!j||j.notFound!==true)return false;
+  rqGone[String(id)]=Date.now();return true;
+}
+// A read that left AFTER the server said so, and still lists the order, means it is back (restored from Deleted).
+function rqGoneSeen(list,t0){for(const id in rqGone){if(rqGone[id]<t0&&(list||[]).some(x=>String(x&&x.id)===id))delete rqGone[id]}}
 function rqSetFilter(f){rqFilter=f;rqNameFlush();const el=document.getElementById('rq-card');if(el)el.outerHTML=readyCardHTML()}
 // Tick the payment off by hand. A card taken over the phone or a cheque at the desk never
 // reaches Stripe, so without this those orders sit red forever and the real ones stop
@@ -21142,6 +21157,7 @@ function rqSetFilter(f){rqFilter=f;rqNameFlush();const el=document.getElementByI
 async function rqTogglePaid(id){
   const o=(ag.orders||[]).find(x=>String(x.id)===String(id));
   if(!o)return;
+  if(rqGone[String(id)]){alert(RQ_GONE_MSG);return}
   const onStripe=!!(o.transactionId||o.stripePaymentIntentId||o.stripeChargeId);
   if(onStripe){alert('This one was paid through Stripe — that can\'t be un-ticked here.');return}
   const now=!!o.paidManual;
@@ -21152,12 +21168,13 @@ async function rqTogglePaid(id){
   try{
     const r=await fetch(CATERING_ORDERS_API,{method:'POST',headers:{'Content-Type':'application/json',...ordersReadHeaders()},
       body:JSON.stringify({_id:String(id),paidManual:!now,paidManualAt:o.paidManualAt})});
+    if(await rqIsGone(r,id))throw new Error('gone');
     if(!r.ok)throw new Error('HTTP '+r.status);
     const j=await r.json(); if(!j||j.success!==true)throw new Error((j&&j.error)||'save refused');
   }catch(e){
     o.paidManual=now; o.paidManualAt=null;                                // put it back
     const el2=document.getElementById('rq-card'); if(el2)el2.outerHTML=readyCardHTML();
-    alert('Could not save that — the mark has been undone.\n\n'+(e.message||e));
+    alert(rqGone[String(id)]?RQ_GONE_MSG:('Could not save that — the mark has been undone.\n\n'+(e.message||e)));
   }
 }
 function rqItems(){
@@ -21228,8 +21245,9 @@ function readyCardHTML(){
       ${r.delivery?rqNameBoxHTML(r):''}
       <span class="rq-chips">
         <span class="rq-chip ${r.printed?'ok':'no'}">🖨 ${r.printed?'PRINTED':'NOT PRINTED'}</span>
-        <span class="rq-chip rq-tap ${r.paid?'ok':'no'}" onclick="rqTogglePaid('${esc(r.id)}')"
-          title="${r.paid?'Click to undo':'Click to mark the payment as taken'}">💵 ${payLabel}</span>
+        ${rqGone[r.id]?`<span class="rq-chip no" title="${esc(RQ_GONE_MSG)}">⚠ NOT IN THE LOG</span>`
+          :`<span class="rq-chip rq-tap ${r.paid?'ok':'no'}" onclick="rqTogglePaid('${esc(r.id)}')"
+          title="${r.paid?'Click to undo':'Click to mark the payment as taken'}">💵 ${payLabel}</span>`}
       </span>
       ${r.isParty?'<span class="rq-go rq-go-off"></span>':`<span class="rq-go" onclick="agOpenCat('${esc(r.id)}')" title="Open this order">→</span>`}
     </div>`;
@@ -21257,7 +21275,7 @@ function rqNameClean(v){return String(v==null?'':v).replace(/[\u0000-\u001f\u007
 // (a read that left before the save landed would otherwise put the old name back for two minutes).
 function rqNameSaved(o,id){const v=typeof o.deliveryDriver==='string'?o.deliveryDriver:'';const m=rqNameMine[id];
   return (m&&!(String(o.updatedAt||'')>=m.at))?m.v:v}
-function rqNameTitle(st){return st==='bad'?'Not saved — click in and press Enter to try again':st==='saving'?'Saving…':'Who is taking this delivery — saved to the order'}
+function rqNameTitle(st){return st==='gone'?RQ_GONE_MSG:st==='bad'?'Not saved — click in and press Enter to try again':st==='saving'?'Saving…':'Who is taking this delivery — saved to the order'}
 function rqNameBoxHTML(r){
   const st=rqNameState[r.id]||'',v=(r.id in rqNameDraft)?rqNameDraft[r.id]:r.driver;
   return `<input class="rq-name${st?' rq-name-'+st:''}" data-id="${esc(r.id)}" value="${esc(v)}" placeholder="Driver" maxlength="40"
@@ -21289,12 +21307,14 @@ async function rqNameSave(id){
   if(!(id in rqNameDraft)||rqNameState[id]==='saving')return;
   const o=rqNameOrder(id);
   if(!o){delete rqNameDraft[id];return}
+  if(rqGone[id]){rqNameState[id]='gone';rqNamePaint(id);return}   // never written again: the server would refuse it
   const v=rqNameClean(rqNameDraft[id]);
   if(v===rqNameSaved(o,id)){delete rqNameDraft[id];if(rqNameState[id]==='bad')delete rqNameState[id];rqNamePaint(id);return}   // unchanged — never write
   rqNameState[id]='saving';rqNamePaint(id);
   try{
     const r=await fetch(CATERING_ORDERS_API,{method:'POST',headers:{'Content-Type':'application/json',...ordersReadHeaders()},
       body:JSON.stringify({_id:id,deliveryDriver:v})});
+    if(await rqIsGone(r,id))throw new Error('gone');
     if(!r.ok)throw new Error('HTTP '+r.status);
     const j=await r.json(); if(!j||j.success!==true)throw new Error((j&&j.error)||'save refused');
     const at=String((j.order&&j.order.updatedAt)||'');
@@ -21303,8 +21323,9 @@ async function rqNameSave(id){
     if((id in rqNameDraft)&&rqNameClean(rqNameDraft[id])===v)delete rqNameDraft[id];
     rqNameState[id]='ok';
     setTimeout(()=>{if(rqNameState[id]==='ok'){delete rqNameState[id];rqNamePaint(id)}},1500);
-  }catch(e){rqNameState[id]='bad'}
+  }catch(e){rqNameState[id]=rqGone[id]?'gone':'bad'}
   rqNamePaint(id);
+  if(rqNameState[id]==='gone'){const el=document.getElementById('rq-card');if(el&&!rqNameTyping())el.outerHTML=readyCardHTML()}   // the PAID chip says so too
   // They kept typing while it saved and have already left the box: save what is there now.
   if(rqNameState[id]==='ok'&&(id in rqNameDraft)&&!rqNameFocused(id))rqNameSave(id);
 }

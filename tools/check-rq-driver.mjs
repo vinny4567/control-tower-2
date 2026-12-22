@@ -202,5 +202,73 @@ ok('the box state is var (no temporal-dead-zone crash when an early render flush
 ok('one place sends deliveryDriver (as an object key): rqNameSave', (code.match(/[{,]\s*deliveryDriver\s*:/g) || []).length === 1 && /body:JSON\.stringify\(\{_id:id,deliveryDriver:v\}\)/.test(brace('async function rqNameSave(')));
 ok('the box is drawn only for delivery rows', /\$\{r\.delivery\?rqNameBoxHTML\(r\):''\}/.test(code));
 
+// 13. an order deleted while this screen held its copy. The server answers a write to it with 404 {notFound:true} and
+// saves NOTHING (angelis-app server.js, Jarvis 12/21 — it used to plant a new, nameless order made of the one field
+// sent). The box and the PAID chip go red and stop writing to it; a fresh read that still lists it clears that.
+// A second page, this time with the PAID chip (rqTogglePaid) loaded too, alert/confirm recorded.
+const ag2 = { orders: ORDERS() };
+const calls2 = [], alerts2 = [], asked2 = [];
+let reply2 = null, boxes2 = [];
+const card2 = { outerHTML: '' };
+const doc2 = { activeElement: null, getElementById: (id) => (id === 'rq-card' ? card2 : null), querySelectorAll: (sel) => (sel === '#rq-card .rq-name' ? boxes2 : []) };
+const W2 = new Function('ag', 'document', 'fetch', 'setTimeout', 'agToday', 'agPretty', 'renderViewport', 'alert', 'confirm',
+  "const CATERING_ORDERS_API='https://order.example.test/api/orders';const DASH='dash';let activeTab='dash';" +
+  "function ordersReadHeaders(){return {'x-sync-token':'made-up-key'}}\n" + realEsc + '\n' + src.slice(fa, b) +
+  '\nreturn {readyCardHTML,rqNameSave,rqNameInput,rqNameFlush,rqTogglePaid,rqGoneSeen,get gone(){return rqGone},get state(){return rqNameState},MSG:RQ_GONE_MSG};')(
+  ag2, doc2, (url, init) => { calls2.push({ url, init }); return reply2 ? reply2(url, init) : Promise.reject(new Error('no server')); },
+  () => 0, () => T, (d) => d, () => {}, (m) => alerts2.push(m), (m) => { asked2.push(m); return true; });
+const notFound = () => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({ success: false, notFound: true, error: 'That order is no longer in the order log — nothing was saved.' }) });
+const page404 = () => Promise.resolve({ ok: false, status: 404, json: () => Promise.reject(new Error('not json')) });
+const box2 = (id, value) => { const e = { dataset: { id }, value, className: 'rq-name', title: '', isConnected: true, classList: { contains: (c) => c === 'rq-name' } }; boxes2.push(e); return e; };
+const chipOf = (h, id) => { const row = h.split('<div class="rq-row').find((r) => r.includes(`data-id="${id}"`) || r.includes(`rqTogglePaid('${id}')`) || r.includes(`agOpenCat('${id}')`)) || ''; return row; };
+ok('the message says it was deleted and nothing was saved', /no longer in the order log/.test(W2.MSG) && /nothing was saved/.test(W2.MSG), W2.MSG);
+
+// the name box on an order that is gone
+const g1 = box2('101', 'Lee'); W2.rqNameInput(g1);
+reply2 = notFound;
+await W2.rqNameSave('101'); await flush();
+ok('a name saved onto an order the server says is gone: ONE write, of that one field', calls2.length === 1 && calls2[0].init.body === JSON.stringify({ _id: '101', deliveryDriver: 'Lee' }), calls2.map((c) => c.init.body));
+ok('…the box goes red as GONE (not “try again”), its title saying so, what was typed kept on screen',
+  W2.state['101'] === 'gone' && typeof W2.gone['101'] === 'number' && g1.className === 'rq-name rq-name-gone' && g1.title === W2.MSG
+    && /<input class="rq-name rq-name-gone" data-id="101" value="Lee"/.test(W2.readyCardHTML()), [W2.state['101'], g1.className, g1.title]);
+ok('…the card is redrawn so the PAID chip says it too: a red ⚠ NOT IN THE LOG chip, no paid toggle for that order',
+  /<span class="rq-chip no" title="[^"]*no longer in the order log[^"]*">⚠ NOT IN THE LOG<\/span>/.test(chipOf(card2.outerHTML, '101')) && !/rqTogglePaid\('101'\)/.test(card2.outerHTML) && /rqTogglePaid\('102'\)/.test(card2.outerHTML), chipOf(card2.outerHTML, '101').slice(0, 300));
+W2.rqNameInput(Object.assign(g1, { value: 'Lee B' }));
+await W2.rqNameSave('101'); W2.rqNameFlush(); await flush();
+ok('…and it is never written to again (leaving the box, a flush): no second write, still GONE', calls2.length === 1 && W2.state['101'] === 'gone', [calls2.length, W2.state['101']]);
+// a 404 that is not the server's "not in the log" (a wrong address, a proxy page) is an ordinary failure
+const g2 = box2('102', 'Kim'); W2.rqNameInput(g2);
+reply2 = page404;
+await W2.rqNameSave('102'); await flush();
+ok('a 404 that isn’t “not in the log”: the ordinary red “try again”, the order NOT marked gone', W2.state['102'] === 'bad' && !('102' in W2.gone) && /rqTogglePaid\('102'\)/.test(W2.readyCardHTML()), [W2.state['102'], W2.gone]);
+
+// the PAID chip
+calls2.length = 0; alerts2.length = 0; asked2.length = 0;
+await W2.rqTogglePaid('101');
+ok('the PAID chip on an order already known gone: says so, asks nothing, sends nothing', calls2.length === 0 && asked2.length === 0 && alerts2.length === 1 && alerts2[0] === W2.MSG, [calls2.length, asked2, alerts2]);
+reply2 = notFound;
+await W2.rqTogglePaid('103'); await flush();
+const o103 = ag2.orders.find((x) => x.id === '103');
+ok('marking PAID on an order that turns out gone: the one write {_id, paidManual, paidManualAt}, the mark undone, the message says why',
+  calls2.length === 1 && JSON.stringify(Object.keys(JSON.parse(calls2[0].init.body))) === '["_id","paidManual","paidManualAt"]' && o103.paidManual === false
+    && alerts2.length === 2 && alerts2[1] === W2.MSG, [calls2.length, o103.paidManual, alerts2]);
+ok('…and its chip is the red ⚠ NOT IN THE LOG one', /⚠ NOT IN THE LOG/.test(chipOf(card2.outerHTML, '103')) && !/rqTogglePaid\('103'\)/.test(card2.outerHTML), chipOf(card2.outerHTML, '103').slice(0, 200));
+reply2 = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ success: false, error: 'boom' }) });
+await W2.rqTogglePaid('102'); await flush();
+ok('an ordinary failure on the chip is as before: undone, “Could not save that”, not marked gone',
+  /^Could not save that — the mark has been undone\./.test(alerts2[2] || '') && !('102' in W2.gone) && ag2.orders.find((x) => x.id === '102').paidManual === false, [alerts2[2], W2.gone]);
+
+// a fresh read: an order that came back (restored from Deleted) is ordinary again; a read that left BEFORE the 404 proves nothing
+const at101 = W2.gone['101'];
+W2.rqGoneSeen(ORDERS(), at101 - 1);
+ok('a read that started before the server said “gone” and still lists it: still gone (it is older news)', '101' in W2.gone);
+W2.rqGoneSeen(ORDERS().filter((x) => x.id !== '103'), at101 + 1);
+ok('a read that started after and lists it again: no longer gone (it was restored); one it doesn’t list stays marked (its row is gone anyway)',
+  !('101' in W2.gone) && '103' in W2.gone && /rqTogglePaid\('101'\)/.test(W2.readyCardHTML()), Object.keys(W2.gone));
+const agl = code.slice(code.indexOf('async function agendaLoad(force){'));
+ok('the Dashboard’s own read is that fresh read: the time taken before it leaves, the orders checked when they land',
+  /const t0=Date\.now\(\);\s*const \[o,f\]=await Promise\.all\(\[\s*fetch\(AG_ORDERS_API/.test(agl) && /if\(o\)\{ag\.orders=o;rqGoneSeen\(o,t0\)\}/.test(agl));
+ok('the gone list and its message are var (read by the render, like the box state)', /\nvar rqGone=\{\};/.test(code) && /\nvar RQ_GONE_MSG=/.test(code));
+
 console.log(bad ? `\n${bad} FAILED` : '\nall rq-driver checks passed');
 process.exit(bad ? 1 : 0);
