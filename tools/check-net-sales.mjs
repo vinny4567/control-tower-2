@@ -1,7 +1,9 @@
 // 📊 NET SALES — THE NIGHTLY VIEW (POS → Reports → Net sales). Vinny 12/22 night, through Jarvis: "Net sales back to the
 // nightly view, plus sales by order type and a running labor total" (the year / month-by-month view goes on the
 // Accountant report). From earlier that day — "i want everything broken down… catering sales, to go sales… private
-// parties, the amount of them and how much each one made" — the By order type table and the party list stay on it.
+// parties, the amount of them and how much each one made" — the By order type table stays, its Private parties row with
+// the count. The one-row-per-party list is OFF (Jarvis's review of cc4e2e2; Vinny: "the rest it looks like i can get from
+// my accountant report"); its code stays for the Accountant report job and is tested by drawing it directly.
 // Mini: GET /api/reports/sales (the register's own summary), /api/reports/sales-detail?from&to (angelis-pos f621a39: the
 // order types and the parties; up to 366 nights since fd7273b) and /api/reports/labor (a shift still open is counted up
 // to now, so tonight's figure runs). tools/fixture-sales-detail.json = the accountant fixture (the mini's real v2 shape,
@@ -45,7 +47,7 @@ function make(reply, range = { from: '2026-11-01', to: '2026-11-30', days: null,
     const posRedraw=()=>{}, posFindLocal=async()=>{}, posAuthNote=()=>'⚠ This computer has no Back office key', posToggleConn=()=>{};
     ${page}
     const has=(f)=>{try{return eval(f)}catch(e){return null}};
-    return {posS,POS_REPORTS,POS_REPORT_RENDER,open:posRepOpen,load:posLoadReports,head:posReportsHTML,pdf:has('posRepPDF'),csv:has('posRepCSV'),rows:has('posHtmlRows'),acct:posAcctHTML,repAcct:posRepAccountant,acctPrint:posAcctPrint};`)(...Object.values(env), range);
+    return {posS,POS_REPORTS,POS_REPORT_RENDER,open:posRepOpen,load:posLoadReports,head:posReportsHTML,pdf:has('posRepPDF'),csv:has('posRepCSV'),rows:has('posHtmlRows'),parties:has('posNetPartiesHTML'),acct:posAcctHTML,repAcct:posRepAccountant,acctPrint:posAcctPrint};`)(...Object.values(env), range);
   return { w, asked, opened, files, alerts, printed, win };
 }
 const J = (body, status = 200) => ({ ok: status < 300, status, body });
@@ -117,8 +119,8 @@ ok('the nightly view: the register’s own summary — Gross (checks · guests),
 ok('…How they paid and By server, from the same report', /How they paid card \$11000\.00 \$1800\.00 tip cash \$2625\.00 \$75\.00 tip/.test(T) && /By server Test Server A 300 checks \$8000\.00 Test Server B 228 checks \$4500\.00/.test(T), T.slice(T.indexOf('How they paid'), T.indexOf('How they paid') + 200));
 ok('⛔ the accountant’s layout is no longer on Net sales — no “Broken out”, no System Sales Detail, no MICROS sheet (it belongs to the Accountant report)',
   !/Broken out|System Sales Detail|Angeli's — Net sales|Tax Totals|Labor Category/.test(T), T.match(/Broken out|System Sales Detail|Angeli's — Net sales|Tax Totals|Labor Category/g));
-ok('the order: the summary tiles, then By order type, then each party, then How they paid / By server',
-  T.indexOf('Gross') < T.indexOf('By order type') && T.indexOf('By order type') < T.indexOf('Private parties —') && T.indexOf('Private parties —') < T.indexOf('How they paid'));
+ok('the order: the summary tiles, then By order type, then How they paid / By server',
+  T.indexOf('Gross') > -1 && T.indexOf('Gross') < T.indexOf('By order type') && T.indexOf('By order type') < T.indexOf('How they paid') && T.indexOf('How they paid') < T.indexOf('By server'));
 // labor — the Labor report's own figure; "so far" while tonight is in the range
 const LAB = (r) => { const i = r.text.indexOf(' Labor'); return i < 0 ? '' : r.text.slice(i + 1, i + 160); };
 ok('Labor: the mini’s labor total for the range, its share of sales and the hours (a past range: “Labor”, not “so far”)',
@@ -158,22 +160,30 @@ ok('the tips that aren’t on one of these sales are said, with what they are', 
 // ⛔ nothing is added up here
 { const f = clone(FIX); f.order_types_detail_total.register.net_sales_cents = 1; f.parties.count = 7; f.order_types_detail[0].net_sales_cents = 2;
   const r = await run(f), bt = tableRows(r.html, 'By order type');
-  ok('⛔ NOTHING is added up in the browser: the register total is the mini’s ($0.01 here, not the types summed), the party count is the mini’s (7, with 3 rows)',
-    bt[8]?.[1] === '0.01' && bt[1]?.[1] === '0.02' && /Private parties — 7/.test(r.text) && bt[6]?.[0] === 'Private parties 7 parties', [bt[8], bt[1], bt[6]]); }
-// parties
-const PR = tableRows(R.html, 'Private parties');
-ok('Private parties: one row per bill — night, party, net, tax, service charge, MADE, “…of it, a deposit”, tips',
-  JSON.stringify((PR[0]||[])) === JSON.stringify(['Night', 'Party', 'Net Sales', 'Tax', 'Service Charge', 'Made', '…of it, a deposit', 'Tips']) && PR.length === 4, PR);
-ok('the first party: Sat, Nov 7 · Test Party A · made $1,244.60, of which a $200.00 deposit, tips $120.00',
-  JSON.stringify((PR[1]||[])) === JSON.stringify(['Sat, Nov 7', 'Test Party A', '980.00', '88.20', '176.40', '1,244.60', '200.00', '120.00']), (PR[1]||[]));
-ok('⛔ the deposit is never added on top: made is the bill’s own total ($1,244.60), not $1,444.60', !T.includes('1,444.60'));
-ok('a party with no name: “—” with the reason, never a blank or an invented name', /^— ?no deposit with a label was redeemed on this bill, and the bill has no label$/.test((PR[2]||[])[1]), (PR[2]||[]));
-ok('a written-off party bill says so', /Test Shower B written off \(owner-closed, unpaid\)/.test((PR[3]||[])[1]), (PR[3]||[]));
-ok('the party rule and why online deposits / bookings aren’t on it yet are said', T.includes(FIX.parties.rule) && T.includes('Deposits paid online: ' + FIX.parties.online_deposit));
-{ const f = clone(FIX); f.parties.rows[0].name = 'Test <b>Party</b> & "Co"'; const r = await run(f);
-  ok('a party name is escaped', !r.html.includes('<b>Party</b>') && r.html.includes('Test &lt;b&gt;Party&lt;/b&gt; &amp; &quot;Co&quot;')); }
+  ok('⛔ NOTHING is added up in the browser: the register total is the mini’s ($0.01 here, not the types summed), the party count is the mini’s (7, with 3 rows) — on the order-type row and in the kept party list',
+    bt[8]?.[1] === '0.01' && bt[1]?.[1] === '0.02' && /Private parties — 7/.test(textOf(r.w.parties(f))) && bt[6]?.[0] === 'Private parties 7 parties', [bt[8], bt[1], bt[6]]); }
+// ⛔ the per-party list is OFF the night (Jarvis's review: "take the per-party rows OFF Net sales… The Private parties ROW in
+// the order-type table (with its count) stays")
+ok('⛔ the one-row-per-party list is off Net sales — no party table, no party rows, no party notes (“the rest… i can get from my accountant report”)',
+  tableRows(R.html, 'Private parties').length === 0 && !/Private parties —|Test Party A|Test Shower B|No private parties in this range|Deposits paid online:/.test(T) && !T.includes(FIX.parties.rule),
+  T.match(/Private parties —|Test Party A|Test Shower B|No private parties in this range|Deposits paid online:/g));
+ok('…while By order type keeps its Private parties row: the mini’s count and its seven figures', (BT[6]||[])[0] === 'Private parties 3 parties' && JSON.stringify((BT[6]||[]).slice(1)) === JSON.stringify(fig(D[3])), (BT[6]||[]));
 { const f = clone(FIX); f.parties.rows = []; f.parties.count = 0; const r = await run(f);
-  ok('no private parties in the range says so', /No private parties in this range/.test(r.text)); }
+  ok('…and a range with no parties draws no “No private parties” line on the night either', !/No private parties in this range/.test(r.text) && /By order type/.test(r.text), r.text.slice(0, 200)); }
+// the per-party list stays in the code for the Accountant report job: its rules still hold when it is drawn
+const PH = R.w.parties(clone(FIX)), PT = textOf(PH), PR = tableRows(PH, 'Private parties');
+ok('(kept party list) one row per bill — night, party, net, tax, service charge, MADE, “…of it, a deposit”, tips',
+  JSON.stringify((PR[0]||[])) === JSON.stringify(['Night', 'Party', 'Net Sales', 'Tax', 'Service Charge', 'Made', '…of it, a deposit', 'Tips']) && PR.length === 4, PR);
+ok('(kept party list) the first party: Sat, Nov 7 · Test Party A · made $1,244.60, of which a $200.00 deposit, tips $120.00',
+  JSON.stringify((PR[1]||[])) === JSON.stringify(['Sat, Nov 7', 'Test Party A', '980.00', '88.20', '176.40', '1,244.60', '200.00', '120.00']), (PR[1]||[]));
+ok('⛔ (kept party list) the deposit is never added on top: made is the bill’s own total ($1,244.60), not $1,444.60', PT.includes('1,244.60') && !PT.includes('1,444.60'));
+ok('(kept party list) a party with no name: “—” with the reason, never a blank or an invented name', /^— ?no deposit with a label was redeemed on this bill, and the bill has no label$/.test((PR[2]||[])[1]), (PR[2]||[]));
+ok('(kept party list) a written-off party bill says so', /Test Shower B written off \(owner-closed, unpaid\)/.test((PR[3]||[])[1]), (PR[3]||[]));
+ok('(kept party list) the party rule and why online deposits / bookings aren’t on it yet are said', PT.includes(FIX.parties.rule) && PT.includes('Deposits paid online: ' + FIX.parties.online_deposit));
+{ const f = clone(FIX); f.parties.rows[0].name = 'Test <b>Party</b> & "Co"'; const h = R.w.parties(f);
+  ok('(kept party list) a party name is escaped', !h.includes('<b>Party</b>') && h.includes('Test &lt;b&gt;Party&lt;/b&gt; &amp; &quot;Co&quot;')); }
+{ const f = clone(FIX); f.parties.rows = []; f.parties.count = 0;
+  ok('(kept party list) no private parties in the range says so', /No private parties in this range/.test(textOf(R.w.parties(f)))); }
 // the broken-out accountant layout (on Net sales until tonight) stays in the code for the Accountant report’s year view:
 // its rules still hold when it is drawn
 const AH = R.w.acct(clone(FIX), { netSales: true }), AT = textOf(AH);
@@ -228,15 +238,15 @@ ok('(kept layout) the rest of the accountant’s layout is all there: Order type
   ok('…headed the same way: the report, its dates, when it was made', lines[0] === "Angeli's — Net sales" && lines[1] === 'November,2026-11-01,2026-11-30' && /^made,"[A-Z][a-z]{2} \d{1,2}, \d{4}, /.test(lines[2]), lines.slice(0, 3));
   ok('…the By order type table as rows, the mini’s figures in them', lines.includes('Order Type,Net Sales,Tax,Tips,Service Charge,Checks,Guests,Tables') && lines.includes(['Dine-in', ...fig(D[0])].map((c) => (/,/.test(c) ? '"' + c + '"' : c)).join(',')), lines.filter((l) => /^(Order Type|Dine-in)/.test(l)));
   ok('⛔ …“unavailable” and “—” arrive as they read, never as 0', lines.includes('Online (Otter),unavailable — no source for online (Otter) orders has been chosen yet') && lines.includes('Total — everything sold,"— not every part is on the mini yet: Catering (website orders), Online (Otter)"'), lines.filter((l) => /Otter/.test(l)));
-  ok('…each party a row', lines.includes('"Sat, Nov 7",Test Party A,980.00,88.20,176.40,"1,244.60",200.00,120.00'), lines.filter((l) => /Party A/.test(l)));
+  ok('⛔ …and no party rows (the per-party list is the Accountant report’s, not the night’s)', !lines.some((l) => /Test Party A|Test Shower B|^Night,Party,/.test(l)) && lines.some((l) => /^Private parties 3 parties,/.test(l)), lines.filter((l) => /Party A|Shower B|^Night,Party|^Private parties/.test(l)));
   const money = [...new Set((R.text.match(/\d{1,3}(?:,\d{3})*\.\d{2}/g) || []))];
   const missing = money.filter((x) => !text.includes(x));
-  ok('⛔ every amount on the screen is in the CSV (' + money.length + ' of them)', money.length >= 35 && !missing.length, missing.slice(0, 10));
+  ok('⛔ every amount on the screen is in the CSV (' + money.length + ' of them)', money.length >= 25 && !missing.length, missing.slice(0, 10));
   ok('…no markup leaks into it', !/<\/?[a-z]+[ >]|&amp;|&lt;|&quot;/.test(text)); }
 { const f = clone(SALES); f.by_server[0].server = '=HYPERLINK("http://x","Test Server A")'; const r = await run(FIX, { sales: f }); r.w.csv(); const ls = (r.files.at(-1)?.text || '').split('\r\n');
   ok('⛔ a cell a spreadsheet would run as a formula (a server named “=HYPERLINK(…)”) is made text', ls.some((l) => l.startsWith(`"'=HYPERLINK(""http://x"",""Test Server A"")"`)), ls.filter((l) => /HYPERLINK/.test(l))); }
-{ const f = clone(FIX); f.parties.rows[0].name = 'Test, "Party"\nA'; const r = await run(f); r.w.csv(); const text = r.files.at(-1)?.text || '';
-  ok('CSV quoting: a comma, a quote and a line break inside a cell stay in that cell', text.includes('"Test, ""Party"" A"'), text.split('\r\n').filter((l) => /Test, /.test(l))); }
+{ const f = clone(SALES); f.by_server[0].server = 'Test, "Server"\nA'; const r = await run(FIX, { sales: f }); r.w.csv(); const text = r.files.at(-1)?.text || '';
+  ok('CSV quoting: a comma, a quote and a line break inside a cell stay in that cell (a server’s name)', text.includes('"Test, ""Server"" A"'), text.split('\r\n').filter((l) => /Test, /.test(l))); }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall net-sales checks passed');
 process.exit(bad ? 1 : 0);

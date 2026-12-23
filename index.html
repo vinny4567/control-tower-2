@@ -12680,8 +12680,9 @@ const posRepMoney=(c)=>'$'+((c||0)/100).toFixed(2);
 // order type and a running labor total"; the year and month-by-month view goes on the Accountant report). It is the
 // register's own summary as before (gross, tax, tips, average check, deposits and gift cards, how they paid, by server),
 // plus two parts from the mini:
-//  · BY ORDER TYPE — sales-detail's own figures as they come (Dine-in / To-go / Catering / Private parties / Online), each
-//    private party a row; a part the mini can't see yet is "unavailable — <its reason>", never $0.00;
+//  · BY ORDER TYPE — sales-detail's own figures as they come (Dine-in / To-go / Catering / Private parties with the count /
+//    Online); a part the mini can't see yet is "unavailable — <its reason>", never $0.00. The one-row-per-party list and the
+//    accountant's layout are NOT here (Vinny: "the rest it looks like i can get from my accountant report");
 //  · LABOR — the Labor report's own figure. The mini counts a shift nobody has punched out of up to NOW, so on a night
 //    still going it RUNS ("Labor so far"); its share of sales is worked out exactly as the Labor report does (posLabPct),
 //    so the two screens can't disagree.
@@ -12747,8 +12748,9 @@ function posNsLaborHTML(r){
     floor?'* some pay rates aren’t on the register, so this is a floor':''].filter(Boolean).join(' · ');
   return posStat(label,value,sub);
 }
-// By order type + each private party, from the mini's sales-detail (the same tables the broken-out view drew). Its own
-// class (not the accountant's bare "acct") so the Download prints Net sales as a report, not as the accountant's sheet.
+// By order type, from the mini's sales-detail (the same table the broken-out view drew; the Private parties row keeps its
+// count, the per-party list stays off). Its own class (not the accountant's bare "acct") so the Download prints Net sales
+// as a report, not as the accountant's sheet.
 function posNsTypesHTML(r){
   const a=r.salesdetail,why=(r.why||{}).salesdetail;
   if(!a||typeof a!=='object'||a.ok===false){
@@ -12756,7 +12758,7 @@ function posNsTypesHTML(r){
     return `<div style="${posCardCss};margin-bottom:14px"><div style="font-weight:800;font-size:15px;margin-bottom:4px">By order type</div>
       <div style="color:var(--text-dim);font-size:13px">${msg?'Unavailable — '+esc(String(msg)):'Appears here once the mini is updated.'}</div></div>`;
   }
-  return `<style>${POS_ACCT_CSS}${POS_NET_CSS}</style><div class="acct ns-types" style="margin-bottom:14px">${posNetTypesHTML(a)}${posNetPartiesHTML(a)}</div>`;
+  return `<style>${POS_ACCT_CSS}${POS_NET_CSS}</style><div class="acct ns-types" style="margin-bottom:14px">${posNetTypesHTML(a)}</div>`;
 }
 
 // EVERY MENU ITEM OVER THE RANGE — not the top ten. The top of the list is the part
