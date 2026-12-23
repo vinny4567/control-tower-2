@@ -39,7 +39,9 @@ const STUBS = ['tipOpenInStaff', 'tipHoursInput', 'tipHoursInputHand', 'tipHours
   'staffOpen', 'staffRemove', 'staffMergeInto', 'staffNotDupe', 'staffRedraw', 'staffScanSource', 'staffFillDeptSetRow', 'staffFillDeptBuild',
   'staffFillDeptApply', 'staffEdit', 'staffDelPersonJob', 'staffAddJob', 'staffSaveNumber', 'staffHideNumber', 'staffShowNumber', 'staffSaveAddress',
   'staffAddSpelling', 'staffRename', 'staffSetJobRate', 'staffDelJobRow', 'staffRestore', 'staffFlagAlias', 'staffFlagRestore', 'staffFlagClose',
-  'staffFlagSearch', 'staffFlagCreate', 'staffFlagIgnore', 'staffPendingNew', 'staffPendingLinkTo', 'staffPendingLinkPrompt', 'staffPendingReject'];
+  'staffFlagSearch', 'staffFlagCreate', 'staffFlagIgnore', 'staffPendingNew', 'staffPendingLinkTo', 'staffPendingLinkPrompt', 'staffPendingReject',
+  // the wedding hub's customer emails (section L)
+  'wedMailOpen'];
 function fire(el, attr, extra = {}) {
   const ctx = { calls: [], event: { stopPropagation() {}, preventDefault() {} }, ...extra };
   for (const f of STUBS) ctx[f] = (...a) => { ctx.calls.push([f, ...a.map((x) => (x && typeof x === 'object' ? '<this>' : x))]); };
@@ -288,6 +290,29 @@ if (!SL.err) {
 { const code = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   const left = code.match(/staff[A-Za-z]*\('\$\{[^}]*\}'/g) || [];
   ok('⛔ no Staff handler puts a value inside quotes any more (staffX(\'${…}\') is gone from the page)', left.length === 0, left.slice(0, 6)); }
+
+// ═══ L. THE WEDDING HUB'S CUSTOMER EMAILS (12/23, found during the key-header work) ═══
+// Each row opened its conversation with onclick="wedMailOpen('${m.acctId}',${m.uid})": the message id went in BARE. A
+// Gmail account's ids are hex, so its rows were a syntax error and opened nothing; an all-digit id past 2^53 lost digits
+// and opened the wrong message. Now both ride in data-* and arrive as text. RUNS the real list builder, fires each row.
+console.log('\nL. a message id in the wedding hub is handed over exactly, as text');
+{
+  const WL = brace('function wedMailListHTML(){');
+  ok('(wedMailListHTML is where this check expects it)', !!WL);
+  if (WL) {
+    const rows = [{ acctId: 'a1', uid: 4123, from: 'Test Guest', subject: 'Menu question', date: '2026-12-20T12:00:00Z' },
+      { acctId: 'gm', uid: '18d2c4b5a6e7f890', from: 'Test Guest', subject: 'Re: tasting', date: '2026-12-21T12:00:00Z' },
+      { acctId: 'gm', uid: '1234567890123456789', from: 'Test Guest', subject: 'Deposit', date: '2026-12-21T12:00:00Z' },
+      { acctId: "a');__pwned=1;//", uid: '7', from: 'Test Guest', subject: 'x', date: '2026-12-21T12:00:00Z' },
+      { acctId: 'a"1&b', uid: 'u"9&x', from: 'Test Guest', subject: 'y', date: '2026-12-21T12:00:00Z' }];
+    const html = safe(() => new Function('W', ESC + "\n  const wed=W.wed; function mailTime(){return '12/20'}\n  " + WL + '\n  return wedMailListHTML;')({ wed: { mailRes: { loading: false, rows, failed: [] } } })());
+    ok('(the list draws)', !html.err, html.err);
+    if (!html.err)
+      check('each row opens exactly its own message: an IMAP id, a Gmail hex id, a 19-digit id, and names with quotes and & in them',
+        html.v, [['wedMailOpen', 'a1', '4123'], ['wedMailOpen', 'gm', '18d2c4b5a6e7f890'], ['wedMailOpen', 'gm', '1234567890123456789'], ['wedMailOpen', "a');__pwned=1;//", '7'],
+          ['wedMailOpen', 'a"1&b', 'u"9&x']], { tags: 'div' });
+  }
+}
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

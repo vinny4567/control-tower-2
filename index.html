@@ -5007,7 +5007,10 @@ function wedMailListHTML(){
   const note=(r.failed&&r.failed.length)
     ? '<div class="gmail-empty" style="color:#e5484d;font-weight:700">Couldn’t search '+esc(r.failed.join(', '))+' — those may be missing from this list.</div>':'';
   if(!r.rows.length)return note||'<div class="gmail-empty">Nothing yet from this address, and nothing else about this event.</div>';
-  return note+r.rows.map(m=>`<div class="gmail-row" onclick="wedMailOpen('${m.acctId}',${m.uid})">
+  // The account and message id ride in data-* and are handed over as text (12/23). The id went in bare: a Gmail account's
+  // ids are hex ("18d2c4b5a6e7f890"), so tapping its row was a syntax error and nothing opened, and an all-digit id
+  // past 2^53 lost digits and opened the wrong message. The Email tab already passes ids as text.
+  return note+r.rows.map(m=>`<div class="gmail-row" data-acct="${esc(m.acctId)}" data-uid="${esc(m.uid)}" onclick="wedMailOpen(this.dataset.acct,this.dataset.uid)">
     <div class="gmail-row-top"><div class="gmail-row-sender">${m.unread?'<span class="unread-badge">New</span>':''}${esc(m.from||m.fromAddr||'')}</div>
     <div class="gmail-row-time"><span style="font-size:10px;color:var(--accent);font-weight:800;margin-right:6px">${esc(m.acctLabel||'')}</span>${mailTime(m.date)}</div></div>
     <div class="gmail-row-subject">${esc(m.subject)}${m.why?'<span style="margin-left:7px;font-size:10px;font-weight:800;color:var(--text-muted);border:1px solid var(--border);border-radius:3px;padding:1px 5px">mentions '+esc(m.why)+'</span>':''}</div></div>`).join('');}
