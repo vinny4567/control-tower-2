@@ -43,7 +43,7 @@ function world({ people = STAFF, aliases = {}, state = {}, labor = null, log = [
     tipsState.start=new Date(2026,10,16);tipsState.end=new Date(2026,10,29);
     let tipsGen=1;
     const posS={srv:'http://mini'};
-    const TIPS_LOG_URL='https://log',TIPS_LOG_KEY=()=>'k';
+    const TIPS_LOG_URL='https://log',TIPS_LOG_KEY=()=>'k';const schedFetch=(...a)=>fetch(...a);
     async function posSrv(){return {ok:true,status:200,body:${JSON.stringify(labor)}};}
     async function fetch(){if(${logFails})throw new Error('offline');return {ok:true,json:async()=>({log:${JSON.stringify(log)}})};}
     function tipsSetStatus(s,c){ctx.status.push({s,c});}

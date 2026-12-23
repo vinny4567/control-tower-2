@@ -49,7 +49,7 @@ async function run(log) {
       ${grab('tipDayLabel')}
       ${grab('tipCell')}
       ${grab('tipSetComp')}
-      const TIPS_LOG_URL='x'; const TIPS_LOG_KEY=()=>''; const fetch=async (url)=>({json:async()=>(${JSON.stringify({ log })})});
+      const TIPS_LOG_URL='x'; const TIPS_LOG_KEY=()=>''; const fetch=async (url)=>({json:async()=>(${JSON.stringify({ log })})}); const schedFetch=(...a)=>fetch(...a);
       ${grab('tipsPull')}
       await tipsPull(false);
       ctx.cells=tipsState.cells;ctx.statusCalls=statusCalls;ctx.savedSoonCalled=savedSoonCalled;

@@ -1149,7 +1149,7 @@ async function gmailRefreshFromBackend(){
   gmailRefreshing=true;
   try{
     if(!GMAIL_BACKEND_KEY()){gmailWhy='nokey';return gmailValid()}
-    const r=await fetch(GMAIL_TOKEN_ENDPOINT+'?key='+encodeURIComponent(GMAIL_BACKEND_KEY()));
+    const r=await schedFetch(GMAIL_TOKEN_ENDPOINT);
     if(r.status===401){gmailWhy='badkey';try{tipsSetStatus(posAuthNote(),'#f87171')}catch(e){}return gmailValid()}
     if(r.status===404){gmailWhy='notconnected';gmailConnected=false;gmailClearToken();return false}
     if(!r.ok){gmailWhy='error';return gmailValid()}
@@ -1956,6 +1956,42 @@ function switchMailFolder(f){if(f===mailx.folder&&!mailx.smart)return;mailx.smar
 // up. A real key is plain printable ASCII, so anything else reads as NO key, and the tab asks for it again.
 function ctAsciiKey(k){return /^[\x21-\x7e]+$/.test(k||'')?k:''}
 function mailKey(){return ctAsciiKey(localStorage.getItem('ct_mail_key'))}
+// ⛔ H7 step 1 (Jarvis 12/23): the staff scheduler's feeds (Gmail token, banquet, time sheet, tip-out log, event hours
+// and tips) get the Schedule key as x-api-key, never in the address: an address is kept in browser history and in the
+// server's request logs. Transport only: the same key, and the scheduler takes both forms until the drain step. As with
+// the mail key, a key that can't go in a header (outside printable ASCII) goes as NO key, so the server answers 401 and
+// the tab asks for it again, as the address did, instead of fetch() throwing. Only the scheduler's own address gets the
+// key, and an address that already carries key= is refused (no caller may build one again).
+// Safety net until the contract step, for reads only (every caller is a GET): if the header form is refused (401) or
+// can't be sent at all (a TypeError, such as a failed pre-request), ask ONCE more the old way, with the key in the
+// address. If that works, a red line says so. A broken header must not stop the Tips pull before payroll, and it must
+// not go unnoticed either. This comes out together with ?key= at the contract step.
+async function schedFetch(url,opts){
+  let u=null;try{u=new URL(url)}catch(e){}
+  if(!u||u.origin!=='https://restaurant-scheduler-hh5e.onrender.com'||u.searchParams.has('key'))throw new Error('bad url');
+  const k=ctAsciiKey(localStorage.getItem('ct_sched_key'));
+  const h=new Headers((opts&&opts.headers)||{});if(k)h.set('x-api-key',k);
+  const o={...(opts||{}),headers:h};
+  const isGet=!o.method||String(o.method).toUpperCase()==='GET';
+  let r=null,err=null;
+  try{r=await fetch(url,o)}catch(e){err=e}
+  if(!k||!isGet||(r&&r.status!==401)){if(err)throw err;return r}
+  const old=new URL(url);old.searchParams.set('key',k);
+  const h2=new Headers(h);h2.delete('x-api-key');
+  let r2;
+  try{r2=await fetch(String(old),{...o,headers:h2})}catch(e2){if(err)throw err;return r}
+  if(r2.ok)schedKeyWarn(u.pathname);
+  return r2;
+}
+function schedKeyWarn(path){
+  try{console.warn('[schedFetch] the x-api-key header did not work for '+path+'; the key went in the address instead');}catch(e){}
+  try{let el=document.getElementById('sched-key-warn');
+    if(!el){el=document.createElement('div');el.id='sched-key-warn';el.title='Click to hide';
+      el.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:10000;background:#7f1d1d;color:#fff;border-radius:10px;padding:10px 14px;font:600 13px/1.35 system-ui,-apple-system,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);cursor:pointer';
+      el.onclick=()=>el.remove();document.body.appendChild(el)}
+    el.textContent='⚠ Staff app ('+path+'): the new way of sending the Schedule key did not work, so it used the old way. Everything still loaded. Please tell Jarvis.';
+  }catch(e){}
+}
 // Hand off to the one key form. This was its own prompt(), which iPad Safari silently discards
 // pastes into — and it stored the raw value, so an autocapitalised or smart-dashed key became a
 // 401 that looked like a wrong key. One form, one normaliser, one place to fix it next time.
@@ -2312,8 +2348,8 @@ function setReplyStatus(text,kind){const el=document.getElementById('mail-reply-
 // proven path the Reservations tab uses. Per-account access token vended by the scheduler. ──────
 function mailAcctObj(){return (mailx.accts||[]).find(a=>a.id===mailx.acct)||{};}
 async function gmailAccessToken(email){
-  const acctQ=email==='angelisreservations1478@gmail.com'?'':('account='+encodeURIComponent(email)+'&');
-  const r=await fetch(GMAIL_TOKEN_ENDPOINT+'?'+acctQ+'key='+encodeURIComponent(GMAIL_BACKEND_KEY()));
+  const acctQ=email==='angelisreservations1478@gmail.com'?'':('?account='+encodeURIComponent(email));
+  const r=await schedFetch(GMAIL_TOKEN_ENDPOINT+acctQ);
   if(r.status===404){const e=new Error('not_connected');e.notConnected=true;throw e;}
   if(!r.ok)throw new Error('token '+r.status);
   const d=await r.json();if(!d.access_token)throw new Error('no access token');return d.access_token;
@@ -4611,7 +4647,7 @@ function wedDefaultItems(){const it=[];let n=1;
 // ── schedule-app feed ──
 function wedFeedCache(){try{return JSON.parse(localStorage.getItem('ct_wed_feed')||'null')}catch(e){return null}}
 async function wedFetchFeed(){if(wed.loading)return;wed.loading=true;wed.feedErr=null;
-  try{const r=await fetch(WED_FEED+'?key='+encodeURIComponent(GMAIL_BACKEND_KEY()));
+  try{const r=await schedFetch(WED_FEED);
     const d=await r.json();
     if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
     wed.feed=d;try{localStorage.setItem('ct_wed_feed',JSON.stringify({at:Date.now(),today:d.today,events:d.events}))}catch(e){}
@@ -4775,7 +4811,7 @@ async function wedTsLoad(fe){
   const key='ts'+fe.id;
   wed.tsRes={key,loading:true,err:null,data:null};paintWedTs();
   try{
-    const r=await fetch(WED_TS_FEED+'?date='+encodeURIComponent(fe.date)+'&key='+encodeURIComponent(GMAIL_BACKEND_KEY()));
+    const r=await schedFetch(WED_TS_FEED+'?date='+encodeURIComponent(fe.date));
     const d=await r.json();
     if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
     if(!wed.tsRes||wed.tsRes.key!==key)return;
@@ -4833,7 +4869,7 @@ async function wedSchedLoad(fe){
   const key='ev'+fe.id;
   wed.schedRes={key,loading:true,staff:[],reserves:[],max:fe.maxSignups,err:null};paintWedSched();
   try{
-    const r=await fetch(WED_FEED+'?event='+encodeURIComponent(fe.id)+'&key='+encodeURIComponent(GMAIL_BACKEND_KEY()));
+    const r=await schedFetch(WED_FEED+'?event='+encodeURIComponent(fe.id));
     const d=await r.json();
     if(!r.ok)throw new Error(d.error||'schedule error');
     if(!wed.schedRes||wed.schedRes.key!==key)return;
@@ -6906,7 +6942,7 @@ async function tipsImportTimesheet(input){
     // split at all, no matter how good the PDF was.
     let log=[],logErr=null;
     try{
-      const r=await fetch(TIPS_LOG_URL+'?key='+encodeURIComponent(TIPS_LOG_KEY()));
+      const r=await schedFetch(TIPS_LOG_URL);
       const d=await r.json();
       if(!r.ok||d.error)logErr=d.error||('the tip-out log answered '+r.status);
       log=d.log||[];
@@ -7014,7 +7050,7 @@ async function tipsPullFromPos(){
   // The busser split for the nights the MINI did (source:'pos' in the tip-out log). MICROS
   // nights already in the period are left exactly as they are.
   let log=[],logErr=null;
-  try{const lr=await fetch(TIPS_LOG_URL+'?key='+encodeURIComponent(TIPS_LOG_KEY()));const d=await lr.json();if(!lr.ok||d.error)logErr=d.error||('the tip-out log answered '+lr.status);log=d.log||[];}
+  try{const lr=await schedFetch(TIPS_LOG_URL);const d=await lr.json();if(!lr.ok||d.error)logErr=d.error||('the tip-out log answered '+lr.status);log=d.log||[];}
   catch(e){logErr=(e&&e.message)||String(e);}
   const inPeriod={};tipDays().forEach(d=>inPeriod[tipDayLabel(d)]=true);
   const ps=logErr?{byDay:{},posNights:[]}:tipsComputeBusserSplit([],log,inPeriod,nameFor);
@@ -7271,7 +7307,7 @@ async function tipsPullWeddingHours(auto){
   if(!auto)tipsSetStatus('Pulling wedding hours…','var(--text-dim)');
   const from=tipISO(tipsState.start), to=tipISO(tipsState.end);
   let people=[];
-  try{const r=await fetch(EVENTS_HOURS_URL+'?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to)+'&key='+encodeURIComponent(TIPS_LOG_KEY()));const d=await r.json();people=d.people||[];}
+  try{const r=await schedFetch(EVENTS_HOURS_URL+'?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));const d=await r.json();people=d.people||[];}
   catch(e){if(!auto)tipsSetStatus('⚠ could not reach wedding hours','#f87171');return;}
   if(g!==tipsGen)return;
   if(!tipsState.hours)tipsState.hours={};
@@ -7728,7 +7764,7 @@ async function tipsPull(auto){
   const g=tipsGen;   // if the period changes mid-pull, don't write these cells into the new one
   if(!auto)tipsSetStatus('Pulling tip-outs…','var(--text-dim)');
   let log=[];
-  try{const r=await fetch(TIPS_LOG_URL+'?key='+encodeURIComponent(TIPS_LOG_KEY()));const d=await r.json();log=d.log||[];}catch(e){if(!auto)tipsSetStatus('⚠ could not reach tip-out log','#f87171');return;}
+  try{const r=await schedFetch(TIPS_LOG_URL);const d=await r.json();log=d.log||[];}catch(e){if(!auto)tipsSetStatus('⚠ could not reach tip-out log','#f87171');return;}
   if(g!==tipsGen)return;
   const inPeriod={};tipDays().forEach(d=>inPeriod[tipDayLabel(d)]=true);
   // collapse to one entry per date (prefer finalized over draft, newest)
@@ -7832,7 +7868,7 @@ async function tipsPullWeddings(auto){
   if(!auto)tipsSetStatus('Pulling wedding tips…','var(--text-dim)');
   const from=tipISO(tipsState.start), to=tipISO(tipsState.end);
   let events=[];
-  try{const r=await fetch(EVENTS_TIPS_URL+'?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to)+'&key='+encodeURIComponent(TIPS_LOG_KEY()));const d=await r.json();events=d.events||[];}
+  try{const r=await schedFetch(EVENTS_TIPS_URL+'?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));const d=await r.json();events=d.events||[];}
   catch(e){tipsSetStatus('⚠ could not reach wedding tips','#f87171');return;}
   if(g!==tipsGen)return;   // period changed mid-pull — abort
   const inPeriod={};tipDays().forEach(d=>inPeriod[tipDayLabel(d)]=true);
@@ -7948,7 +7984,7 @@ async function tsFetchWeddingRows(){
   const days=tipDays().map(d=>tipISO(d));
   const all=await Promise.all(days.map(async ds=>{
     try{
-      const r=await fetch(WED_TS_FEED+'?date='+encodeURIComponent(ds)+'&key='+encodeURIComponent(key));
+      const r=await schedFetch(WED_TS_FEED+'?date='+encodeURIComponent(ds));
       if(!r.ok)return [];
       const d=await r.json();
       return (d.rows||d.entries||[]).map(x=>({name:x.name,section:x.section,inTime:x.inTime,outTime:x.outTime,date:ds}));
@@ -21628,7 +21664,7 @@ async function agendaLoad(force){
   const t0=Date.now();
   const [o,f]=await Promise.all([
     fetch(AG_ORDERS_API,{headers:ordersReadHeaders()}).then(r=>r.ok?r.json():null).catch(()=>null),
-    fetch(WED_FEED+'?key='+encodeURIComponent(GMAIL_BACKEND_KEY())).then(r=>r.ok?r.json():null).catch(()=>null)
+    schedFetch(WED_FEED).then(r=>r.ok?r.json():null).catch(()=>null)
   ]);
   if(o){ag.orders=o;rqGoneSeen(o,t0)} if(f)ag.feed=f;
   ag.err=((!o&&!ag.orders)||(!f&&!ag.feed))?'a calendar feed is offline':null;

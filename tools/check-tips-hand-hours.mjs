@@ -61,7 +61,7 @@ function world({ people = {}, aliases = {}, cells = {}, hours = {}, empIds = {},
     function confirm(m){ctx.calls.confirms.push(m);return ${JSON.stringify(confirmAnswer)};}
     function tipsSaveSoon(){ctx.calls.saves++;} function tipsSaveHoursSoon(){ctx.calls.saves++;} function tipsSaveMoves(){ctx.calls.moveSaves++;}
     function tipsRerender(){} function tipsSetStatus(){} function tipCellClearHighlight(){} function tipCellEditorEl(){return ctx.popup=ctx.popup||{style:{},querySelector(){return null;}};}
-    const setTimeout=()=>{};let fetchImpl=null;const fetch=(...a)=>fetchImpl(...a);const EVENTS_HOURS_URL='x';const TIPS_LOG_KEY=()=>'k';let tipsGen=1;
+    const setTimeout=()=>{};let fetchImpl=null;const fetch=(...a)=>fetchImpl(...a);const schedFetch=(...a)=>fetch(...a);const EVENTS_HOURS_URL='x';const TIPS_LOG_KEY=()=>'k';let tipsGen=1;
     const window={innerWidth:1000,innerHeight:800};
     const esc=(s)=>(s||'').toString();
     const staffDisplayMark=()=>'';const staffFlagHTML=()=>'';const tipsToggleHTML=()=>'';const tipsImportBtnHTML=()=>'';const tipsPosBtnHTML=()=>'';const tipsCsvBtnHTML=()=>'';const tsChecksHTML=()=>'';
