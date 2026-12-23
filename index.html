@@ -12590,7 +12590,11 @@ async function posLoadReports(){
   // Watch Tower running ON the mini with ct_pos_srv set to the :8443 tailnet address gets
   // connection-refused every time, while the same setting is correct on the laptop. Falling back
   // to localhost costs one 1.2s probe and only when the pinned one is already broken.
-  if(!posS.srv){await posFindLocal('srv')}
+  // ONE ANSWER ON SCREEN — the latest one asked for (board wt-report-race). Every load takes a number, and an answer that
+  // comes back after a newer load started is dropped: switching dates quickly let the slower answer land last and show one
+  // range's figures under another range's dates. Only the latest load writes the report, its error, or the spinner's end.
+  const seq=posS.repSeq=(posS.repSeq||0)+1,stale=()=>seq!==posS.repSeq;
+  if(!posS.srv){await posFindLocal('srv');if(stale())return}
   if(!posS.srv){posRedraw();return}
   // Older than three months: not asked for (Angeli's Records on the mini's Desktop has it).
   if(posRange().from<posRepEarliest()){posS.rep={tooOld:true};posS.repErr='';posS.repBusy=false;posRedraw();return}
@@ -12601,6 +12605,7 @@ async function posLoadReports(){
     // the other down: each comes back as {ok,body} or {ok:false,why} and the report shows what it has.
     if(posS.repShow==='takeout'){
       const [toGo,cat]=await Promise.all([posPickupToGo(q),posCatPickupLoad(q)]);
+      if(stale())return;
       posS.rep={takeout:toGo,catPickup:cat};
       posS.repBusy=false;posRedraw();return;
     }
@@ -12620,6 +12625,7 @@ async function posLoadReports(){
       // A part the report can do without that REFUSED keeps the reason it gave, so that part can say why it is missing.
       // (A 404 stays a plain null: a mini that hasn't learned that report yet.)
       if(res&&!res.ok&&res.status!==404)why[k]=String((res.body&&res.body.error)||('error '+res.status));}));
+    if(stale())return;
     posS.rep={sales:got.sales||null,items:got.items||null,voids:got.voids||null,
               payouts:got.payouts!==undefined?got.payouts:null,nights:got.nights!==undefined?got.nights:null,
               labor:got.labor!==undefined?got.labor:null,
@@ -12629,7 +12635,7 @@ async function posLoadReports(){
               takeout:got.takeout!==undefined?got.takeout:null,
               accountant:got.accountant!==undefined?got.accountant:null,
               salesdetail:got.salesdetail!==undefined?got.salesdetail:null,why};
-  }catch(e){posS.rep=null;posS.repErr=String(e&&e.message||e)}
+  }catch(e){if(stale())return;posS.rep=null;posS.repErr=String(e&&e.message||e)}
   posS.repBusy=false;posRedraw();
 }
 // Nights in a range, both ends counted (noon to noon, so a clock change can't shave one off).
