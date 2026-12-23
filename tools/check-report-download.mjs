@@ -17,6 +17,8 @@ const braceOf = (s, from) => { const i = s.indexOf(from); if (i < 0) return ''; 
 const lineOf = (s, from) => { const i = s.indexOf(from); return i < 0 ? '' : s.slice(i, s.indexOf('\n', i)); };
 const a0 = src.indexOf('function posRangeDefault()'), b0 = src.indexOf('function posReportsHTML()', a0);
 const PAGE = [lineOf(src, 'function ordersReadHeaders(){'), braceOf(src, 'function esc(s){'), lineOf(src, 'const posMoney='), braceOf(src, 'function posBtn(c){'), lineOf(src, "const posCardCss='"), braceOf(src, 'function posStat(label,value,sub,click,on){'),
+  // Pickup tips' delivery section reads each driver's name off the order list the Dashboard's own way:
+  lineOf(src, "const CATERING_ORDERS_API='"), 'var rqNameMine={};', braceOf(src, 'function rqNameSaved(o,id){'),
   src.slice(a0, b0), braceOf(src, 'function posReportsHTML(){')].join('\n');
 
 // ── one made-up answer per thing a report asks the mini for ───────────────────────────────────────────────────────
@@ -43,7 +45,13 @@ const ANS = {
 };
 // Pickup tips' catering line comes from the catering server's feed (catering-feed.js v1), not the mini
 const feedDay = (day, pOrders, pTips, dOrders = 1, dTips = 999) => ({ day, orders: pOrders + dOrders, tip_cents: pTips + dTips, pickup: { orders: pOrders, tip_cents: pTips }, delivery: { orders: dOrders, tip_cents: dTips } });
-const CAT_FEED = { v: 1, from: '2026-11-01', to: '2026-11-30', capped: false, basis: 'day_out', generated_at: 1766000000000, orders: [], flags: [], left_out: { test: 0, party: 0 },
+// The orders behind those nights (made-up ids): a delivery each night ($9.99) and the three pickups. The order list
+// (asked only for the drivers' names) has one driver typed, one not, and the Nov 7 delivery not paid yet.
+const fo = (id, day_out, kind, tip_cents, status = 'paid') => ({ id, source: 'form', day_out, kind, status, tip_cents });
+const CAT_ORDERS = { '1734000000301': 'Test Driver A', '1734000000302': '' };
+const CAT_FEED = { v: 1, from: '2026-11-01', to: '2026-11-30', capped: false, basis: 'day_out', generated_at: 1766000000000, flags: [], left_out: { test: 0, party: 0 },
+  orders: [fo('1734000000301', '2026-11-06', 'delivery', 999), fo('1734000000311', '2026-11-06', 'pickup', 1500), fo('1734000000302', '2026-11-07', 'delivery', 999, 'unpaid'),
+    fo('1734000000312', '2026-11-07', 'pickup', 1000), fo('1734000000313', '2026-11-07', 'pickup', 1250)],
   days: [feedDay('2026-11-06', 1, 1500), feedDay('2026-11-07', 2, 2250)], totals: { orders: 5, tip_cents: 5748, pickup: { orders: 3, tip_cents: 3750 }, delivery: { orders: 2, tip_cents: 1998 } } };
 function make(range = { from: '2026-11-01', to: '2026-11-30', days: null, label: 'November' }, winOpen = true, answers = ANS) {
   const asked = [], opened = [], files = [], alerts = [], printed = [], order = [];
@@ -51,7 +59,9 @@ function make(range = { from: '2026-11-01', to: '2026-11-30', days: null, label:
   const env = {
     posSrv: async (u) => { asked.push(u); const k = Object.keys(answers).find((k) => u.startsWith(PATHS[k] + '?'));
       return k ? { ok: true, status: 200, body: clone(answers[k]) } : { ok: false, status: 404, body: { error: 'not found' } }; },
-    fetch: async (u) => { if (!/\/api\/reports\/catering-feed\?/.test(String(u))) throw new Error('nothing else is fetched'); const b = clone(CAT_FEED); return { ok: true, status: 200, json: async () => b }; },
+    fetch: async (u) => { const list = String(u) === 'https://order.angeliscatering.com/api/orders';
+      if (!list && !/\/api\/reports\/catering-feed\?/.test(String(u))) throw new Error('nothing else is fetched');
+      const b = list ? Object.entries(CAT_ORDERS).map(([id, deliveryDriver]) => ({ id, deliveryDriver })) : clone(CAT_FEED); return { ok: true, status: 200, json: async () => b }; },
     localStorage: { getItem: () => null, setItem() {} },
     window: { open: (...x) => { order.push('open'); opened.push(x); return winOpen ? win : null; } },
     alert: (m) => alerts.push(m), setTimeout: (f) => f(),
@@ -122,9 +132,14 @@ ok('…a comma and quotes inside an item name stay in its one cell', has('menu',
 ok('⛔ …an item named like a formula arrives as text (a \' in front), never as a formula', has('menu', ['3', `'=HYPERLINK("http://x","Test Salad")`, '$36.00', '$12.00', '10.5%']), CSVS.menu);
 ok('Every check: chk · where · server · guests · net · total · paid · tip, an open one OPEN', has('checks', ['101', 'Table 4', 'Test Server A', '2', '$54.00', '$58.86', 'card', '$10.00']) && has('checks', ['102', 'Bar', 'Test Server B', '1', '$12.00', '$13.08', 'OPEN', '—']), CSVS.checks);
 ok('Nightly cash count: a one-night range still reads as a header row and a night row', has('nights', ['NIGHT', 'CASH SALES', 'PAID OUT', 'TIP-OUT', 'IN THE DRAWER']) && has('nights', ['2026-11-06', '$761.47', '$120.30', '$40.00', '$1863.62']), CSVS.nights);
-ok('Pickup tips: the stat tiles as label · figure · note, then a row a night (to-go · catering · total) and the total',
-  has('takeout', ['To-go', '$26.00', 'nobody’s tips · stays in the drawer · 6 checks']) && has('takeout', ['NIGHT', 'TO-GO', 'CATERING', 'TOTAL'])
-  && has('takeout', ['Fri, Nov 6', '$19.00', '$15.00', '$34.00']) && has('takeout', ['Total', '$26.00', '$37.50', '$63.50']), CSVS.takeout);
+ok('Pickup tips: the stat tiles as label · figure · note, then a row a night (to-go sales · to-go · catering · tips total) and the total',
+  has('takeout', ['To-go', '$26.00', 'nobody’s tips · stays in the drawer · 6 checks · $219.00 in to-go sales']) && has('takeout', ['NIGHT', 'TO-GO SALES', 'TO-GO TIPS', 'CATERING TIPS', 'TIPS TOTAL'])
+  && has('takeout', ['Fri, Nov 6', '$158.00', '$19.00', '$15.00', '$34.00']) && has('takeout', ['Total', '$219.00', '$26.00', '$37.50', '$63.50']), CSVS.takeout);
+ok('…then the catering DELIVERY tips apart, below it: its stat, a row a night (deliveries · tips), a row a driver (“· 1 not paid yet” in that driver’s cell, not a cell of its own) and their totals',
+  has('takeout', ['Delivery tips', '$19.98', 'to the drivers · 2 deliveries']) && has('takeout', ['NIGHT', 'DELIVERIES', 'TIPS']) && has('takeout', ['Fri, Nov 6', '1', '$9.99'])
+  && has('takeout', ['DRIVER', 'DELIVERIES', 'TIPS']) && has('takeout', ['Test Driver A', '1', '$9.99']) && has('takeout', ['no driver entered · 1 not paid yet', '1', '$9.99'])
+  && (CSVS.takeout || []).filter((l) => JSON.stringify(splitCsv(l)) === JSON.stringify(['Total', '2', '$19.98'])).length === 2
+  && !(CSVS.takeout || []).some((l) => /don’t add up/.test(l)), CSVS.takeout);
 ok('Voids: amount · what (— why) · who', has('voids', ['$16.50', 'Test Calamari — sent back', 'Test Manager']), CSVS.voids);
 ok('Balancing: the sheet’s lines as label · amount', has('balancing', ['Counted − should be', '$673.73']) && has('balancing', ['Tip-out owed', '$673.73']), CSVS.balancing);
 ok('Accountant: its lines as label · count · amount, a negative one a number a spreadsheet adds (-, not the screen’s −)',

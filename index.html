@@ -12588,8 +12588,12 @@ async function posLoadReports(){
     // PICKUP TIPS has TWO sources (the mini's to-go tips + the catering server's pickup tips), and neither may take
     // the other down: each comes back as {ok,body} or {ok:false,why} and the report shows what it has.
     if(posS.repShow==='takeout'){
-      const [toGo,cat]=await Promise.all([posPickupToGo(q),posCatPickupLoad(q)]);
-      posS.rep={takeout:toGo,catPickup:cat};
+      const [toGo,feed]=await Promise.all([posPickupToGo(q),posCatFeedLoad(q)]);
+      // The SAME answer gives both catering lines; the order list is asked only for the drivers' names, and only
+      // when the range has deliveries.
+      const deliv=posCatDeliveryOf(feed);
+      const drivers=deliv.ok&&deliv.body.orders.length?await posCatDriversLoad(deliv.body.orders.map(o=>o.id)):null;
+      posS.rep={takeout:toGo,catPickup:posCatPickupOf(feed),catDelivery:deliv,catDrivers:drivers};
       posS.repBusy=false;posRedraw();return;
     }
     // ONLY what this report needs. Loading all six to show one was six round trips for
@@ -12947,8 +12951,15 @@ function posRepPayouts(r){
 //                    the catering pickup line from this feed"): GET /api/reports/catering-feed?from&to → its days[].pickup
 //                    {orders,tip_cents}, night by night by the day the food goes out (day_out), paid or not yet. Website
 //                    card orders and staff-form orders alike (a form order paid in cash has its tip in that cash).
-//                    Catering DELIVERY tips are never here: they go to the drivers as direct tips (days[].delivery).
+//                    Catering DELIVERY tips are never in it: they go to the drivers as direct tips (days[].delivery).
 //                    The feed's flags (orders it won't guess about) are listed when they could be pickups, never counted.
+//   TO-GO SALES      the mini's nights[].sales_cents, in a column of their own (Vinny 12/03: takeout sales + tips each
+//                    night). Sales, not tips: never added to any tip figure.
+// CATERING DELIVERY TIPS (Jarvis 12/22) are shown APART, below the pickup table: paid to the drivers on payroll, never
+// in the Pickup tips total, the to-go line or any drawer figure. Night by night from the same feed answer
+// (days[].delivery), and driver by driver: the feed's delivery orders joined, by order id, to the name typed next to
+// each delivery on the Dashboard (rqNameSaved — read from the order list here in the Tower; names are never in the
+// feed or the public pages).
 // A LEDGER only: nothing is pulled from the drawer, and nothing here feeds Tips/Hours or payroll.
 // ⛔ BLANK IS NOT ZERO. A line that can't be read shows as UNAVAILABLE, never $0.00, and then there is no combined
 // total. A total missing half its money must never pass for the whole.
@@ -12983,21 +12994,100 @@ function posCatPickupFromFeed(b){
     totals:t&&Number.isInteger(t.tip_cents)?{tips_cents:t.tip_cents,orders:t.orders}:null,
     flags:(Array.isArray(b.flags)?b.flags:[]).filter(f=>f&&f.kind!=='delivery')};   // a delivery's flag can't touch pickup tips
 }
-async function posCatPickupLoad(q){
+// The feed, asked once: {ok,body} with its whole answer, or {ok:false,why}. Both catering lines are read out of it.
+async function posCatFeedLoad(q){
   try{
     const r=await fetch(CAT_FEED_API+q,{headers:ordersReadHeaders(),cache:'no-store'});
     let body=null;try{body=await r.json()}catch(e){}
-    const line=r.ok?posCatPickupFromFeed(body):null;
-    if(r.ok)return line&&posPickupNights(line,'orders')?{ok:true,body:line}:{ok:false,why:'the catering server’s answer had no nights in it'};
+    if(r.ok)return {ok:true,body};
     if(r.status===401)return {ok:false,why:'this computer has no Sync key for it (Settings → Access keys)'};
     if(r.status===404)return {ok:false,why:'it appears here once the catering server is updated'};
     return {ok:false,why:(body&&body.error)||('the catering server said '+r.status)};
   }catch(e){return {ok:false,why:'the catering server didn’t answer'}}
 }
+function posCatPickupOf(feed){
+  if(!feed||!feed.ok)return feed||{ok:false,why:'not loaded'};
+  const line=posCatPickupFromFeed(feed.body);
+  return line&&posPickupNights(line,'orders')?{ok:true,body:line}:{ok:false,why:'the catering server’s answer had no nights in it'};
+}
+async function posCatPickupLoad(q){return posCatPickupOf(await posCatFeedLoad(q))}
+// The feed's answer → the catering DELIVERY line: days[].delivery night by night, and the delivery orders the days add
+// up (orders[] kind 'delivery', not canceled) for the drivers' table. Anything that isn't the v1 shape is no answer.
+function posCatDeliveryFromFeed(b){
+  if(!b||b.v!==1||!Array.isArray(b.days)||!Array.isArray(b.orders))return null;
+  const nights=[],orders=[];
+  for(const d of b.days){
+    const x=d&&d.delivery;
+    if(!d||typeof d.day!=='string'||!x||!Number.isInteger(x.tip_cents)||!Number.isInteger(x.orders))return null;
+    if(x.orders||x.tip_cents)nights.push({day:d.day,tips_cents:x.tip_cents,orders:x.orders});   // a pickups-only night isn't a delivery night
+  }
+  for(const o of b.orders){
+    if(!o||o.kind!=='delivery'||o.status==='canceled')continue;   // a canceled order is never in a day, so never here
+    if(typeof o.id!=='string'||typeof o.day_out!=='string'||!Number.isInteger(o.tip_cents))return null;
+    orders.push({id:o.id,day:o.day_out,tips_cents:o.tip_cents,unpaid:o.status!=='paid'});
+  }
+  return {from:b.from,to:b.to,capped:b.capped===true,nights,orders,flags:(Array.isArray(b.flags)?b.flags:[]).filter(f=>f&&f.kind==='delivery')};
+}
+function posCatDeliveryOf(feed){
+  if(!feed||!feed.ok)return feed||{ok:false,why:'not loaded'};
+  const line=posCatDeliveryFromFeed(feed.body);
+  return line?{ok:true,body:line}:{ok:false,why:'the catering server’s answer had no delivery line in it'};
+}
+// WHO TOOK EACH DELIVERY: the name typed next to it on the Dashboard, saved on the order (deliveryDriver, read the same
+// way the Dashboard reads it: rqNameSaved). From the order list, in the Tower only. {ok,names:{id:name}} | {ok:false,why}.
+async function posCatDriversLoad(ids){
+  try{
+    const r=await fetch(CATERING_ORDERS_API,{headers:ordersReadHeaders(),cache:'no-store'});
+    if(r.status===401)return {ok:false,why:'this computer has no Sync key for the order list (Settings → Access keys)'};
+    if(!r.ok)return {ok:false,why:'the order list said '+r.status};
+    let list=null;try{list=await r.json()}catch(e){}
+    if(!Array.isArray(list))return {ok:false,why:'the order list’s answer had no orders in it'};
+    const want=new Set(ids.map(String)),names={};
+    for(const o of list){const id=o&&String(o.id);if(o&&want.has(id))names[id]=rqNameSaved(o,id)}
+    return {ok:true,names};
+  }catch(e){return {ok:false,why:'the order list didn’t answer'}}
+}
+function posPickupDay(d){const[y,m,dd]=String(d||'').split('-');const x=new Date(+y,+m-1,+dd);
+  return isNaN(x)?String(d||''):x.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}
+const posPickupNote=(t)=>`<div style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ ${t}</div>`;
+// CATERING DELIVERY TIPS — below the pickup table, never in it: paid to the drivers on payroll.
+function posCatDeliveryHTML(r){
+  const dv=(r&&r.catDelivery)||{ok:false,why:'not loaded'},dr=r&&r.catDrivers;
+  const day=posPickupDay,note=posPickupNote;
+  let out=`<div data-sec="delivery" style="margin-top:22px">
+    <div style="font-size:15px;font-weight:800">Catering delivery tips <span style="font-weight:600;color:var(--text-dim);font-size:13px">· paid to the drivers on payroll</span></div>
+    <div style="color:var(--text-dim);font-size:12px;margin:2px 0 10px">Not pickup tips, not in the drawer — by the day the food goes out, paid or not yet.</div>`;
+  if(!dv.ok)return out+note(`Catering delivery tips unavailable: ${esc(dv.why)}`)+'</div>';
+  const N=dv.body.nights,O=dv.body.orders,F=dv.body.flags;
+  if(dv.body.capped)out+=note('The catering server sent the first 92 nights only — pick a shorter range to see the rest.');
+  if(F.length)out+=note(`${F.length} catering deliver${F.length===1?'y':'ies'} not counted — look ${F.length===1?'it':'them'} up: `
+    +F.slice(0,6).map(f=>esc((f.day_out?day(f.day_out)+' · ':'')+(f.reason||'?')+' · '+(f.id||''))).join('; ')+(F.length>6?'; and '+(F.length-6)+' more':''));
+  if(!N.length&&!O.length)return out+posRepEmpty('No catering deliveries in this range.')+'</div>';
+  const nT=N.reduce((s,n)=>s+n.tips_cents,0),nC=N.reduce((s,n)=>s+n.orders,0),oT=O.reduce((s,o)=>s+o.tips_cents,0);
+  if(oT!==nT||O.length!==nC)out+=note(`The deliveries listed (${O.length}, ${posMoney(oT)}) don’t add up to the nights (${nC}, ${posMoney(nT)}) — the nights are the total.`);
+  const head=(a)=>`<div style="display:flex;gap:10px;font-size:11px;color:var(--text-muted);letter-spacing:.5px;padding-bottom:3px">
+      <span style="flex:1;min-width:120px">${a}</span><span style="width:84px;text-align:right">DELIVERIES</span><span style="width:84px;text-align:right">TIPS</span></div>`;
+  const line=(l,n,t,b,sub)=>`<div class="dl-row" style="display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border);font-size:14px;font-variant-numeric:tabular-nums${b?';font-weight:800':''}">
+      <span style="flex:1;min-width:120px${b?'':';font-weight:700'}">${esc(l)}${sub?` <span style="font-weight:400;color:var(--text-dim);font-size:12px">${esc(sub)}</span>`:''}</span>
+      <span style="width:84px;text-align:right">${n}</span><span style="width:84px;text-align:right">${posMoney(t)}</span></div>`;
+  out+=`<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">${posStat('Delivery tips',posMoney(nT),'to the drivers · '+nC+' deliver'+(nC===1?'y':'ies'))}</div>`;
+  out+=`<div style="${posCardCss};margin-bottom:12px">${head('NIGHT')}${N.map(n=>line(day(n.day),n.orders,n.tips_cents)).join('')}${line('Total',nC,nT,true)}</div>`;
+  if(!O.length)return out+'</div>';
+  if(!dr||!dr.ok)return out+note(`Drivers unavailable: ${esc(dr?dr.why:'not loaded')} — the nights above are complete.`)+'</div>';
+  // One row per driver (the same name typed in any case is one driver); a delivery with no name typed is said so.
+  const by=new Map();
+  for(const o of O){
+    const has=Object.prototype.hasOwnProperty.call(dr.names,o.id),nm=has?String(dr.names[o.id]||'').trim():'';
+    const key=!has?'\u0001gone':nm?nm.toLowerCase():'\u0000none',label=!has?'(order no longer in the list)':nm||'no driver entered';
+    if(!by.has(key))by.set(key,{label,n:0,t:0,unpaid:0});
+    const g=by.get(key);g.n++;g.t+=o.tips_cents;if(o.unpaid)g.unpaid++;
+  }
+  const rows=[...by.entries()].sort((a,b)=>{const x=a[0].charCodeAt(0)<2,y=b[0].charCodeAt(0)<2;return x!==y?(x?1:-1):a[0]<b[0]?-1:a[0]>b[0]?1:0}).map(([,g])=>g);
+  return out+`<div style="${posCardCss}">${head('DRIVER')}${rows.map(g=>line(g.label,g.n,g.t,false,g.unpaid?'· '+g.unpaid+' not paid yet':'')).join('')}${line('Total',O.length,oT,true)}</div></div>`;
+}
 function posRepPickupTips(r){
   const tg=(r&&r.takeout)||{ok:false,why:'not loaded'},cp=(r&&r.catPickup)||{ok:false,why:'not loaded'};
-  const day=(d)=>{const[y,m,dd]=String(d||'').split('-');const x=new Date(+y,+m-1,+dd);
-    return isNaN(x)?String(d||''):x.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})};
+  const day=posPickupDay,dl=posCatDeliveryHTML(r);
   const tgN=tg.ok?tg.body.nights:[],cpN=cp.ok?cp.body.nights:[];
   const add=(a,k)=>a.reduce((s,n)=>s+(n[k]||0),0);
   // Each line's total is ITS OWN NIGHTS added up, so the table always adds up; a server whose own total disagrees
@@ -13012,11 +13102,16 @@ function posRepPickupTips(r){
   const cutT=tg.ok&&long&&typeof tg.body.to==='string'&&tg.body.to<rg.to;
   const cutC=cp.ok&&long&&(cp.body.capped===true||(typeof cp.body.to==='string'&&cp.body.to<rg.to));
   const ends=[cutT?tg.body.to:null,cutC?cp.body.to:null].filter(Boolean).sort();
-  const note=(t)=>`<div style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ ${t}</div>`;
+  const note=posPickupNote;
+  // TO-GO SALES (the mini's sales_cents): a column of their own, never added to a tip. Every night whole cents, or none.
+  const salesOk=tg.ok&&tgN.every(n=>Number.isInteger(n.sales_cents)),tgS=salesOk?add(tgN,'sales_cents'):null;
   let warn=ends.length?note(`Only the first 92 nights: ${esc(day(rg.from))} – ${esc(day(ends[0]))}. Pick a shorter range to see the rest.`):'';
   if(!tg.ok)warn+=note(`To-go tips unavailable: ${esc(tg.why)}`);
   if(!cp.ok)warn+=note(`Catering pickup tips unavailable: ${esc(cp.why)}`);
   if(off(tg,tgT))warn+=note(`The mini’s own to-go total (${posMoney(tg.body.totals.tips_cents)}) doesn’t match its nights (${posMoney(tgT)}) — the nights are shown.`);
+  if(tg.ok&&!salesOk)warn+=note('To-go sales unavailable: the mini’s answer had no sales in it — the tips are complete.');
+  if(salesOk&&tg.body.totals&&Number.isInteger(tg.body.totals.sales_cents)&&tg.body.totals.sales_cents!==tgS)
+    warn+=note(`The mini’s own to-go sales total (${posMoney(tg.body.totals.sales_cents)}) doesn’t match its nights (${posMoney(tgS)}) — the nights are shown.`);
   if(off(cp,cpT))warn+=note(`The catering server’s own total (${posMoney(cp.body.totals.tips_cents)}) doesn’t match its nights (${posMoney(cpT)}) — the nights are shown.`);
   // Orders the catering server would not guess about: never in the total, so they are listed to be looked at.
   const flags=cp.ok&&Array.isArray(cp.body.flags)?cp.body.flags:[];
@@ -13025,25 +13120,27 @@ function posRepPickupTips(r){
     +(flags.length>6?'; and '+(flags.length-6)+' more':''));
   const stats=`<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">
     ${posStat('Pickup tips',both?posMoney(all):'—',both?'to-go + catering pickup · tracked here':'needs both lines')}
-    ${posStat('To-go',tg.ok?posMoney(tgT):'unavailable',tg.ok?'nobody’s tips · stays in the drawer · '+add(tgN,'checks')+' checks':'')}
+    ${posStat('To-go',tg.ok?posMoney(tgT):'unavailable',tg.ok?'nobody’s tips · stays in the drawer · '+add(tgN,'checks')+' checks'+(salesOk?' · '+posMoney(tgS)+' in to-go sales':''):'')}
     ${posStat('Catering pickup',cp.ok?posMoney(cpT):'unavailable',cp.ok?'pickup orders, by the day they go out · '+add(cpN,'orders')+' orders':'')}
   </div>`;
   const days=[...new Set([...tgN.map(n=>n.day),...cpN.map(n=>n.day)])].sort();
-  if(!days.length)return warn+stats+(tg.ok||cp.ok?posRepEmpty('No pickup tips in this range.'):'');
-  const tgD={},cpD={};tgN.forEach(n=>{tgD[n.day]=(tgD[n.day]||0)+n.tips_cents});cpN.forEach(n=>{cpD[n.day]=(cpD[n.day]||0)+n.tips_cents});
+  if(!days.length)return warn+stats+(tg.ok||cp.ok?posRepEmpty('No pickup tips in this range.'):'')+dl;
+  const tgD={},cpD={},sD={};tgN.forEach(n=>{tgD[n.day]=(tgD[n.day]||0)+n.tips_cents;if(salesOk)sD[n.day]=(sD[n.day]||0)+n.sales_cents});cpN.forEach(n=>{cpD[n.day]=(cpD[n.day]||0)+n.tips_cents});
   // A line that answered and has no tips that night IS $0.00; a line that didn't answer is "—".
-  const row=(l,t,c,sum,b)=>`<div style="display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border);font-size:14px;font-variant-numeric:tabular-nums${b?';font-weight:800':''}">
+  const row=(l,sa,t,c,sum,b)=>`<div style="display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border);font-size:14px;font-variant-numeric:tabular-nums${b?';font-weight:800':''}">
       <span style="flex:1;min-width:96px${b?'':';font-weight:700'}">${esc(l)}</span>
+      <span style="width:96px;text-align:right;color:var(--text-dim)">${posMoney(sa)}</span>
       <span style="width:84px;text-align:right">${posMoney(t)}</span>
       <span style="width:84px;text-align:right">${posMoney(c)}</span>
       <span style="width:84px;text-align:right;font-weight:800">${posMoney(sum)}</span></div>`;
-  return warn+stats+`<div style="${posCardCss}">
+  // Sales sit in their own column, dimmed, and never in TIPS TOTAL. The card scrolls sideways on a phone, never the page.
+  return warn+stats+`<div style="${posCardCss};overflow-x:auto"><div style="min-width:440px">
     <div style="display:flex;gap:10px;font-size:11px;color:var(--text-muted);letter-spacing:.5px;padding-bottom:3px">
-      <span style="flex:1;min-width:96px">NIGHT</span><span style="width:84px;text-align:right">TO-GO</span>
-      <span style="width:84px;text-align:right">CATERING</span><span style="width:84px;text-align:right">TOTAL</span></div>
-    ${days.map(d=>{const t=tg.ok?(tgD[d]||0):null,c=cp.ok?(cpD[d]||0):null;return row(day(d),t,c,both?t+c:null)}).join('')}
-    ${row('Total',tgT,cpT,all,true)}
-  </div>`;
+      <span style="flex:1;min-width:96px">NIGHT</span><span style="width:96px;text-align:right">TO-GO SALES</span><span style="width:84px;text-align:right">TO-GO TIPS</span>
+      <span style="width:84px;text-align:right">CATERING TIPS</span><span style="width:84px;text-align:right">TIPS TOTAL</span></div>
+    ${days.map(d=>{const t=tg.ok?(tgD[d]||0):null,c=cp.ok?(cpD[d]||0):null;return row(day(d),salesOk?(sD[d]||0):null,t,c,both?t+c:null)}).join('')}
+    ${row('Total',tgS,tgT,cpT,all,true)}
+  </div></div>`+dl;
 }
 
 function posRepNights(r){
