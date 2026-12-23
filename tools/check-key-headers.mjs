@@ -77,6 +77,23 @@ console.log('\nA2. a saved key that can\'t go in a header reads as NO key: the t
   const r = await run(() => new Function('MAIL_BASE', 'localStorage', 'fetch', 'Headers', AK + '\n' + MK + '\n' + MF + '\nreturn mailFetch;')(BASE, ls, R.f, Headers)('/mail/list?acct=a1'));
   ok('⭐ the Email tab with a "…" key saved: no TypeError; it asks without a key and gets "unauth" (the key prompt), as the old address did',
     r.err === 'unauth' && R.rec.length === 1 && hdr(R.rec[0].o, 'x-mail-token') === null, { err: r.err, sent: R.rec.length });
+  // (Jarvis, H7 LOW 2 for ct_mail_key) the connect card says WHY when the saved key can't be sent, instead of asking for
+  // the key as if none were saved; it never shows the key
+  { const MH = brace('function mailHTML(){'), MR = line('function mailKeyRefused(){');
+    ok('(the Email tab\'s connect card and mailKeyRefused are where this check expects them)', !!MH && !!MR);
+    const card = (v, accts) => { put(v); try { return new Function('localStorage', 'mailx', 'esc', AK + '\n' + MK + '\n' + MR + '\n' + MH + '\nreturn mailHTML();')(ls, { accts }, (x) => String(x)); } catch (e) { return 'THREW ' + e.message; } };
+    for (const [label, v] of [['iOS "…"', 'ctmail-Ab3…'], ['a Latin-1 letter', 'ctmail-Ab3\u00e9'], ['a space inside (saved before ctNormKey)', 'ctmail-Ab 3'], ['a newline', 'ctmail-Ab3\n']]) {
+      const h = card(v, 'nokey');
+      ok('⭐ a saved key with ' + label + ': the card says the saved key can\'t be sent and offers "Re-enter key", not "Connect your inboxes" — and never shows the key',
+        /The saved Email key can’t be sent/.test(h) && /has a character that can’t be sent/.test(h) && /onclick="setMailKey\(\)">Re-enter key</.test(h) && !/Connect your inboxes/.test(h) && !h.includes(v) && !h.includes('Ab3'), h.slice(0, 300));
+    }
+    for (const [label, v, accts] of [['nothing saved', null, 'nokey'], ['an empty string', '', 'nokey'], ['a real key not loaded yet', 'ctmail-Ab3_x-9.Q', 'nokey']]) {
+      const h = card(v, accts);
+      ok('…' + label + ': "Connect your inboxes", as before', /Connect your inboxes/.test(h) && !/can’t be sent/.test(h), h.slice(0, 200));
+    }
+    const h = card('ctmail-Ab3_x-9.Q', null);
+    ok('…a real key while the inboxes load: the loading line, as before', /Connecting to your inboxes/.test(h) && !/can’t be sent/.test(h), h.slice(0, 200));
+    put('ctmail-Ab3…'); }   // what the checks below were given
   const R2 = recorder(), logged = [];
   const L = new Function('ORDERS_API', 'localStorage', 'fetch', 'console',
     "let liveOrders=null, liveOrdersAt=null, ordersSnapshot=null; const saveOrdersSnapshot=()=>{}, snapshotFresh=()=>false, liveOrdersHTML=()=>'', document={getElementById:()=>null};\n" +

@@ -1956,6 +1956,10 @@ function switchMailFolder(f){if(f===mailx.folder&&!mailx.smart)return;mailx.smar
 // up. A real key is plain printable ASCII, so anything else reads as NO key, and the tab asks for it again.
 function ctAsciiKey(k){return /^[\x21-\x7e]+$/.test(k||'')?k:''}
 function mailKey(){return ctAsciiKey(localStorage.getItem('ct_mail_key'))}
+// A saved Email key that a header can't carry (an iPhone "…", an accented letter: ctNormKey already fixes dashes, curly
+// quotes and spaces) is never sent. The Email tab's connect card says so, instead of asking for the key as if none were
+// saved (Jarvis, H7 LOW 2 for ct_mail_key). It never shows the key.
+function mailKeyRefused(){const raw=localStorage.getItem('ct_mail_key')||'';return !!raw&&!ctAsciiKey(raw)}
 // ⛔ H7 step 1 (Jarvis 12/23): the staff scheduler's feeds (Gmail token, banquet, time sheet, tip-out log, event hours
 // and tips) get the Schedule key as x-api-key, never in the address: an address is kept in browser history and in the
 // server's request logs. Transport only: the same key, and the scheduler takes both forms until the drain step. As with
@@ -2539,7 +2543,9 @@ async function mailSendReply(){
 function mailTime(iso){try{const d=new Date(iso);const now=new Date();if(d.toDateString()===now.toDateString())return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});return d.toLocaleDateString([],{month:'short',day:'numeric'});}catch(e){return ''}}
 function mailFullDate(iso){try{return new Date(iso).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}catch(e){return String(iso||'')}}
 function mailHTML(){
-  if(!mailKey()||mailx.accts==='nokey')return `<div class="gmail-signin"><div class="gmail-signin-card"><div class="gs-ico">📧</div><h2>Connect your inboxes</h2><p>Enter the Email access key once to read and reply to all your catering inboxes right here.</p><button class="signin-btn" onclick="setMailKey()">Enter access key</button></div></div>`;
+  if(!mailKey()||mailx.accts==='nokey')return mailKeyRefused()
+    ?`<div class="gmail-signin"><div class="gmail-signin-card"><div class="gs-ico">🔑</div><h2>The saved Email key can’t be sent</h2><p>The Email key saved on this device has a character that can’t be sent (like an iPhone “…” or an accented letter), so it was not sent. Re-enter it, typed plainly.</p><button class="signin-btn" onclick="setMailKey()">Re-enter key</button></div></div>`
+    :`<div class="gmail-signin"><div class="gmail-signin-card"><div class="gs-ico">📧</div><h2>Connect your inboxes</h2><p>Enter the Email access key once to read and reply to all your catering inboxes right here.</p><button class="signin-btn" onclick="setMailKey()">Enter access key</button></div></div>`;
   if(mailx.accts==='badkey')return `<div class="gmail-signin"><div class="gmail-signin-card"><div class="gs-ico">🔒</div><h2>Access key rejected</h2><p>The backend didn't accept that key. Check the MAIL_TOKEN value in Render.</p><button class="signin-btn" onclick="setMailKey()">Re-enter key</button></div></div>`;
   if(mailx.accts==='error')return `<div class="gmail-signin"><div class="gmail-signin-card"><div class="gs-ico">⚠️</div><h2>Couldn't reach the mail bridge</h2><p>${esc(mailx.error||'')}</p><button class="signin-btn" onclick="loadMailAccounts()">Retry</button></div></div>`;
   if(mailx.accts===null)return `<div class="mail-wrap"><div class="gmail-loading">Connecting to your inboxes…</div></div>`;
