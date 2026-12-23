@@ -33,13 +33,17 @@ function pageOf(s) {
     s.slice(a, b), braceOf(s, 'function posReportsHTML(){')].join('\n');
 }
 const PAGE = pageOf(src);
+// THE CLOCK: the page's reports only reach back three months (from the 1st, three months back — check-three-months.mjs),
+// so this check runs on a fixed day, Dec 22 2026, 3 PM: its November dates are inside that window for good.
+const NOW = new Date(2026, 11, 22, 15, 0, 0).getTime();
+class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } }
 function make(reply, range = { from: '2026-11-01', to: '2026-11-30', days: null, label: 'November' }, winOpen = true, page = PAGE) {
   const asked = [], opened = [], files = [], alerts = [], printed = [];
   const win = { document: { html: '', write(h) { this.html += h; }, close() {} }, print() { printed.push(1); } };
   const env = {
     posSrv: async (u) => { asked.push(u); return reply(u); },
     window: { open: (...x) => { opened.push(x); return winOpen ? win : null; } },
-    alert: (m) => alerts.push(m), setTimeout: (f) => f(),
+    alert: (m) => alerts.push(m), setTimeout: (f) => f(), Date: FakeDate,
     URL: { createObjectURL: (blob) => { files.push(blob); return 'blob:test'; }, revokeObjectURL: () => {} },
     Blob: class { constructor(parts, o) { this.text = parts.join(''); this.type = o && o.type; } },
     document: { createElement: () => ({ style: {}, click() { files[files.length - 1].name = this.download; }, remove() {} }), body: { appendChild() {} } },
@@ -61,14 +65,14 @@ const LABOR = { from: '2026-11-01', to: '2026-11-30', totals: { hours: 310.5, re
   people: [{ emp_id: 1, name: 'Test Server A', hours: 160, regular: 155, ot: 5, pay_cents: 240000, open_shifts: 0, jobs: [] },
            { emp_id: 2, name: 'Test Cook B', hours: 150.5, regular: 145, ot: 5.5, pay_cents: 225000, open_shifts: 0, jobs: [] }] };
 // tonight's business night, worked out the way the page does it (4 AM cutoff)
-const bizToday = () => { const t = new Date(); t.setHours(t.getHours() - 4); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+const bizToday = () => { const t = new FakeDate(); t.setHours(t.getHours() - 4); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
 const replyWith = (sd, sales = SALES, labor = LABOR) => (u) => u.startsWith('/api/reports/sales-detail') ? (typeof sd === 'function' ? sd(u) : J(sd))
   : u.startsWith('/api/reports/sales?') ? (typeof sales === 'function' ? sales(u) : J(sales))
   : u.startsWith('/api/reports/labor?') ? (typeof labor === 'function' ? labor(u) : J(labor))
   : J({ error: 'not found' }, 404);
 const textOf = (h) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ');
 async function run(sd, opts = {}) {
-  const P = make(replyWith(sd, opts.sales === undefined ? SALES : opts.sales, opts.labor === undefined ? LABOR : opts.labor), opts.range, opts.winOpen !== false);
+  const P = make(replyWith(sd, opts.sales === undefined ? SALES : opts.sales, opts.labor === undefined ? LABOR : opts.labor), opts.range, opts.winOpen !== false, opts.page);
   P.w.open('sales'); await new Promise((r) => setTimeout(r, 10));
   const html = P.w.posS.rep ? P.w.POS_REPORT_RENDER.sales(P.w.posS.rep) : '';
   return { ...P, html, text: textOf(html) };
@@ -89,19 +93,27 @@ const m = (c) => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, m
 { const r = await run(FIX);
   ok('Net sales asks the mini for the register’s sales report, sales-detail and labor, with the picked dates — nothing else',
     JSON.stringify(r.asked.slice().sort()) === JSON.stringify(['/api/reports/labor?from=2026-11-01&to=2026-11-30', '/api/reports/sales-detail?from=2026-11-01&to=2026-11-30', '/api/reports/sales?from=2026-11-01&to=2026-11-30']), r.asked); }
-{ const r = await run(FIX, { range: { from: '2025-12-30', to: '2026-12-31', days: null, label: '367' } });
+// THE THREE-MONTH WINDOW (Vinny 12/22, the records plan): "the watch tower will be for current reports, last three months or
+// so. Then anything older than that goes to a organized folder on the minis desktop". Net sales' own 366-night limit stays
+// behind it for the day the window is ever widened: WIDE is this same page with the window at 36 months.
+const WIDE = PAGE.split('const POS_REP_MONTHS_BACK=3;').join('const POS_REP_MONTHS_BACK=36;');
+ok('(the page sets its window in one place — three months — so it can be widened here)', PAGE.split('const POS_REP_MONTHS_BACK=3;').length === 2 && WIDE !== PAGE);
+{ const r = await run(FIX, { range: { from: '2025-12-30', to: '2026-12-31', days: null, label: '367' }, page: WIDE });
   ok('⛔ more than a year (367 nights): asks the mini NOTHING and says so plainly (not "can’t reach the server")', r.asked.length === 0 && /at most a year \(366 nights\)/.test(r.text) && !r.w.posS.repErr, { asked: r.asked, text: r.text.slice(0, 200) });
   ok('…and offers no Download of that message', !/posRepPDF|posRepCSV/.test(r.w.head()) && /Run again/.test(r.w.head()));
-  const y = await run(FIX, { range: { from: '2026-01-01', to: '2026-12-31', days: null, label: '2026' } });
-  ok('⭐ a whole year (Jan 1 – Dec 31, 365 nights) is asked for — the records rule: "i want to be able to go back years"', y.asked.length === 3 && !/at most/.test(y.text), y.asked);
-  const e = await run(FIX, { range: { from: '2025-12-31', to: '2026-12-31', days: null, label: '366' } });
+  const y = await run(FIX, { range: { from: '2026-01-01', to: '2026-12-31', days: null, label: '2026' }, page: WIDE });
+  ok('…a whole year (Jan 1 – Dec 31, 365 nights) is asked for, once the window reaches back that far', y.asked.length === 3 && !/at most/.test(y.text), y.asked);
+  const e = await run(FIX, { range: { from: '2025-12-31', to: '2026-12-31', days: null, label: '366' }, page: WIDE });
   ok('…366 nights exactly (Dec 31 – Dec 31, a leap year’s worth) is asked for', e.asked.length === 3, e.asked);
   const g = await run(FIX, { range: { from: '2026-11-01', to: '2026-11-01', days: 1, label: 'one' } });
-  ok('…one night is', g.asked.length === 3, g.asked); }
+  ok('…one night is', g.asked.length === 3, g.asked);
+  const o = await run(FIX, { range: { from: '2026-01-01', to: '2026-12-31', days: null, label: '2026' } });
+  ok('⭐ the real page: a whole year asks the mini NOTHING and says to open Angeli’s Records on the mini’s Desktop — the records plan (Vinny 12/22): "anything older than that goes to a organized folder on the minis desktop"',
+    o.asked.length === 0 && !!o.w.posS.rep && o.w.posS.rep.tooOld === true && /Angeli's Records<\/b> on the mini's Desktop/.test(o.w.head()) && !o.w.posS.repErr, { asked: o.asked, rep: o.w.posS.rep }); }
 { const r = await run(() => J({ error: 'not found' }, 404));
   ok('a mini without sales-detail (404): the nightly view still shows, and By order type says it appears once the mini is updated — never an empty or broken screen',
     /Gross \$12500\.00/.test(r.text) && /By order type Appears here once the mini is updated\./.test(r.text) && !r.w.posS.repErr, r.text.slice(0, 300)); }
-{ const r = await run(() => J({ error: 'at most 92 days at a time' }, 400), { range: { from: '2026-01-01', to: '2026-12-31', days: null, label: '2026' } });
+{ const r = await run(() => J({ error: 'at most 92 days at a time' }, 400), { range: { from: '2026-09-01', to: '2026-12-22', days: null, label: 'Sep 1 – Dec 22' } });   // 113 nights: the whole window
   ok('⛔ an older mini refusing the range for sales-detail (400): By order type says why, in its words, and the rest still shows — no error screen, no "update the mini" note',
     /By order type Unavailable — at most 92 days at a time/.test(r.text) && /Gross \$12500\.00/.test(r.text) && /How they paid/.test(r.text) && !r.w.posS.repErr && !/once the mini is updated/.test(r.text), r.text.slice(0, 300)); }
 { const r = await run(() => J({ ok: false, error: 'the mini is rebuilding its sales' }));

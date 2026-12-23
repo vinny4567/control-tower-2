@@ -12546,6 +12546,16 @@ function posRangeLastDays(n,label){const t=new Date();t.setHours(t.getHours()-4)
 function posRangeMonth(back){const t=new Date();t.setHours(t.getHours()-4);const a=new Date(t.getFullYear(),t.getMonth()-back,1);
   const b=back?new Date(t.getFullYear(),t.getMonth()-back+1,0):t;
   return{from:posYmd(a),to:posYmd(b),days:null,label:a.toLocaleDateString('en-US',{month:'long'})}}
+// THREE MONTHS (Vinny 12/22, the records plan; board wt-three-months): "the watch tower will be for current reports, last
+// three months or so. Then anything older than that goes to a organized folder on the minis desktop". The reports run from
+// the 1st of the month three months back (on Dec 22: Sep 1, so three whole months and this one so far). An older date is
+// never asked for: the report says to open Angeli's Records on the mini's Desktop. The mini keeps everything; this only
+// limits what the Watch Tower shows.
+const POS_REP_MONTHS_BACK=3;
+function posRepEarliest(){const t=new Date();t.setHours(t.getHours()-4);return posYmd(new Date(t.getFullYear(),t.getMonth()-POS_REP_MONTHS_BACK,1))}
+// The note's button: the same dates from the window's first day on — or the whole window, if every date picked was older.
+function posRepFromEarliest(){const e=posRepEarliest(),r=Object.assign({},posRange());r.from=e;if(r.to<e)r.to=posBizToday();r.days=null;r.label='';posRepPick(r)}
+function posRepDayLabel(d){const[y,m,dd]=String(d).split('-');return new Date(+y,+m-1,+dd).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}
 function posRange(){return posS.repRange||(posS.repRange=posRangeDefault())}
 function posRepPick(r){posS.repRange=r;if(posS.repShow)posLoadReports();else posRedraw()}
 function posRepFrom(v){const r=Object.assign({},posRange());r.from=v;r.days=null;r.label='';if(r.to<r.from)r.to=v;posRepPick(r)}
@@ -12582,6 +12592,8 @@ async function posLoadReports(){
   // to localhost costs one 1.2s probe and only when the pinned one is already broken.
   if(!posS.srv){await posFindLocal('srv')}
   if(!posS.srv){posRedraw();return}
+  // Older than three months: not asked for (Angeli's Records on the mini's Desktop has it).
+  if(posRange().from<posRepEarliest()){posS.rep={tooOld:true};posS.repErr='';posS.repBusy=false;posRedraw();return}
   posS.repBusy=true;posS.repErr='';posRedraw();
   try{
     const q=posRepQuery();
@@ -13557,7 +13569,7 @@ function posRepDlMeta(){const show=posS.repShow,meta=POS_REPORTS.find(x=>x.k===s
   return {show,name:meta.name,rg,label:posRangeLabel(rg),made:new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}}
 function posRepDlHTML(){const r=posS.rep,show=posS.repShow;return r&&show?(POS_REPORT_RENDER[show]||(()=>''))(r):''}
 function posRepPDF(){
-  if(!posS.rep||!posS.repShow)return;
+  if(!posS.rep||!posS.repShow||posS.rep.tooOld)return;   // never a file of the "older than three months" note
   const w=window.open('','_blank');if(!w){alert('The print window was blocked: allow pop-ups for this page.');return}
   const m=posRepDlMeta(),html=posRepDlHTML(),acct=/<div class="acct">/.test(html);
   const dates=m.rg.from+(m.rg.to!==m.rg.from?' to '+m.rg.to:'');
@@ -13574,7 +13586,7 @@ function posRepPDF(){
   w.document.close();setTimeout(()=>{try{w.print()}catch(e){}},400);
 }
 function posRepCSV(){
-  if(!posS.rep||!posS.repShow)return;
+  if(!posS.rep||!posS.repShow||posS.rep.tooOld)return;   // never a file of the "older than three months" note
   const m=posRepDlMeta();
   const rows=[["Angeli's — "+m.name],[m.label,m.rg.from,m.rg.to],['made',m.made],[],...posHtmlRows(posRepDlHTML())];
   posDownloadText(posRepDlName(m)+'.csv','\ufeff'+rows.map(posCsvRow).join('\r\n')+'\r\n','text/csv;charset=utf-8');
@@ -13662,9 +13674,9 @@ function posReportsHTML(){
        preset(posRangeLastDays(30),'30 days'),preset(posRangeMonth(0),posRangeMonth(0).label),
        preset(posRangeMonth(1),posRangeMonth(1).label)].join('')}
     <span style="display:inline-flex;align-items:center;gap:6px;margin-left:8px">
-      <input type="date" value="${rg.from}" onchange="posRepFrom(this.value)" title="From" style="${di}">
+      <input type="date" value="${rg.from}" min="${posRepEarliest()}" onchange="posRepFrom(this.value)" title="From" style="${di}">
       <span style="color:var(--text-dim)">→</span>
-      <input type="date" value="${rg.to}" onchange="posRepTo(this.value)" title="To" style="${di}">
+      <input type="date" value="${rg.to}" min="${posRepEarliest()}" onchange="posRepTo(this.value)" title="To" style="${di}">
     </span>
     <span style="color:var(--text-dim);font-size:13px;margin-left:8px">${esc(lab)}</span>
   </div>`;
@@ -13672,7 +13684,7 @@ function posReportsHTML(){
   if(!show)return nav+posReportListHTML();
 
   const meta=POS_REPORTS.find(x=>x.k===show)||{name:show};
-  const canDl=!!posS.rep&&!posS.rep.salesTooLong&&!posS.repBusy&&!posS.repErr;   // a report on screen, not a message about one
+  const canDl=!!posS.rep&&!posS.rep.salesTooLong&&!posS.rep.tooOld&&!posS.repBusy&&!posS.repErr;   // a report on screen, not a message about one
   const head=`<div style="display:flex;gap:12px;align-items:baseline;margin-bottom:12px;flex-wrap:wrap">
     <button onclick="posRepBack()" style="${posBtn('#3f3f46')};padding:6px 14px;font-size:13px">‹ Reports</button>
     <div style="font-weight:800;font-size:18px">${esc(meta.name)}</div>
@@ -13688,6 +13700,10 @@ function posReportsHTML(){
     <div style="color:var(--text-dim);font-size:13px;line-height:1.6">${esc(posS.srv)} didn't answer.<div style="margin-top:6px;color:var(--text-muted)">${esc(posS.repErr)}</div></div>
     <div style="margin-top:12px;display:flex;gap:10px"><button onclick="posLoadReports()" style="${posBtn('#f59e0b')}">Try again</button><button onclick="posToggleConn()" style="${posBtn('#3f3f46')}">Connections</button></div></div>`;
   const r=posS.rep;if(!r)return nav+head;
+  if(r.tooOld){const e=posRepEarliest();return nav+head+`<div style="${posCardCss};max-width:620px">
+    <div style="font-weight:800;font-size:16px;margin-bottom:6px">Older than three months</div>
+    <div style="color:var(--text-dim);font-size:13px;line-height:1.6">The Watch Tower shows the last three months, from ${esc(posRepDayLabel(e))}. For anything older, open <b>Angeli's Records</b> on the mini's Desktop — a folder for each year and month.</div>
+    <div style="margin-top:12px"><button onclick="posRepFromEarliest()" style="${posBtn('#f59e0b')}">Show from ${esc(posRepDayLabel(e))} instead</button></div></div>`}
   // A mini still answering by days-back rather than the range asked for is showing the
   // wrong fortnight, and saying nothing about it is how a manager ends up arguing with
   // a number that was never for those dates.

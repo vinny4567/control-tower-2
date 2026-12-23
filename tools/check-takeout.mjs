@@ -34,7 +34,8 @@ async function run(mini, cat, range = { from: '2026-11-01', to: '2026-11-30', da
   const localStorage = { getItem: (k) => (k in store ? store[k] : null) };
   const w = new Function('posSrv', 'fetch', 'localStorage', 'R', `
     const posS={srv:'http://mini',repShow:'takeout'};let draws=0;
-    const posRange=()=>R, posRedraw=()=>{draws++}, posFindLocal=async()=>{}, posAuthNote=()=>'⚠ This computer has no Back office key';
+    // posRepEarliest: where the three-month window starts on Dec 22 2026 (the window itself is check-three-months.mjs)
+    const posRange=()=>R, posRepEarliest=()=>'2026-09-01', posRedraw=()=>{draws++}, posFindLocal=async()=>{}, posAuthNote=()=>'⚠ This computer has no Back office key';
     const posCardCss='', posMoney=(c)=>c==null?'—':'$'+(c/100).toFixed(2);
     const posStat=(l,v,s)=>'<stat>'+l+'|'+v+'|'+s+'</stat>';
     function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}

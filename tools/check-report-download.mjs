@@ -45,6 +45,10 @@ const ANS = {
 const feedDay = (day, pOrders, pTips, dOrders = 1, dTips = 999) => ({ day, orders: pOrders + dOrders, tip_cents: pTips + dTips, pickup: { orders: pOrders, tip_cents: pTips }, delivery: { orders: dOrders, tip_cents: dTips } });
 const CAT_FEED = { v: 1, from: '2026-11-01', to: '2026-11-30', capped: false, basis: 'day_out', generated_at: 1766000000000, orders: [], flags: [], left_out: { test: 0, party: 0 },
   days: [feedDay('2026-11-06', 1, 1500), feedDay('2026-11-07', 2, 2250)], totals: { orders: 5, tip_cents: 5748, pickup: { orders: 3, tip_cents: 3750 }, delivery: { orders: 2, tip_cents: 1998 } } };
+// THE CLOCK: the page's reports only reach back three months (from the 1st, three months back — check-three-months.mjs),
+// so this check runs on a fixed day, Dec 22 2026, 3 PM: its November dates are inside that window for good.
+const NOW = new Date(2026, 11, 22, 15, 0, 0).getTime();
+class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } }
 function make(range = { from: '2026-11-01', to: '2026-11-30', days: null, label: 'November' }, winOpen = true, answers = ANS) {
   const asked = [], opened = [], files = [], alerts = [], printed = [], order = [];
   const win = { document: { html: '', write(h) { this.html += h; }, close() {} }, print() { printed.push(1); } };
@@ -52,7 +56,7 @@ function make(range = { from: '2026-11-01', to: '2026-11-30', days: null, label:
     posSrv: async (u) => { asked.push(u); const k = Object.keys(answers).find((k) => u.startsWith(PATHS[k] + '?'));
       return k ? { ok: true, status: 200, body: clone(answers[k]) } : { ok: false, status: 404, body: { error: 'not found' } }; },
     fetch: async (u) => { if (!/\/api\/reports\/catering-feed\?/.test(String(u))) throw new Error('nothing else is fetched'); const b = clone(CAT_FEED); return { ok: true, status: 200, json: async () => b }; },
-    localStorage: { getItem: () => null, setItem() {} },
+    localStorage: { getItem: () => null, setItem() {} }, Date: FakeDate,
     window: { open: (...x) => { order.push('open'); opened.push(x); return winOpen ? win : null; } },
     alert: (m) => alerts.push(m), setTimeout: (f) => f(),
     URL: { createObjectURL: (blob) => { order.push('blob'); files.push(blob); return 'blob:test'; }, revokeObjectURL: () => order.push('revoke') },
@@ -77,9 +81,10 @@ ok('every report in the list (' + REPORTS.length + ') has a made-up answer here 
 const CSVS = {};
 for (const rep of REPORTS) {
   const P = make(); P.w.open(rep.k); await tick();
-  const html = P.w.posS.rep ? P.w.POS_REPORT_RENDER[rep.k](P.w.posS.rep) : '', head = P.w.head(), vis = textOf(html);
+  const old = !!(P.w.posS.rep && P.w.posS.rep.tooOld);   // the three-month note (check-three-months.mjs): never drawn as a report
+  const html = P.w.posS.rep && !old ? P.w.POS_REPORT_RENDER[rep.k](P.w.posS.rep) : '', head = P.w.head(), vis = textOf(html);
   const shown = vis.length > 60 && !/^(EMPTY|MISSING)/.test(vis) && !P.w.posS.repErr;
-  ok(`${rep.name}: (the report shows, from the fake mini)`, shown, { err: P.w.posS.repErr, text: vis.slice(0, 160) });
+  ok(`${rep.name}: (the report shows, from the fake mini — its dates inside the three months on this check's clock)`, shown && !old, { old, err: P.w.posS.repErr, text: vis.slice(0, 160) });
   ok(`${rep.name}: ⬇ PDF and ⬇ CSV in its header`, /onclick="posRepPDF\(\)"[^>]*>⬇ PDF</.test(head) && /onclick="posRepCSV\(\)"[^>]*>⬇ CSV</.test(head));
   P.w.pdf();
   const doc = P.win.document.html, body = doc.slice(doc.indexOf('<body>')), btext = textOf(body);

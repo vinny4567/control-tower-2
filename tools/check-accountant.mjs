@@ -17,18 +17,22 @@ if (a < 0 || b < 0) throw new Error('missing the POS reports block');
 const block = src.slice(a, b);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
+// THE CLOCK: the page's reports only reach back three months (from the 1st, three months back — check-three-months.mjs),
+// so this check runs on a fixed day, Dec 22 2026, 3 PM: its November dates are inside that window for good.
+const NOW = new Date(2026, 11, 22, 15, 0, 0).getTime();
+class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } }
 async function run(reply, range = { from: '2026-11-01', to: '2026-11-30', days: null, label: 'November' }, open = 'accountant') {
   const asked = [], opened = [];
   const posSrv = async (u) => { asked.push(u); return reply(u); };
   const win = { document: { html: '', write(h) { this.html += h; }, close() {} }, print() {} };
-  const w = new Function('posSrv', 'R', 'win', 'opened', `
+  const w = new Function('posSrv', 'R', 'win', 'opened', 'Date', `
     const posS={srv:'http://mini',repShow:null,repRange:R};
     const posRedraw=()=>{}, posFindLocal=async()=>{}, posAuthNote=()=>'⚠ key';
     const posCardCss='', posBtn=()=>'';
     const window={open:(...x)=>{opened.push(x);return win}};const alert=()=>{};const setTimeout=(f)=>f();
     function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
     ${block}
-    return {posS,POS_REPORTS,POS_REPORT_RENDER,open:posRepOpen,load:posLoadReports,print:posAcctPrint,range:()=>posS.repRange,month:posRangeMonth,honored:posRangeHonored};`)(posSrv, range, win, opened);
+    return {posS,POS_REPORTS,POS_REPORT_RENDER,open:posRepOpen,load:posLoadReports,print:posAcctPrint,range:()=>posS.repRange,month:posRangeMonth,honored:posRangeHonored};`)(posSrv, range, win, opened, FakeDate);
   w.open(open); await new Promise((res) => setTimeout(res, 10));
   const html = w.posS.rep ? w.POS_REPORT_RENDER.accountant(w.posS.rep) : '';
   return { w, asked, html, win, opened, text: html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') };
