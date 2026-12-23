@@ -162,6 +162,8 @@
     .rq-chip{font-size:9px;font-weight:800;letter-spacing:.03em;padding:2px 6px;border-radius:999px;border:1px solid;white-space:nowrap;text-align:center}
     .rq-chip.ok{color:#a5d6a7;border-color:rgba(76,175,80,.4);background:rgba(76,175,80,.12)}
     .rq-chip.no{color:#ff8a80;border-color:rgba(244,67,54,.45);background:rgba(244,67,54,.12)}
+    .rq-chip.later{color:#ffd180;border-color:rgba(255,171,64,.5);background:rgba(255,171,64,.12)}
+    body.light .rq-chip.later{color:#8a5300;border-color:rgba(184,110,0,.45);background:rgba(255,171,64,.16)}
     .rq-chip.rq-tap{cursor:pointer}
     .rq-chip.rq-tap:hover{filter:brightness(1.4)}
     .rq-go{color:var(--accent);font-weight:800;flex:none;cursor:pointer;font-size:15px;width:16px;text-align:center}
@@ -21504,6 +21506,11 @@ function rqItems(){
     const cashPaid=!isParty&&rqCashHeld(o)>0;
     const paid=!!(o.transactionId||o.stripePaymentIntentId||o.stripeChargeId||o.paidManual||cashPaid);
     const paidByHand=!o.transactionId&&!o.stripePaymentIntentId&&!o.stripeChargeId&&!cashPaid&&!!o.paidManual;
+    // Pay on pickup (the staff form's tick, 12/22 — angelis-app pay-on-pickup.js): nothing charged yet; the whole total with
+    // tax is collected at the host stand when it is picked up. Not paid, but not a missing payment either. What it owes is
+    // the server's own figure (payOnPickup.dueCents, worked out when the list is read) — never added up here.
+    const pop=!isParty&&!paid?rqPayOnPickup(o):null;
+    const payLater=!!pop,owesCents=pop&&Number.isInteger(pop.dueCents)&&pop.dueCents>0?pop.dueCents:null;
     let who,sub,total;
     if(isParty){
       const c=o.customer||{};
@@ -21519,7 +21526,7 @@ function rqItems(){
     }
     // A delivery is a catering order going out — Delivery or Round Trip, the same test the delivery sheet uses. Never a party.
     const delivery=!isParty&&!!(o.isDelivery||o.isRoundTrip||/deliver|round/i.test(o.serviceType||''));
-    out.push({id,date:d,isParty,printed,paid,paidByHand,cashPaid,who,sub,total,delivery,driver:delivery?rqNameSaved(o,id):'',
+    out.push({id,date:d,isParty,printed,paid,paidByHand,cashPaid,payLater,owesCents,who,sub,total,delivery,driver:delivery?rqNameSaved(o,id):'',
       time:isParty?(o.startTime||''):((o.eventTime&&o.eventTime!=='Select a time')?o.eventTime:''),
       days:agDaysUntil(d)});
   });
@@ -21538,6 +21545,9 @@ function rqCashHeld(o){
   for(const x of ch||[]){if(!x||!Number.isInteger(x.cents))return 0;held+=x.cents}
   return held;
 }
+// The order's "Pay on pickup" mark, as the order list gave it → the mark, or null: none, one that won't read, or one the
+// server says owes nothing now (dueCents 0: paid or cancelled since). Read-only here: only the server writes it.
+function rqPayOnPickup(o){const p=o&&o.payOnPickup;return p&&typeof p==='object'&&!Array.isArray(p)&&p.dueCents!==0?p:null}
 function agDaysUntil(d){
   const p=d.split('-').map(Number),t=agToday().split('-').map(Number);
   return Math.round((new Date(p[0],p[1]-1,p[2])-new Date(t[0],t[1]-1,t[2]))/86400000);
@@ -21545,7 +21555,7 @@ function agDaysUntil(d){
 function rqWhenLabel(n){return n===0?'TODAY':n===1?'TOMORROW':n<7?('in '+n+' days'):n<14?'next week':('in '+Math.round(n/7)+' weeks')}
 function readyCardHTML(){
   const all=rqItems();
-  const todo=all.filter(r=>!r.printed||!r.paid);
+  const todo=all.filter(r=>!r.printed||(!r.paid&&!r.payLater));   // pay on pickup: its payment is arranged
   const deliv=all.filter(r=>r.delivery);
   const list=rqFilter==='todo'?todo:rqFilter==='deliv'?deliv:all;
   // "Needs attention" counts only what is close enough to matter. An order three months
@@ -21553,9 +21563,9 @@ function readyCardHTML(){
   const urgent=todo.filter(r=>r.days<=7).length;
   let rows='';
   list.forEach(r=>{
-    const bad=!r.printed||!r.paid;
+    const bad=!r.printed||(!r.paid&&!r.payLater);
     const cls=bad?(r.days<=7?'rq-urgent':'rq-warn'):'';
-    const payLabel=r.paid?(r.cashPaid?'PAID CASH':r.paidByHand?'PAID ✓':(r.isParty?'DEPOSIT':'PAID')):(r.isParty?'NO DEPOSIT':'NO PAYMENT');
+    const payLabel=r.paid?(r.cashPaid?'PAID CASH':r.paidByHand?'PAID ✓':(r.isParty?'DEPOSIT':'PAID')):r.payLater?('PAY ON PICKUP'+(r.owesCents!=null?' $'+(r.owesCents/100).toFixed(2):'')):(r.isParty?'NO DEPOSIT':'NO PAYMENT');
     rows+=`<div class="rq-row ${cls}">
       <span class="rq-when">
         <span class="rq-date">${esc(agPretty(r.date))}</span>
@@ -21569,13 +21579,13 @@ function readyCardHTML(){
       <span class="rq-chips">
         <span class="rq-chip ${r.printed?'ok':'no'}">🖨 ${r.printed?'PRINTED':'NOT PRINTED'}</span>
         ${rqGone[r.id]?`<span class="rq-chip no" title="${esc(RQ_GONE_MSG)}">⚠ NOT IN THE LOG</span>`
-          :`<span class="rq-chip rq-tap ${r.paid?'ok':'no'}" onclick="rqTogglePaid('${esc(r.id)}')"
-          title="${r.cashPaid?'Paid in cash on the staff form':r.paid?'Click to undo':'Click to mark the payment as taken'}">💵 ${payLabel}</span>`}
+          :`<span class="rq-chip rq-tap ${r.paid?'ok':r.payLater?'later':'no'}" onclick="rqTogglePaid('${esc(r.id)}')"
+          title="${r.cashPaid?'Paid in cash on the staff form':r.paid?'Click to undo':r.payLater?'Pay on pickup — collected at the host stand. Click once the payment is taken':'Click to mark the payment as taken'}">💵 ${payLabel}</span>`}
       </span>
       ${r.isParty?'<span class="rq-go rq-go-off"></span>':`<span class="rq-go" onclick="agOpenCat('${esc(r.id)}')" title="Open this order">→</span>`}
     </div>`;
   });
-  if(!list.length)rows=`<div class="rq-empty">${ag.orders===null?'Loading orders…':(rqFilter==='todo'?'Nothing outstanding — every upcoming order is printed and paid.':rqFilter==='deliv'?'No catering deliveries coming up.':'Nothing coming up.')}</div>`;
+  if(!list.length)rows=`<div class="rq-empty">${ag.orders===null?'Loading orders…':(rqFilter==='todo'?'Nothing outstanding — every upcoming order is printed and paid (or set to pay on pickup).':rqFilter==='deliv'?'No catering deliveries coming up.':'Nothing coming up.')}</div>`;
   return `<div class="dash-card" id="rq-card" style="min-height:auto">
     <div class="rq-head">
       <div class="rq-title">🧾 Upcoming Orders</div>
