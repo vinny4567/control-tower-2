@@ -12916,16 +12916,18 @@ function posRepPayouts(r){
 // Two lines and one running total, night by night and for the range:
 //   TO-GO            the mini: GET /api/reports/takeout?from&to → {from,to,nights:[{day,sales_cents,tips_cents,checks}],totals}.
 //                    Tips on to-go checks: nobody's, and they STAY IN THE DRAWER (the mini's balance leaves them there).
-//   CATERING PICKUP  the catering server (angelis-app pickup-tips.js): GET /api/reports/catering-pickup-tips?from&to →
-//                    {from,to,basis:'pickup',capped,nights:[{day,tips_cents,orders}],totals,left_out,flags}. CARD tips on
-//                    catering PICKUP orders, by pickup date, so there is no cash for them in the drawer. Catering
-//                    DELIVERY tips are never here: they go to the drivers as direct tips.
+//   CATERING PICKUP  the catering feed (angelis-app catering-feed.js, v1; Jarvis 12/22: "The Pickup tips report reads
+//                    the catering pickup line from this feed"): GET /api/reports/catering-feed?from&to → its days[].pickup
+//                    {orders,tip_cents}, night by night by the day the food goes out (day_out), paid or not yet. Website
+//                    card orders and staff-form orders alike (a form order paid in cash has its tip in that cash).
+//                    Catering DELIVERY tips are never here: they go to the drivers as direct tips (days[].delivery).
+//                    The feed's flags (orders it won't guess about) are listed when they could be pickups, never counted.
 // A LEDGER only: nothing is pulled from the drawer, and nothing here feeds Tips/Hours or payroll.
 // ⛔ BLANK IS NOT ZERO. A line that can't be read shows as UNAVAILABLE, never $0.00, and then there is no combined
 // total. A total missing half its money must never pass for the whole.
 // Over 92 nights the mini does NOT refuse: it silently stops, and `to` comes back earlier than asked. The catering
 // server stops at 92 too, and says so (`capped`).
-const CAT_PICKUP_TIPS_API='https://order.angeliscatering.com/api/reports/catering-pickup-tips';
+const CAT_FEED_API='https://order.angeliscatering.com/api/reports/catering-feed';
 // A night list a line can be shown from: every night a date and whole cents.
 function posPickupNights(b,count){
   return !!(b&&Array.isArray(b.nights)&&b.nights.every(n=>n&&typeof n.day==='string'&&Number.isInteger(n.tips_cents)&&Number.isInteger(n[count]||0)));
@@ -12939,11 +12941,27 @@ async function posPickupToGo(q){
     return {ok:false,why:(res&&res.body&&res.body.error)||('the mini said '+(res?res.status:'nothing'))};
   }catch(e){return {ok:false,why:'the mini didn’t answer'}}
 }
+// The feed's answer → the catering line, in the same night shape as the mini's: only its PICKUP line, never the day's
+// whole tips (those include the deliveries'). Anything that isn't the v1 shape, whole cents throughout, is no answer.
+function posCatPickupFromFeed(b){
+  if(!b||b.v!==1||!Array.isArray(b.days))return null;
+  const nights=[];
+  for(const d of b.days){
+    const p=d&&d.pickup;
+    if(!d||typeof d.day!=='string'||!p||!Number.isInteger(p.tip_cents)||!Number.isInteger(p.orders))return null;
+    if(p.orders||p.tip_cents)nights.push({day:d.day,tips_cents:p.tip_cents,orders:p.orders});   // a deliveries-only night isn't a pickup night
+  }
+  const t=b.totals&&b.totals.pickup;
+  return {from:b.from,to:b.to,capped:b.capped===true,nights,
+    totals:t&&Number.isInteger(t.tip_cents)?{tips_cents:t.tip_cents,orders:t.orders}:null,
+    flags:(Array.isArray(b.flags)?b.flags:[]).filter(f=>f&&f.kind!=='delivery')};   // a delivery's flag can't touch pickup tips
+}
 async function posCatPickupLoad(q){
   try{
-    const r=await fetch(CAT_PICKUP_TIPS_API+q,{headers:ordersReadHeaders(),cache:'no-store'});
+    const r=await fetch(CAT_FEED_API+q,{headers:ordersReadHeaders(),cache:'no-store'});
     let body=null;try{body=await r.json()}catch(e){}
-    if(r.ok)return posPickupNights(body,'orders')?{ok:true,body}:{ok:false,why:'the catering server’s answer had no nights in it'};
+    const line=r.ok?posCatPickupFromFeed(body):null;
+    if(r.ok)return line&&posPickupNights(line,'orders')?{ok:true,body:line}:{ok:false,why:'the catering server’s answer had no nights in it'};
     if(r.status===401)return {ok:false,why:'this computer has no Sync key for it (Settings → Access keys)'};
     if(r.status===404)return {ok:false,why:'it appears here once the catering server is updated'};
     return {ok:false,why:(body&&body.error)||('the catering server said '+r.status)};
@@ -12975,13 +12993,13 @@ function posRepPickupTips(r){
   if(off(cp,cpT))warn+=note(`The catering server’s own total (${posMoney(cp.body.totals.tips_cents)}) doesn’t match its nights (${posMoney(cpT)}) — the nights are shown.`);
   // Orders the catering server would not guess about: never in the total, so they are listed to be looked at.
   const flags=cp.ok&&Array.isArray(cp.body.flags)?cp.body.flags:[];
-  if(flags.length)warn+=note(`${flags.length} catering pickup order${flags.length===1?'':'s'} not counted — look ${flags.length===1?'it':'them'} up: `
-    +flags.slice(0,6).map(f=>esc((f.day?day(f.day)+' · ':'')+(f.reason||'?')+' · '+(Number.isInteger(f.cents)?posMoney(f.cents):'amount unknown')+' · '+(f.id||''))).join('; ')
+  if(flags.length)warn+=note(`${flags.length} catering order${flags.length===1?'':'s'} not counted (could be pickups) — look ${flags.length===1?'it':'them'} up: `
+    +flags.slice(0,6).map(f=>esc((f.day_out?day(f.day_out)+' · ':'')+(f.reason||'?')+' · '+(f.id||''))).join('; ')
     +(flags.length>6?'; and '+(flags.length-6)+' more':''));
   const stats=`<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">
     ${posStat('Pickup tips',both?posMoney(all):'—',both?'to-go + catering pickup · tracked here':'needs both lines')}
     ${posStat('To-go',tg.ok?posMoney(tgT):'unavailable',tg.ok?'nobody’s tips · stays in the drawer · '+add(tgN,'checks')+' checks':'')}
-    ${posStat('Catering pickup',cp.ok?posMoney(cpT):'unavailable',cp.ok?'card tips · no cash in the drawer · '+add(cpN,'orders')+' orders':'')}
+    ${posStat('Catering pickup',cp.ok?posMoney(cpT):'unavailable',cp.ok?'pickup orders, by the day they go out · '+add(cpN,'orders')+' orders':'')}
   </div>`;
   const days=[...new Set([...tgN.map(n=>n.day),...cpN.map(n=>n.day)])].sort();
   if(!days.length)return warn+stats+(tg.ok||cp.ok?posRepEmpty('No pickup tips in this range.'):'');
