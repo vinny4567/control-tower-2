@@ -31,7 +31,7 @@ const page = (stored) => {
   };
   return { localStorage: { getItem: (k) => (k in store ? store[k] : null) }, console: { warn: (...a) => logged.push(a.map(String).join(' ')) }, document, logged, body, els };
 };
-const AK = line('function ctAsciiKey(k){'), SF = brace('async function schedFetch(url,opts){'), SW = brace('function schedKeyWarn(path){');
+const AK = line('function ctAsciiKey(k){'), SF = brace('async function schedFetch(url,opts){'), SW = brace('function schedKeyWarn(');
 const make = (pg, f) => new Function('localStorage', 'fetch', 'console', 'document', 'Headers', 'URL', AK + '\n' + SF + '\n' + SW + '\nreturn schedFetch;')(pg.localStorage, f, pg.console, pg.document, Headers, URL);
 
 console.log('A. schedFetch: the Schedule key in x-api-key, never in the address');
@@ -46,10 +46,13 @@ if (AK && SF && SW) {
     const g = R.rec[0] || { o: {} };
     ok('a caller\'s own headers and options are kept beside x-api-key (its own cache choice wins over the no-store default)', hdr(g.o, 'accept') === 'application/json' && g.o.cache === 'reload' && hdr(g.o, 'x-api-key') === KEY, { cache: g.o.cache }); }
   { const pg = page({}), R = recorder({ status: 401 }); const r = await run(() => make(pg, R.f)(U));
-    ok('no key saved: nothing goes as a key and nothing is asked twice; the 401 comes back (the tab asks for the key, as before)', !r.err && r.v.status === 401 && R.rec.length === 1 && hdr(R.rec[0].o, 'x-api-key') === null, { n: R.rec.length }); }
+    ok('no key saved: nothing goes as a key and nothing is asked twice; the 401 comes back (the tab asks for the key, as before), with no red line', !r.err && r.v.status === 401 && R.rec.length === 1 && hdr(R.rec[0].o, 'x-api-key') === null && !pg.els['sched-key-warn'], { n: R.rec.length, line: !!pg.els['sched-key-warn'] }); }
   for (const [label, v] of [['iOS "…"', 'ctsched-Ab3…'], ['a curly quote', 'ctsched-\u201cAb3\u201d'], ['a space inside', 'ctsched-Ab 3'], ['a newline', 'ctsched-Ab3\n'], ['a Latin-1 letter', 'ctsched-Ab3\u00e9']]) {
     const pg = page({ ct_sched_key: v }), R = recorder({ status: 401 }); const r = await run(() => make(pg, R.f)(U));
     ok('a saved key with ' + label + ' goes as NO key: no TypeError, one ask, the 401 back', !r.err && r.v.status === 401 && R.rec.length === 1 && hdr(R.rec[0].o, 'x-api-key') === null, { err: r.err, n: R.rec.length });
+    const el = pg.els['sched-key-warn'];
+    ok('⭐ …and, not silently, a red line says the key saved on this device has a character the new way can\'t send (never the key itself)', !!el && /has a character the new way can't send/.test(el.textContent) && el.textContent.includes('/api/timesheet-feed') &&
+      /Please tell Jarvis\.$/.test(el.textContent) && !el.textContent.includes(v) && pg.logged.length === 1 && !pg.logged.join(' ').includes(v), { line: el && el.textContent, logged: pg.logged });
   }
   for (const [label, u] of [['another host', 'https://evil.test/api/banquet-feed'], ['a look-alike host', SCHED + '.evil.test/api/banquet-feed'], ['plain http', 'http://restaurant-scheduler-hh5e.onrender.com/api/banquet-feed'],
     ['a path only', '/api/banquet-feed'], ['"//evil"', '//evil.test/x'], ['an empty address', ''], ['not text', { toString: () => 'https://evil.test/x' }],

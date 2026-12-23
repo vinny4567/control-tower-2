@@ -1969,7 +1969,8 @@ function mailKey(){return ctAsciiKey(localStorage.getItem('ct_mail_key'))}
 async function schedFetch(url,opts){
   let u=null;try{u=new URL(url)}catch(e){}
   if(!u||u.origin!=='https://restaurant-scheduler-hh5e.onrender.com'||u.searchParams.has('key'))throw new Error('bad url');
-  const k=ctAsciiKey(localStorage.getItem('ct_sched_key'));
+  const raw=localStorage.getItem('ct_sched_key')||'';const k=ctAsciiKey(raw);
+  if(!k&&raw)schedKeyWarn(u.pathname,true);   // a saved key a header can't carry is never sent: say so (Jarvis, H7 LOW 2)
   const h=new Headers((opts&&opts.headers)||{});if(k)h.set('x-api-key',k);
   // no-store unless the caller says otherwise (Jarvis, H7 LOW): the address is the same whatever the key, so nothing
   // the browser kept for one key may answer for another (a 401 once replayed in Safari).
@@ -1985,13 +1986,14 @@ async function schedFetch(url,opts){
   if(r2.ok)schedKeyWarn(u.pathname);
   return r2;
 }
-function schedKeyWarn(path){
-  try{console.warn('[schedFetch] the x-api-key header did not work for '+path+'; the key went in the address instead');}catch(e){}
+function schedKeyWarn(path,refused){
+  try{console.warn(refused?'[schedFetch] the saved Schedule key has a character a header cannot carry, so it was not sent ('+path+')':'[schedFetch] the x-api-key header did not work for '+path+'; the key went in the address instead');}catch(e){}
   try{let el=document.getElementById('sched-key-warn');
     if(!el){el=document.createElement('div');el.id='sched-key-warn';el.title='Click to hide';
       el.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:10000;background:#7f1d1d;color:#fff;border-radius:10px;padding:10px 14px;font:600 13px/1.35 system-ui,-apple-system,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);cursor:pointer';
       el.onclick=()=>el.remove();document.body.appendChild(el)}
-    el.textContent='⚠ Staff app ('+path+'): the new way of sending the Schedule key did not work, so it used the old way. Everything still loaded. Please tell Jarvis.';
+    el.textContent=refused?'⚠ Staff app ('+path+'): the Schedule key saved on this device has a character the new way can\'t send, so it was not sent. Please tell Jarvis.'
+      :'⚠ Staff app ('+path+'): the new way of sending the Schedule key did not work, so it used the old way. Everything still loaded. Please tell Jarvis.';
   }catch(e){}
 }
 // Hand off to the one key form. This was its own prompt(), which iPad Safari silently discards

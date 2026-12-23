@@ -12,7 +12,7 @@ const a = src.indexOf("const GMAIL_TOKEN_ENDPOINT="), b = src.indexOf('function 
 const c = src.indexOf('function gmailNoInboxHTML(){'), d = src.indexOf('function gmailSignIn(){');
 // the token is asked for through the REAL schedFetch (the key as x-api-key; a refused read asked once more the old way)
 const fnText = (from) => { const i = src.indexOf(from); if (i < 0) return ''; let n = 0; for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') n++; else if (src[k] === '}') { n--; if (!n) return src.slice(i, k + 1); } } return ''; };
-const SCHED_FETCH = [fnText('function ctAsciiKey(k){'), fnText('async function schedFetch(url,opts){'), fnText('function schedKeyWarn(path){')].join('\n');
+const SCHED_FETCH = [fnText('function ctAsciiKey(k){'), fnText('async function schedFetch(url,opts){'), fnText('function schedKeyWarn(')].join('\n');
 function rig({ key = 'sched-key-test', status = 200, body = { access_token: 'at', expires_in: 3600 }, host = false, throws = false } = {}) {
   const store = key ? { ct_sched_key: key } : {};
   const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
