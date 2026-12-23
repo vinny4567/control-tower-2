@@ -26,7 +26,7 @@ const L = new Function(`
   const posCardCss='card';
   const posRepEmpty=(m)=>'EMPTY:'+m;
   const posRepMissing=(w,t)=>'MISSING:'+w;
-  ${grab('posLabHrs')}${grab('posLabOt')}${grab('posLabPay')}${grab('posRepLabor')}
+  ${grab('posLabHrs')}${grab('posLabOt')}${grab('posLabPay')}${grab('posLabPct')}${grab('posLabPctColor')}${grab('posRepLabor')}
   return {posLabHrs,posLabOt,posLabPay,posRepLabor};`)();
 
 let bad = 0;

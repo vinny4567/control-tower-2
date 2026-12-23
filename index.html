@@ -12594,17 +12594,20 @@ async function posLoadReports(){
     }
     // ONLY what this report needs. Loading all six to show one was six round trips for
     // five answers nobody asked for, and it made a missing endpoint look like a broken tab.
-    // NET SALES runs at most 92 nights at a time (the mini's sales-detail refuses more). Say so plainly instead of
-    // asking, which would show its refusal as a server that can't be reached.
-    if(posS.repShow==='sales'&&posRangeNights(posRange())>92){posS.rep={salesTooLong:true};posS.repBusy=false;posRedraw();return}
+    // NET SALES runs at most a year at a time (366 nights: sales-detail's limit; sales and labor take 400). Say so plainly
+    // instead of asking, which would show a refusal as a server that can't be reached.
+    if(posS.repShow==='sales'&&posRangeNights(posRange())>POS_SALES_MAX_NIGHTS){posS.rep={salesTooLong:true};posS.repBusy=false;posRedraw();return}
     const want=POS_REPORT_NEEDS[posS.repShow]||[];
-    const got={};
+    const got={},why={};
     await Promise.all(want.map(async k=>{const res=await posSrv(POS_REPORT_PATHS[k]+q);
       // A 404 is "this mini has not learned that yet" — a real answer, rendered as such.
       // Anything else on the report's OWN data is a failure worth showing as one.
       got[k]=res&&res.ok?res.body:null;
       if(res&&res.status===401&&k===want[0])throw new Error(posAuthNote().replace(/^⚠ /,''));
-      if(res&&!res.ok&&res.status!==404&&k===want[0])throw new Error((res.body&&res.body.error)||(k+' '+res.status));}));
+      if(res&&!res.ok&&res.status!==404&&k===want[0])throw new Error((res.body&&res.body.error)||(k+' '+res.status));
+      // A part the report can do without that REFUSED keeps the reason it gave, so that part can say why it is missing.
+      // (A 404 stays a plain null: a mini that hasn't learned that report yet.)
+      if(res&&!res.ok&&res.status!==404)why[k]=String((res.body&&res.body.error)||('error '+res.status));}));
     posS.rep={sales:got.sales||null,items:got.items||null,voids:got.voids||null,
               payouts:got.payouts!==undefined?got.payouts:null,nights:got.nights!==undefined?got.nights:null,
               labor:got.labor!==undefined?got.labor:null,
@@ -12613,7 +12616,7 @@ async function posLoadReports(){
               balance:got.balance!==undefined?got.balance:null,
               takeout:got.takeout!==undefined?got.takeout:null,
               accountant:got.accountant!==undefined?got.accountant:null,
-              salesdetail:got.salesdetail!==undefined?got.salesdetail:null};
+              salesdetail:got.salesdetail!==undefined?got.salesdetail:null,why};
   }catch(e){posS.rep=null;posS.repErr=String(e&&e.message||e)}
   posS.repBusy=false;posRedraw();
 }
@@ -12645,7 +12648,7 @@ const POS_REPORTS = [
 // What each one has to fetch. Sales rides along with labor because labor as a share of
 // sales is the number that report exists for.
 const POS_REPORT_NEEDS = {
-  sales:['salesdetail','sales'], menu:['items'], labor:['labor','sales'], voids:['voids'],
+  sales:['sales','salesdetail','labor'], menu:['items'], labor:['labor','sales'], voids:['voids'],
   payouts:['payouts'], nights:['nights'], checks:['nights'], discounts:['discounts'],
   closed:['closed'], balancing:['balance'], takeout:['takeout'], accountant:['accountant'],
 };
@@ -12673,28 +12676,22 @@ function posReportListHTML(){
 // ---- one report at a time ----------------------------------------------------
 const posRepMoney=(c)=>'$'+((c||0)/100).toFixed(2);
 
-// NET SALES (Vinny 12/22): "i want everything broken down in this report… catering sales, to go sales (we need to get
-// otter onlines in here) private parties, the amount of them and how much each one made" — laid out like the report
-// that goes to the accountant, from the mini's sales-detail (angelis-pos f621a39): the accountant's own build, so the
-// two can never disagree. NOTHING here adds money up (posAcctHTML). A mini without sales-detail gets the old view.
+// NET SALES — THE NIGHTLY VIEW (Vinny 12/22 night, through Jarvis: "Net sales back to the nightly view, plus sales by
+// order type and a running labor total"; the year and month-by-month view goes on the Accountant report). It is the
+// register's own summary as before (gross, tax, tips, average check, deposits and gift cards, how they paid, by server),
+// plus two parts from the mini:
+//  · BY ORDER TYPE — sales-detail's own figures as they come (Dine-in / To-go / Catering / Private parties / Online), each
+//    private party a row; a part the mini can't see yet is "unavailable — <its reason>", never $0.00;
+//  · LABOR — the Labor report's own figure. The mini counts a shift nobody has punched out of up to NOW, so on a night
+//    still going it RUNS ("Labor so far"); its share of sales is worked out exactly as the Labor report does (posLabPct),
+//    so the two screens can't disagree.
+// Nothing is added up here. Each part stands alone: a part that is missing or refused says why, and the rest still shows.
+const POS_SALES_MAX_NIGHTS=366;   // a whole leap year — sales-detail's limit (angelis-pos fd7273b); sales and labor take 400
+function posBizToday(){const t=new Date();t.setHours(t.getHours()-4);return posYmd(t)}
+function posLabPct(pay,gross){return (pay&&gross)?Math.round((pay/gross)*1000)/10:null}
+function posLabPctColor(p){return p>35?'#f87171':(p>28?'#fbbf24':'#34d399')}
 function posRepSales(r){
-  if(r.salesTooLong)return posRepEmpty('Net sales runs at most 92 nights at a time. Pick a shorter range — a whole month always fits.');
-  const a=r.salesdetail;
-  if(a===null)return `<div style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ The broken-out report appears here once the mini is updated. Until then, the register’s own totals:</div>`+posRepSalesBasic(r);
-  if(!a||a.ok===false)return posRepEmpty((a&&a.error)||'The mini sent no report.');
-  return `<style>${POS_ACCT_CSS}${POS_NET_CSS}</style><div class="acct">${posAcctHTML(a,{netSales:true})}${posRepSalesByServer(r.sales)}</div>`;
-}
-// "By server" — the one part of the old Net sales the accountant's layout has no place for. The register's own sales
-// report (gross by server), as before, said to be that.
-function posRepSalesByServer(s){
-  const list=(s&&Array.isArray(s.by_server))?s.by_server:[];
-  if(!list.length)return '';
-  return `<div class="acct-sheet"><div class="acct-blk acct-wide"><div class="acct-bt">By server — gross, from the register’s sales report</div><table class="acct-grid">
-    <tr><th>Server</th><th>Checks</th><th>Gross</th></tr>
-    ${list.map(m=>`<tr><td>${esc(String(m.server||''))}</td><td class="n">${esc(posAcctCount(m.checks))}</td><td class="n">${m.gross_cents==null?'—':esc(posAcctMoney(m.gross_cents))}</td></tr>`).join('')}
-  </table></div></div>`;
-}
-function posRepSalesBasic(r){
+  if(r.salesTooLong)return posRepEmpty('Net sales runs at most a year (366 nights) at a time. Pick a shorter range.');
   const s=r.sales||{};
   // A party deposit and a gift card sold are MONEY IN but they are not SALES — the
   // register leaves both out of gross, checks and guests, and hands them back on their
@@ -12702,18 +12699,23 @@ function posRepSalesBasic(r){
   // still had real money cross the counter: gate the empty state on all four, or the day
   // reads as "nothing happened" while the drawer says otherwise.
   const dep=s.deposits_taken_cents||0, gc=s.gift_cards_sold_cents||0;
-  if(!s.checks&&!s.collected_cents&&!dep&&!gc)return posRepEmpty('Nothing closed in this range. An open check is a table mid-meal, not revenue, so it stays out until it closes.');
+  // Labor runs from the first punch, before anything closes: an empty night still shows it.
+  const lab=posNsLaborHTML(r);
+  if(!s.checks&&!s.collected_cents&&!dep&&!gc)return posRepEmpty('Nothing closed in this range. An open check is a table mid-meal, not revenue, so it stays out until it closes.')
+    +`<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:14px">${lab}</div>`;
   return `
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">
     ${posStat('Gross',posMoney(s.gross_cents),`${s.checks||0} checks · ${s.guests||0} guests`)}
     ${posStat('Tax',posMoney(s.tax_cents),'')}
     ${posStat('Tips',posMoney(s.tips_cents),'')}
     ${posStat('Average check',posMoney(s.avg_check_cents),posMoney(s.avg_guest_cents)+' per guest')}
+    ${lab}
   </div>
   ${(dep||gc)?`<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">
     ${dep?posStat('Deposits taken',posMoney(dep),'held against a party bill — not a sale yet'):''}
     ${gc?posStat('Gift cards sold',posMoney(gc),'money in; it becomes a sale when it is spent'):''}
   </div>`:''}
+  ${posNsTypesHTML(r)}
   <div style="display:flex;gap:12px;flex-wrap:wrap">
     <div style="${posCardCss};flex:1;min-width:260px">
       <div style="font-weight:800;font-size:15px;margin-bottom:8px">How they paid</div>
@@ -12729,6 +12731,32 @@ function posRepSalesBasic(r){
         <span style="font-variant-numeric:tabular-nums">${posMoney(m.gross_cents)}</span></div>`).join('')||'<div style="color:var(--text-dim)">—</div>'}
     </div>
   </div>`;
+}
+// The labor tile. "so far" while tonight is in the range (the figure is still running); a shift still open is said,
+// since it is counted up to now. Missing is "—" with why, never $0.00; a floor (a pay rate unknown) carries its *.
+function posNsLaborHTML(r){
+  const lb=r.labor,so=posRange().to>=posBizToday(),label=so?'Labor so far':'Labor';
+  if(!lb||typeof lb!=='object')return posStat(label,'—','unavailable — '+esc(((r.why||{}).labor)||'the mini sent no labor report'));
+  const t=lb.totals||{},people=Array.isArray(lb.people)?lb.people.length:0,open=+t.openShifts||0;
+  if(!people)return posStat(label,posRepMoney(0),'nobody punched in');
+  const floor=t.payComplete===false,pct=posLabPct(t.pay,(r.sales&&r.sales.gross_cents)||0);
+  const value=(typeof t.pay==='number'?posRepMoney(t.pay):'—')+(floor?'<span title="some pay rates are not on the register — a floor, not the cost" style="color:#fbbf24">*</span>':'');
+  const sub=[pct!=null?`<b style="color:${posLabPctColor(pct)}">${pct}% of sales</b>`:'',
+    (+t.hours||0).toFixed(2)+' hrs',
+    open?`${open} shift${open>1?'s':''} still open — counted up to now`:'',
+    floor?'* some pay rates aren’t on the register, so this is a floor':''].filter(Boolean).join(' · ');
+  return posStat(label,value,sub);
+}
+// By order type + each private party, from the mini's sales-detail (the same tables the broken-out view drew). Its own
+// class (not the accountant's bare "acct") so the Download prints Net sales as a report, not as the accountant's sheet.
+function posNsTypesHTML(r){
+  const a=r.salesdetail,why=(r.why||{}).salesdetail;
+  if(!a||typeof a!=='object'||a.ok===false){
+    const msg=(a&&a.error)||why;
+    return `<div style="${posCardCss};margin-bottom:14px"><div style="font-weight:800;font-size:15px;margin-bottom:4px">By order type</div>
+      <div style="color:var(--text-dim);font-size:13px">${msg?'Unavailable — '+esc(String(msg)):'Appears here once the mini is updated.'}</div></div>`;
+  }
+  return `<style>${POS_ACCT_CSS}${POS_NET_CSS}</style><div class="acct ns-types" style="margin-bottom:14px">${posNetTypesHTML(a)}${posNetPartiesHTML(a)}</div>`;
 }
 
 // EVERY MENU ITEM OVER THE RANGE — not the top ten. The top of the list is the part
@@ -12785,14 +12813,14 @@ function posRepLabor(r){
     'The registers are recording every punch and holding them, so nothing is being lost — hours appear here, and in the Tips tab’s payroll pull, the day the endpoint ships.');
   const t=lb.totals||{};
   const gross=(r.sales&&r.sales.gross_cents)||0;
-  const pct=(t.pay&&gross)?Math.round((t.pay/gross)*1000)/10:null;
+  const pct=posLabPct(t.pay,gross);
   if(!(lb.people||[]).length)return posRepEmpty('Nobody punched in over this range.');
   return `<div style="${posCardCss}">
     <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:8px;flex-wrap:wrap">
       <span style="font-size:13px;color:var(--text-dim)">${(+t.hours||0).toFixed(2)} hrs${posLabOt(t.ot)?(' · '+posLabOt(t.ot)+' OT'):''}</span>
       <span style="margin-left:auto;display:flex;gap:16px;align-items:baseline">
         ${t.pay?`<span style="font-size:20px;font-weight:800;font-variant-numeric:tabular-nums">${posRepMoney(t.pay)}${t.payComplete===false?'<span title="some rates are not known — this is a floor, not the cost" style="color:#fbbf24">*</span>':''}</span>`:''}
-        ${pct!=null?`<span style="font-size:20px;font-weight:800;color:${pct>35?'#f87171':(pct>28?'#fbbf24':'#34d399')}">${pct}% of sales</span>`:''}
+        ${pct!=null?`<span style="font-size:20px;font-weight:800;color:${posLabPctColor(pct)}">${pct}% of sales</span>`:''}
       </span>
     </div>
     ${t.openShifts?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ ${t.openShifts} shift${t.openShifts>1?'s':''} never punched out. Those hours are counted up to now, so they are not final — fix the punch before this period is run.</div>`:''}

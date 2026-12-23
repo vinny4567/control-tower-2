@@ -88,7 +88,7 @@ for (const rep of REPORTS) {
   ok(`${rep.name}: PDF — says Angeli’s, the report, the range and when it was made`, btext.includes("Angeli's") && btext.includes(rep.k === 'sales' ? 'Net sales' : rep.k === 'accountant' ? 'Accountant report' : rep.name)
     && btext.includes('2026-11-01') && btext.includes('2026-11-30') && /made [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}/.test(btext), btext.slice(0, 260));
   ok(`${rep.name}: PDF — the same report the screen shows, buttons hidden`, body.includes(html) && /button,input,select\{display:none!important\}/.test(doc));
-  ok(`${rep.name}: PDF — black on white: the accountant’s print layout for the two drawn in it, every colour to black for the rest`, rep.k === 'sales' || rep.k === 'accountant'
+  ok(`${rep.name}: PDF — black on white: the accountant’s print layout for the Accountant report, every colour to black for the rest (Net sales too, now the nightly view)`, rep.k === 'accountant'
     ? doc.includes('.acct-cols{grid-template-columns:repeat(3,1fr);gap:8px}') && /size:letter landscape/.test(doc)
     : body.includes('<div class="rep-dl-body">' + html + '</div>') && doc.includes('.rep-dl-body *{color:#000!important;background:transparent!important') && /size:letter portrait/.test(doc));
   P.w.csv();
@@ -130,8 +130,8 @@ ok('Balancing: the sheet’s lines as label · amount', has('balancing', ['Count
 ok('Accountant: its lines as label · count · amount, a negative one a number a spreadsheet adds (-, not the screen’s −)',
   has('accountant', ['Net Sales', '', '395.95']) && has('accountant', ['Returns', '340', '-1,662.99']) && !(CSVS.accountant || []).some((l) => splitCsv(l).some((c) => /^−\$?[\d,]*\.?\d+%?$/.test(c))), (CSVS.accountant || []).filter((l) => /Returns|Net Sales|−[\d$]/.test(l)).slice(0, 6));
 ok('words in separate pieces never run together (“…2026-11-30 business day”), a mark right after a figure stays on it (“$612.63*”)',
-  (CSVS.sales || []).some((l) => splitCsv(l)[1]?.startsWith('Period from 2026-11-01 to 2026-11-30 business day:')) && has('labor', ['60.75 hrs · 2.25 OT', '$612.63* 15.3% of sales']), [(CSVS.sales || [])[4], (CSVS.labor || [])[4]]);
-ok('Net sales: a name with markup characters arrives as typed (decoded once, never as markup)', has('sales', ['Test <Server> & "A"', '25', '2,500.00']), (CSVS.sales || []).filter((l) => /Server/.test(l)));
+  (CSVS.accountant || []).some((l) => splitCsv(l)[1]?.startsWith('Period from 2026-11-01 to 2026-11-30 business day:')) && has('labor', ['60.75 hrs · 2.25 OT', '$612.63* 15.3% of sales']), [(CSVS.accountant || []).slice(0, 6), (CSVS.labor || [])[4]]);
+ok('Net sales: a name with markup characters arrives as typed (decoded once, never as markup)', has('sales', ['Test <Server> & "A"', '25 checks', '$2500.00']), (CSVS.sales || []).filter((l) => /Server/.test(l)));
 
 // ── 3. the edges ───────────────────────────────────────────────────────────────────────────────────────────────────
 { const P = make({ from: '2026-11-06', to: '2026-11-06', days: 1, label: 'Tonight' }); P.w.open('payouts'); await tick(); P.w.csv(); P.w.pdf();

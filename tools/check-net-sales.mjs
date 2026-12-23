@@ -1,9 +1,11 @@
-// 📊 NET SALES, BROKEN OUT (POS → Reports → Net sales). Vinny 12/22: "i want everything broken down in this report…
-// catering sales, to go sales (we need to get otter onlines in here) private parties, the amount of them and how much
-// each one made" · "same kind of sales report… we send to our accountant" · the MICROS-only lines: drop them ("yes").
-// Mini (angelis-pos f621a39): GET /api/reports/sales-detail?from&to — accountant.build() with view 'sales-detail'.
-// tools/fixture-sales-detail.json = the accountant fixture (the mini's real v2 shape, made-up numbers) with f621a39's
-// four new sections and its drop list applied (built by the WT session's scratch build-fixture.cjs). Made-up names only.
+// 📊 NET SALES — THE NIGHTLY VIEW (POS → Reports → Net sales). Vinny 12/22 night, through Jarvis: "Net sales back to the
+// nightly view, plus sales by order type and a running labor total" (the year / month-by-month view goes on the
+// Accountant report). From earlier that day — "i want everything broken down… catering sales, to go sales… private
+// parties, the amount of them and how much each one made" — the By order type table and the party list stay on it.
+// Mini: GET /api/reports/sales (the register's own summary), /api/reports/sales-detail?from&to (angelis-pos f621a39: the
+// order types and the parties; up to 366 nights since fd7273b) and /api/reports/labor (a shift still open is counted up
+// to now, so tonight's figure runs). tools/fixture-sales-detail.json = the accountant fixture (the mini's real v2 shape,
+// made-up numbers) with f621a39's four new sections and its drop list applied. Made-up names only.
 //
 //     node tools/check-net-sales.mjs
 //
@@ -47,11 +49,22 @@ function make(reply, range = { from: '2026-11-01', to: '2026-11-30', days: null,
   return { w, asked, opened, files, alerts, printed, win };
 }
 const J = (body, status = 200) => ({ ok: status < 300, status, body });
-const SALES = { gross_cents: 1250000, checks: 528, guests: 300, by_server: [{ server: 'Test Server A', checks: 300, gross_cents: 800000 }, { server: 'Test Server B', checks: 228, gross_cents: 450000 }] };
-const replyWith = (sd, sales = SALES) => (u) => u.startsWith('/api/reports/sales-detail') ? (typeof sd === 'function' ? sd(u) : J(sd)) : u.startsWith('/api/reports/sales?') ? J(sales) : J({ error: 'not found' }, 404);
+const SALES = { gross_cents: 1250000, tax_cents: 112500, tips_cents: 187500, checks: 528, guests: 300, avg_check_cents: 2367, avg_guest_cents: 4167,
+  by_method: [{ method: 'card', amount_cents: 1100000, tip_cents: 180000 }, { method: 'cash', amount_cents: 262500, tip_cents: 7500 }],
+  by_server: [{ server: 'Test Server A', checks: 300, gross_cents: 800000 }, { server: 'Test Server B', checks: 228, gross_cents: 450000 }] };
+// the mini's /api/reports/labor (labor.laborBetween): totals{hours, regular, ot, pay, payComplete, people, openShifts}, people[]
+const LABOR = { from: '2026-11-01', to: '2026-11-30', totals: { hours: 310.5, regular: 300, ot: 10.5, pay: 465000, payComplete: true, people: 2, openShifts: 0 },
+  people: [{ emp_id: 1, name: 'Test Server A', hours: 160, regular: 155, ot: 5, pay_cents: 240000, open_shifts: 0, jobs: [] },
+           { emp_id: 2, name: 'Test Cook B', hours: 150.5, regular: 145, ot: 5.5, pay_cents: 225000, open_shifts: 0, jobs: [] }] };
+// tonight's business night, worked out the way the page does it (4 AM cutoff)
+const bizToday = () => { const t = new Date(); t.setHours(t.getHours() - 4); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+const replyWith = (sd, sales = SALES, labor = LABOR) => (u) => u.startsWith('/api/reports/sales-detail') ? (typeof sd === 'function' ? sd(u) : J(sd))
+  : u.startsWith('/api/reports/sales?') ? (typeof sales === 'function' ? sales(u) : J(sales))
+  : u.startsWith('/api/reports/labor?') ? (typeof labor === 'function' ? labor(u) : J(labor))
+  : J({ error: 'not found' }, 404);
 const textOf = (h) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ');
 async function run(sd, opts = {}) {
-  const P = make(replyWith(sd, opts.sales === undefined ? SALES : opts.sales), opts.range, opts.winOpen !== false);
+  const P = make(replyWith(sd, opts.sales === undefined ? SALES : opts.sales, opts.labor === undefined ? LABOR : opts.labor), opts.range, opts.winOpen !== false);
   P.w.open('sales'); await new Promise((r) => setTimeout(r, 10));
   const html = P.w.posS.rep ? P.w.POS_REPORT_RENDER.sales(P.w.posS.rep) : '';
   return { ...P, html, text: textOf(html) };
@@ -68,22 +81,28 @@ const m = (c) => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, m
     'cash_tips_declared_cents', 'indirect_tips_declared_cents', 'tips_due_cents', 'rounding_total_cents', 'micros_service_charge_cents'];
   ok('…the MICROS lines gone from sales, the four counts kept without their $', dropped.every((k) => !(k in FIX.sales)) && ['carried_over', 'checks_begun', 'checks_paid', 'outstanding'].every((k) => JSON.stringify(Object.keys(FIX.sales[k])) === '["count"]')); }
 
-// ── 1. what it asks for ─────────────────────────────────────────────────────────────────────────────────────────────
+// ── 1. what it asks for ────────────────────────────────────────────────────────────────────────────────────────────
 { const r = await run(FIX);
-  ok('Net sales asks the mini for sales-detail and the register’s sales report, with the picked dates — nothing else',
-    JSON.stringify(r.asked.slice().sort()) === JSON.stringify(['/api/reports/sales-detail?from=2026-11-01&to=2026-11-30', '/api/reports/sales?from=2026-11-01&to=2026-11-30']), r.asked); }
-{ const r = await run(FIX, { range: { from: '2026-01-01', to: '2026-12-31', days: null, label: '2026' } });
-  ok('⛔ more than 92 nights: asks the mini NOTHING and says so plainly (not "can’t reach the server")', r.asked.length === 0 && /at most 92 nights/.test(r.text) && !r.w.posS.repErr, { asked: r.asked, text: r.text.slice(0, 200) });
+  ok('Net sales asks the mini for the register’s sales report, sales-detail and labor, with the picked dates — nothing else',
+    JSON.stringify(r.asked.slice().sort()) === JSON.stringify(['/api/reports/labor?from=2026-11-01&to=2026-11-30', '/api/reports/sales-detail?from=2026-11-01&to=2026-11-30', '/api/reports/sales?from=2026-11-01&to=2026-11-30']), r.asked); }
+{ const r = await run(FIX, { range: { from: '2025-12-30', to: '2026-12-31', days: null, label: '367' } });
+  ok('⛔ more than a year (367 nights): asks the mini NOTHING and says so plainly (not "can’t reach the server")', r.asked.length === 0 && /at most a year \(366 nights\)/.test(r.text) && !r.w.posS.repErr, { asked: r.asked, text: r.text.slice(0, 200) });
   ok('…and offers no Download of that message', !/posRepPDF|posRepCSV/.test(r.w.head()) && /Run again/.test(r.w.head()));
-  const e = await run(FIX, { range: { from: '2026-08-31', to: '2026-11-30', days: null, label: '92' } });
-  ok('…92 nights exactly (Aug 31 – Nov 30) is asked for', e.asked.length === 2, e.asked);
-  const f = await run(FIX, { range: { from: '2026-08-30', to: '2026-11-30', days: null, label: '93' } });
-  ok('…93 (Aug 30 – Nov 30) is not', f.asked.length === 0 && /at most 92 nights/.test(f.text), f.asked);
+  const y = await run(FIX, { range: { from: '2026-01-01', to: '2026-12-31', days: null, label: '2026' } });
+  ok('⭐ a whole year (Jan 1 – Dec 31, 365 nights) is asked for — the records rule: "i want to be able to go back years"', y.asked.length === 3 && !/at most/.test(y.text), y.asked);
+  const e = await run(FIX, { range: { from: '2025-12-31', to: '2026-12-31', days: null, label: '366' } });
+  ok('…366 nights exactly (Dec 31 – Dec 31, a leap year’s worth) is asked for', e.asked.length === 3, e.asked);
   const g = await run(FIX, { range: { from: '2026-11-01', to: '2026-11-01', days: 1, label: 'one' } });
-  ok('…one night is', g.asked.length === 2, g.asked); }
+  ok('…one night is', g.asked.length === 3, g.asked); }
 { const r = await run(() => J({ error: 'not found' }, 404));
-  ok('a mini without sales-detail (404): the old Net sales, said to be that — never an empty or broken screen', /appears here once the mini is updated/.test(r.text) && /Gross/.test(r.text) && /\$12500\.00/.test(r.text) && !r.w.posS.repErr, r.text.slice(0, 300)); }
-{ const r = await run(() => J({ error: 'key' }, 401));
+  ok('a mini without sales-detail (404): the nightly view still shows, and By order type says it appears once the mini is updated — never an empty or broken screen',
+    /Gross \$12500\.00/.test(r.text) && /By order type Appears here once the mini is updated\./.test(r.text) && !r.w.posS.repErr, r.text.slice(0, 300)); }
+{ const r = await run(() => J({ error: 'at most 92 days at a time' }, 400), { range: { from: '2026-01-01', to: '2026-12-31', days: null, label: '2026' } });
+  ok('⛔ an older mini refusing the range for sales-detail (400): By order type says why, in its words, and the rest still shows — no error screen, no "update the mini" note',
+    /By order type Unavailable — at most 92 days at a time/.test(r.text) && /Gross \$12500\.00/.test(r.text) && /How they paid/.test(r.text) && !r.w.posS.repErr && !/once the mini is updated/.test(r.text), r.text.slice(0, 300)); }
+{ const r = await run(() => J({ ok: false, error: 'the mini is rebuilding its sales' }));
+  ok('…a sales-detail answer that says it failed (ok:false): By order type gives its reason; the rest still shows', /By order type Unavailable — the mini is rebuilding its sales/.test(r.text) && /Gross \$12500\.00/.test(r.text) && !r.w.posS.repErr, r.text.slice(0, 300)); }
+{ const r = await run(FIX, { sales: () => J({ error: 'key' }, 401) });
   ok('no key (401): the report says so, as every report does', /no Back office key/.test(r.w.posS.repErr), r.w.posS.repErr); }
 
 // ── 2. the screen ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -93,8 +112,36 @@ const T = R.text, D = FIX.order_types_detail, TT = FIX.order_types_detail_total;
 const tableRows = (h, title) => { const i = h.indexOf('<div class="acct-bt">' + title); if (i < 0) return []; const t = h.slice(i, h.indexOf('</table>', i));
   return [...t.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((x) => [...x[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => textOf(c[1]).trim())); };
 const BT = tableRows(R.html, 'By order type');
-ok('titled as Net sales, with the period', /Angeli's — Net sales/.test(T) && /Period from 2026-11-01 to 2026-11-30/.test(T));
-ok('“Broken out” comes first, before the accountant’s System Sales Detail', T.indexOf('Broken out') > 0 && T.indexOf('Broken out') < T.indexOf('System Sales Detail'));
+ok('the nightly view: the register’s own summary — Gross (checks · guests), Tax, Tips, Average check (per guest), as before the broken-out version',
+  /Gross \$12500\.00 528 checks · 300 guests/.test(T) && /Tax \$1125\.00/.test(T) && /Tips \$1875\.00/.test(T) && /Average check \$23\.67 \$41\.67 per guest/.test(T), T.slice(0, 300));
+ok('…How they paid and By server, from the same report', /How they paid card \$11000\.00 \$1800\.00 tip cash \$2625\.00 \$75\.00 tip/.test(T) && /By server Test Server A 300 checks \$8000\.00 Test Server B 228 checks \$4500\.00/.test(T), T.slice(T.indexOf('How they paid'), T.indexOf('How they paid') + 200));
+ok('⛔ the accountant’s layout is no longer on Net sales — no “Broken out”, no System Sales Detail, no MICROS sheet (it belongs to the Accountant report)',
+  !/Broken out|System Sales Detail|Angeli's — Net sales|Tax Totals|Labor Category/.test(T), T.match(/Broken out|System Sales Detail|Angeli's — Net sales|Tax Totals|Labor Category/g));
+ok('the order: the summary tiles, then By order type, then each party, then How they paid / By server',
+  T.indexOf('Gross') < T.indexOf('By order type') && T.indexOf('By order type') < T.indexOf('Private parties —') && T.indexOf('Private parties —') < T.indexOf('How they paid'));
+// labor — the Labor report's own figure; "so far" while tonight is in the range
+const LAB = (r) => { const i = r.text.indexOf(' Labor'); return i < 0 ? '' : r.text.slice(i + 1, i + 160); };
+ok('Labor: the mini’s labor total for the range, its share of sales and the hours (a past range: “Labor”, not “so far”)',
+  /^Labor \$4650\.00 37\.2% of sales · 310\.50 hrs/.test(LAB(R)) && !/Labor so far/.test(T), LAB(R));
+{ const lr = textOf(R.w.POS_REPORT_RENDER.labor({ labor: clone(LABOR), sales: clone(SALES) })), pct = (lr.match(/([\d.]+)% of sales/) || [])[1];
+  ok('⭐ …the same % the Labor report shows for the same answer (one helper works out both — the two screens can’t disagree)', pct === '37.2' && /Labor \$4650\.00 37\.2% of sales/.test(T), { labor: pct, net: LAB(R) }); }
+{ const t = bizToday(), r = await run(FIX, { range: { from: t, to: t, days: 1, label: 'Tonight' }, labor: { ...clone(LABOR), totals: { ...LABOR.totals, openShifts: 3 } } });
+  ok('⭐ tonight: “Labor so far” — it runs as the night goes on — and the shifts still open are said (counted up to now)', /Labor so far \$4650\.00 37\.2% of sales · 310\.50 hrs · 3 shifts still open — counted up to now/.test(r.text), LAB(r)); }
+{ const r = await run(FIX, { labor: { ...clone(LABOR), totals: { ...LABOR.totals, payComplete: false, openShifts: 1 } } });
+  ok('a pay rate missing: the figure carries a * and says it is a floor; one open shift reads in the singular',
+    /Labor \$4650\.00 ?\* 37\.2% of sales · 310\.50 hrs · 1 shift still open — counted up to now · \* some pay rates aren’t on the register, so this is a floor/.test(r.text), LAB(r)); }
+{ const r = await run(FIX, { labor: { from: '2026-11-01', to: '2026-11-30', totals: { hours: 0, regular: 0, ot: 0, pay: 0, payComplete: false, people: 0, openShifts: 0 }, people: [] } });
+  ok('nobody punched in: $0.00 and says so — no “floor” * (the mini calls an empty night incomplete; that is not a missing rate)', /Labor \$0\.00 nobody punched in/.test(r.text) && !/Labor \$0\.00 ?\*/.test(r.text) && !/a floor/.test(r.text), LAB(r)); }
+{ const r = await run(FIX, { labor: () => J({ error: 'not found' }, 404) });
+  ok('⛔ no labor answer (404): “—”, unavailable and why — never $0.00; the rest of the night still shows', /Labor — unavailable — the mini sent no labor report/.test(r.text) && !/Labor \$0\.00/.test(r.text) && /Gross \$12500\.00/.test(r.text) && !r.w.posS.repErr, LAB(r)); }
+{ const r = await run(FIX, { labor: () => J({ error: 'labor is managers only' }, 403) });
+  ok('…refused (403): “—” with the mini’s own reason', /Labor — unavailable — labor is managers only/.test(r.text) && !r.w.posS.repErr, LAB(r)); }
+{ const r = await run(FIX, { sales: { checks: 0, collected_cents: 0, by_method: [], by_server: [] } });
+  ok('⭐ nothing closed yet (the night just started): says so, and labor still shows — it runs from the first punch', /Nothing closed in this range/.test(r.text) && /Labor \$4650\.00/.test(r.text) && !/By order type/.test(r.text), r.text.slice(0, 260)); }
+{ const r = await run(FIX, { sales: { ...clone(SALES), deposits_taken_cents: 20000, gift_cards_sold_cents: 5000 } });
+  ok('deposits taken and gift cards sold show as money in, not sales (as before)', /Deposits taken \$200\.00 held against a party bill — not a sale yet/.test(r.text) && /Gift cards sold \$50\.00 money in; it becomes a sale when it is spent/.test(r.text), r.text.slice(0, 400)); }
+{ const f = clone(SALES); f.by_server[0].server = 'Test <b>Server</b>'; const r = await run(FIX, { sales: f });
+  ok('a server name is escaped', !r.html.includes('<b>Server</b>') && r.html.includes('Test &lt;b&gt;Server&lt;/b&gt;')); }
 ok('By order type: Dine-in, To-go, Catering (on the register · website orders), Private parties, Online (Otter), then the two totals — in that order',
   JSON.stringify(BT.map((x) => x[0])) === JSON.stringify(['Order Type', 'Dine-in', 'To-go', 'Catering', '· on the register', '· website orders', 'Private parties 3 parties', 'Online (Otter)', 'Total — what the register rang', 'Total — everything sold']), BT.map((x) => x[0]));
 const fig = (o) => [m(o.net_sales_cents), m(o.tax_cents), m(o.tips_cents), m(o.service_charge_cents), String(o.checks), String(o.guests), String(o.tables)];
@@ -127,20 +174,20 @@ ok('the party rule and why online deposits / bookings aren’t on it yet are sai
   ok('a party name is escaped', !r.html.includes('<b>Party</b>') && r.html.includes('Test &lt;b&gt;Party&lt;/b&gt; &amp; &quot;Co&quot;')); }
 { const f = clone(FIX); f.parties.rows = []; f.parties.count = 0; const r = await run(f);
   ok('no private parties in the range says so', /No private parties in this range/.test(r.text)); }
+// the broken-out accountant layout (on Net sales until tonight) stays in the code for the Accountant report’s year view:
+// its rules still hold when it is drawn
+const AH = R.w.acct(clone(FIX), { netSales: true }), AT = textOf(AH);
 // the dropped lines
 const droppedLabels = ['Item Discount', 'Credit Total', 'Change Grand Ttl', 'Rounding Total', 'Grand Total', 'Training Total', 'Mgr Voids', 'Cancel', '+ Cash Tips Decl', '+ Indirect Tips Decl', 'Tips Due', '+ Transferred IN', '− Transferred OUT', 'Card brands'];
 const rowOf = (l) => new RegExp('<tr class="[^"]*"><td>' + l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '</td>');
-ok('(the row test finds a line that IS there: Net Sales, Carried Over)', rowOf('Net Sales').test(R.html) && rowOf('Carried Over').test(R.html));
-ok('⛔ the MICROS lines Vinny dropped never appear as lines (not even as “not available”)', droppedLabels.every((l) => !rowOf(l).test(R.html)), droppedLabels.filter((l) => rowOf(l).test(R.html)));
-ok('…the four counts kept show their count and no $ (and no “not available”)', ['Carried Over', '+ Checks Begun', '− Checks Paid', '= Outstanding'].every((l) => new RegExp(l.replace(/[+=−]/g, (x) => '\\' + x) + ' \\d+ ').test(T)) && !/not available/.test(T), T.slice(T.indexOf('Carried Over') - 5, T.indexOf('Carried Over') + 120));
-ok('block A reads down to Total Revenue: Net Sales, + Service Charge, + Charged Tips (shown apart), + Tax Collected',
-  T.includes('Net Sales ' + m(FIX.sales.net_sales_cents)) && T.includes('+ Service Charge ' + m(FIX.sales.service_charge_cents)) && T.includes('+ Charged Tips ' + m(FIX.sales.charged_tips_cents)) && T.indexOf('+ Charged Tips') < T.indexOf('+ Tax Collected'));
-ok('what was left off is said, in the mini’s words', T.includes('Left off this report (MICROS-only lines): ' + FIX.micros_lines_dropped));
-ok('the rest of the accountant’s layout is all there: Order types (the accountant’s three), Tax Totals, Labor, Checks — with the new ties in Checks',
-  /Order types — the accountant’s three \(Dining = Dine-in \+ Private parties\)/.test(T) && T.includes('Tax Totals') && T.includes('Labor Category') && T.includes('Dine-in + Private parties = Dining') && T.includes('party rows = Private parties'));
-ok('By server (gross, from the register’s sales report) is kept from the old Net sales', T.includes('By server — gross, from the register’s sales report') && T.includes('Test Server A 300 8,000.00'), T.slice(T.indexOf('By server'), T.indexOf('By server') + 120));
-{ const r = await run(FIX, { sales: null });
-  ok('…and simply left out when that report isn’t there', !/By server/.test(r.text) && /Broken out/.test(r.text)); }
+ok('(kept layout) (the row test finds a line that IS there: Net Sales, Carried Over)', rowOf('Net Sales').test(AH) && rowOf('Carried Over').test(AH));
+ok('⛔ (kept layout) the MICROS lines Vinny dropped never appear as lines (not even as “not available”)', droppedLabels.every((l) => !rowOf(l).test(AH)), droppedLabels.filter((l) => rowOf(l).test(AH)));
+ok('(kept layout) …the four counts kept show their count and no $ (and no “not available”)', ['Carried Over', '+ Checks Begun', '− Checks Paid', '= Outstanding'].every((l) => new RegExp(l.replace(/[+=−]/g, (x) => '\\' + x) + ' \\d+ ').test(AT)) && !/not available/.test(AT), AT.slice(AT.indexOf('Carried Over') - 5, AT.indexOf('Carried Over') + 120));
+ok('(kept layout) block A reads down to Total Revenue: Net Sales, + Service Charge, + Charged Tips (shown apart), + Tax Collected',
+  AT.includes('Net Sales ' + m(FIX.sales.net_sales_cents)) && AT.includes('+ Service Charge ' + m(FIX.sales.service_charge_cents)) && AT.includes('+ Charged Tips ' + m(FIX.sales.charged_tips_cents)) && AT.indexOf('+ Charged Tips') < AT.indexOf('+ Tax Collected'));
+ok('(kept layout) what was left off is said, in the mini’s words', AT.includes('Left off this report (MICROS-only lines): ' + FIX.micros_lines_dropped));
+ok('(kept layout) the rest of the accountant’s layout is all there: Order types (the accountant’s three), Tax Totals, Labor, Checks — with the new ties in Checks',
+  /Order types — the accountant’s three \(Dining = Dine-in \+ Private parties\)/.test(AT) && AT.includes('Tax Totals') && AT.includes('Labor Category') && AT.includes('Dine-in + Private parties = Dining') && AT.includes('party rows = Private parties'));
 
 // ── 3. ⛔ the accountant report is untouched ───────────────────────────────────────────────────────────────────────
 { let old = '';
@@ -169,8 +216,8 @@ ok('By server (gross, from the register’s sales report) is kept from the old N
   ok('PDF: the print window opens (first thing in the tap) and is printed', R.opened.length === 1 && R.printed.length === 1);
   const body = doc.slice(doc.indexOf('<body>'));
   ok('…headed: the restaurant and the report (its own title), its dates, and when it was made', /<title>Angeli's — Net sales — 2026-11-01 to 2026-11-30<\/title>/.test(doc)
-    && /^<body><div class="rep-dl-made">November · 2026-11-01 to 2026-11-30 · made [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}/.test(body) && /Angeli's — Net sales/.test(textOf(body)) && /Period from 2026-11-01 to 2026-11-30/.test(textOf(body)), body.slice(0, 400));
-  ok('…the SAME report the screen shows (its own renderer), in the accountant’s print layout (landscape, its print rules)', doc.includes(R.html) && /size:letter landscape/.test(doc) && doc.includes('.acct-cols{grid-template-columns:repeat(3,1fr);gap:8px}'));
+    && /^<body><div class="rep-dl-head"><b>Angeli's — Net sales<\/b><div>November · 2026-11-01 to 2026-11-30 · made [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}/.test(body), body.slice(0, 400));
+  ok('…the SAME report the screen shows (its own renderer), printed as a report — portrait, every colour to black — not as the accountant’s sheet', body.includes('<div class="rep-dl-body">' + R.html + '</div>') && /size:letter portrait/.test(doc) && !doc.includes('.acct-cols{grid-template-columns:repeat(3,1fr);gap:8px}'));
   ok('…buttons never print', /button,input,select\{display:none!important\}/.test(doc)); }
 { const r = await run(FIX, { winOpen: false }); r.w.pdf();
   ok('PDF with pop-ups blocked: says how to allow them, nothing else happens', r.alerts.length === 1 && /allow pop-ups/.test(r.alerts[0]) && r.printed.length === 0); }
@@ -184,9 +231,10 @@ ok('By server (gross, from the register’s sales report) is kept from the old N
   ok('…each party a row', lines.includes('"Sat, Nov 7",Test Party A,980.00,88.20,176.40,"1,244.60",200.00,120.00'), lines.filter((l) => /Party A/.test(l)));
   const money = [...new Set((R.text.match(/\d{1,3}(?:,\d{3})*\.\d{2}/g) || []))];
   const missing = money.filter((x) => !text.includes(x));
-  ok('⛔ every amount on the screen is in the CSV (' + money.length + ' of them)', money.length > 40 && !missing.length, missing.slice(0, 10));
-  ok('⛔ a line a spreadsheet would run as a formula (“= Total Revenue”, “+ Tax Collected”) is made text', lines.some((l) => l.startsWith("'= Total Revenue,")) && lines.some((l) => l.startsWith("'+ Tax Collected,")) && !lines.some((l) => /^[=+@]/.test(l)));
+  ok('⛔ every amount on the screen is in the CSV (' + money.length + ' of them)', money.length >= 35 && !missing.length, missing.slice(0, 10));
   ok('…no markup leaks into it', !/<\/?[a-z]+[ >]|&amp;|&lt;|&quot;/.test(text)); }
+{ const f = clone(SALES); f.by_server[0].server = '=HYPERLINK("http://x","Test Server A")'; const r = await run(FIX, { sales: f }); r.w.csv(); const ls = (r.files.at(-1)?.text || '').split('\r\n');
+  ok('⛔ a cell a spreadsheet would run as a formula (a server named “=HYPERLINK(…)”) is made text', ls.some((l) => l.startsWith(`"'=HYPERLINK(""http://x"",""Test Server A"")"`)), ls.filter((l) => /HYPERLINK/.test(l))); }
 { const f = clone(FIX); f.parties.rows[0].name = 'Test, "Party"\nA'; const r = await run(f); r.w.csv(); const text = r.files.at(-1)?.text || '';
   ok('CSV quoting: a comma, a quote and a line break inside a cell stay in that cell', text.includes('"Test, ""Party"" A"'), text.split('\r\n').filter((l) => /Test, /.test(l))); }
 
