@@ -86,6 +86,20 @@ console.log('\nA2. a saved key that can\'t go in a header reads as NO key: the t
     { err: r2.err, state: L.state(), sent: R2.rec.length, logged });
 }
 
+console.log('\nA3. the Keys card calls a saved key that can\'t go in a header "missing", so you re-enter it');
+{
+  const AK = line('function ctAsciiKey(k){'), KM = line('function ctKeysMissing(){');
+  ok('(the Keys card\'s check is where this check expects it)', !!AK && !!KM);
+  const store = {}; const ls = { getItem: (k) => (k in store ? store[k] : null) };
+  const missing = new Function('localStorage', AK + '\n' + KM + '\nreturn ctKeysMissing;')(ls);
+  const ALL = { ct_kv_key: 'ctsync-Ab3_x9', ct_office_key: 'Off1ce-Key9', ct_sched_key: 'ctsched-Ab3', ct_mail_key: 'ctmail-Ab3' };
+  const set = (o) => { for (const k of Object.keys(store)) delete store[k]; Object.assign(store, o); };
+  set(ALL); ok('all four keys good: nothing missing', JSON.stringify(missing()) === '[]', missing());
+  set({}); ok('none saved: all four missing', JSON.stringify(missing()) === JSON.stringify(['Sync', 'Back office', 'Schedule', 'Email']), missing());
+  const CASES = [['ct_mail_key', 'ctmail-Ab3…', 'Email'], ['ct_kv_key', 'ctsync-\u201cAb3\u201d', 'Sync'], ['ct_office_key', 'Off1ce Key9', 'Back office'], ['ct_sched_key', 'ctsched-Ab3\n', 'Schedule'], ['ct_mail_key', '', 'Email']];
+  for (const [k, v, label] of CASES) { set({ ...ALL, [k]: v }); ok('⭐ a saved ' + label + ' key of ' + JSON.stringify(v) + ': shown as missing', JSON.stringify(missing()) === JSON.stringify([label]), missing()); }
+}
+
 console.log('\nB. an attachment opens the link the server signed for that one file — never a link with a key in it');
 {
   const MA = brace('function mailAttachHTML(mm,acctId,folder){'), ESC = brace('function esc(s){');

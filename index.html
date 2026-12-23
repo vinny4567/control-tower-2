@@ -22626,7 +22626,9 @@ function ctNotesKey(f){try{f.contentWindow.postMessage({ctKvKey:localStorage.get
 // for weeks saving to itself while everyone assumed it was syncing. Say it on every screen.
 function ctSyncBadge(){const b=document.getElementById('ct-nosync');
   if(b)b.style.display=kvCanSync()?'none':'';}
-function ctKeysMissing(){const m=[];if(!localStorage.getItem('ct_kv_key'))m.push('Sync');if(!localStorage.getItem('ct_office_key'))m.push('Back office');if(!localStorage.getItem('ct_sched_key'))m.push('Schedule');if(!localStorage.getItem('ct_mail_key'))m.push('Email');return m}
+// A saved key that isn't plain printable ASCII can't go in a header (see ctAsciiKey), so the Keys card calls it missing too:
+// that is what sends you to re-enter it.
+function ctKeysMissing(){const m=[];const has=(k)=>!!ctAsciiKey(localStorage.getItem(k));if(!has('ct_kv_key'))m.push('Sync');if(!has('ct_office_key'))m.push('Back office');if(!has('ct_sched_key'))m.push('Schedule');if(!has('ct_mail_key'))m.push('Email');return m}
 // Four keys in one form, not four prompt() dialogs in a row.
 //
 // Two things the prompt chain got wrong, both of which cost real time on 10/22:
