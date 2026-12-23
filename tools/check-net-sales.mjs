@@ -57,7 +57,8 @@ function make(reply, range = { from: '2026-11-01', to: '2026-11-30', days: null,
   return { w, asked, opened, files, alerts, printed, win };
 }
 const J = (body, status = 200) => ({ ok: status < 300, status, body });
-const SALES = { gross_cents: 1250000, tax_cents: 112500, tips_cents: 187500, checks: 528, guests: 300, avg_check_cents: 2367, avg_guest_cents: 4167,
+// the register's sales report as the mini sends it: gross AND net_sales_cents (angelis-pos reports.js) — labor % is of NET
+const SALES = { gross_cents: 1250000, net_sales_cents: 1180000, tax_cents: 112500, tips_cents: 187500, checks: 528, guests: 300, avg_check_cents: 2367, avg_guest_cents: 4167,
   by_method: [{ method: 'card', amount_cents: 1100000, tip_cents: 180000 }, { method: 'cash', amount_cents: 262500, tip_cents: 7500 }],
   by_server: [{ server: 'Test Server A', checks: 300, gross_cents: 800000 }, { server: 'Test Server B', checks: 228, gross_cents: 450000 }] };
 // the mini's /api/reports/labor (labor.laborBetween): totals{hours, regular, ot, pay, payComplete, people, openShifts}, people[]
@@ -137,15 +138,20 @@ ok('the order: the summary tiles, then By order type, then How they paid / By se
   T.indexOf('Gross') > -1 && T.indexOf('Gross') < T.indexOf('By order type') && T.indexOf('By order type') < T.indexOf('How they paid') && T.indexOf('How they paid') < T.indexOf('By server'));
 // labor — the Labor report's own figure; "so far" while tonight is in the range
 const LAB = (r) => { const i = r.text.indexOf(' Labor'); return i < 0 ? '' : r.text.slice(i + 1, i + 160); };
-ok('Labor: the mini’s labor total for the range, its share of sales and the hours (a past range: “Labor”, not “so far”)',
-  /^Labor \$4650\.00 37\.2% of sales · 310\.50 hrs/.test(LAB(R)) && !/Labor so far/.test(T), LAB(R));
-{ const lr = textOf(R.w.POS_REPORT_RENDER.labor({ labor: clone(LABOR), sales: clone(SALES) })), pct = (lr.match(/([\d.]+)% of sales/) || [])[1];
-  ok('⭐ …the same % the Labor report shows for the same answer (one helper works out both — the two screens can’t disagree)', pct === '37.2' && /Labor \$4650\.00 37\.2% of sales/.test(T), { labor: pct, net: LAB(R) }); }
+ok('Labor: the mini’s labor total for the range, its share of NET sales and the hours (a past range: “Labor”, not “so far”)',
+  /^Labor \$4650\.00 39\.4% of net sales · 310\.50 hrs/.test(LAB(R)) && !/Labor so far/.test(T), LAB(R));
+ok('⭐ the labor % is of NET sales — 465000 ÷ 1180000 = 39.4%, not of gross (37.2%): the mini’s rule, the same as the accountant report and the register (board wt-labor-pct-net)',
+  /39\.4% of net sales/.test(LAB(R)) && !/37\.2/.test(T), LAB(R));
+{ const lr = textOf(R.w.POS_REPORT_RENDER.labor({ labor: clone(LABOR), sales: clone(SALES) })), pct = (lr.match(/([\d.]+)% of net sales/) || [])[1];
+  ok('⭐ …the same % the Labor report shows for the same answer (one helper works out both — the two screens can’t disagree)', pct === '39.4' && /Labor \$4650\.00 39\.4% of net sales/.test(T), { labor: pct, net: LAB(R) }); }
+{ const r = await run(FIX, { sales: (({ net_sales_cents, ...rest }) => rest)(clone(SALES)) });
+  ok('⛔ a sales answer with no net_sales_cents (an older mini): the labor tile shows the labor and hours but no % — never the gross % in its place',
+    /^Labor \$4650\.00 310\.50 hrs/.test(LAB(r)) && !/%/.test(LAB(r)), LAB(r)); }
 { const t = bizToday(), r = await run(FIX, { range: { from: t, to: t, days: 1, label: 'Tonight' }, labor: { ...clone(LABOR), totals: { ...LABOR.totals, openShifts: 3 } } });
-  ok('⭐ tonight: “Labor so far” — it runs as the night goes on — and the shifts still open are said (counted up to now)', /Labor so far \$4650\.00 37\.2% of sales · 310\.50 hrs · 3 shifts still open — counted up to now/.test(r.text), LAB(r)); }
+  ok('⭐ tonight: “Labor so far” — it runs as the night goes on — and the shifts still open are said (counted up to now)', /Labor so far \$4650\.00 39\.4% of net sales · 310\.50 hrs · 3 shifts still open — counted up to now/.test(r.text), LAB(r)); }
 { const r = await run(FIX, { labor: { ...clone(LABOR), totals: { ...LABOR.totals, payComplete: false, openShifts: 1 } } });
   ok('a pay rate missing: the figure carries a * and says it is a floor; one open shift reads in the singular',
-    /Labor \$4650\.00 ?\* 37\.2% of sales · 310\.50 hrs · 1 shift still open — counted up to now · \* some pay rates aren’t on the register, so this is a floor/.test(r.text), LAB(r)); }
+    /Labor \$4650\.00 ?\* 39\.4% of net sales · 310\.50 hrs · 1 shift still open — counted up to now · \* some pay rates aren’t on the register, so this is a floor/.test(r.text), LAB(r)); }
 { const r = await run(FIX, { labor: { from: '2026-11-01', to: '2026-11-30', totals: { hours: 0, regular: 0, ot: 0, pay: 0, payComplete: false, people: 0, openShifts: 0 }, people: [] } });
   ok('nobody punched in: $0.00 and says so — no “floor” * (the mini calls an empty night incomplete; that is not a missing rate)', /Labor \$0\.00 nobody punched in/.test(r.text) && !/Labor \$0\.00 ?\*/.test(r.text) && !/a floor/.test(r.text), LAB(r)); }
 { const r = await run(FIX, { labor: () => J({ error: 'not found' }, 404) });

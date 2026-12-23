@@ -26,7 +26,7 @@ const L = new Function(`
   const posCardCss='card';
   const posRepEmpty=(m)=>'EMPTY:'+m;
   const posRepMissing=(w,t)=>'MISSING:'+w;
-  ${grab('posLabHrs')}${grab('posLabOt')}${grab('posLabPay')}${grab('posLabPct')}${grab('posLabPctColor')}${grab('posRepLabor')}
+  ${grab('posLabHrs')}${grab('posLabOt')}${grab('posLabPay')}${grab('posLabPct')}${grab('posLabNet')}${grab('posLabPctColor')}${grab('posRepLabor')}
   return {posLabHrs,posLabOt,posLabPay,posRepLabor};`)();
 
 let bad = 0;
@@ -40,7 +40,8 @@ const LB = { people: [
   { name: 'Blair Cook', emp_id: 12, open_shifts: 1, regular: 20, ot: 0, pay_cents: null,
     jobs: [{ job: 'Line', rate_cents: null, regular: 20, ot: 0, pay_cents: null }] },
 ], totals: { hours: 60.75, regular: 58.5, ot: 2.25, pay: 61263, payComplete: false, people: 2, openShifts: 1 } };
-const html = L.posRepLabor({ labor: LB, sales: { gross_cents: 400000 } });
+// the register's sales report as the mini sends it: gross AND net_sales_cents (angelis-pos reports.js) — the % is of NET
+const html = L.posRepLabor({ labor: LB, sales: { gross_cents: 400000, net_sales_cents: 372000 } });
 const cells = strip(html);
 
 // ── the order, left to right ───────────────────────────────────────────────────────────────
@@ -93,7 +94,12 @@ const cells = strip(html);
 // ── header ─────────────────────────────────────────────────────────────────────────────────
 ok('totals: 60.75 hrs · 2.25 OT', /60\.75 hrs · 2\.25 OT/.test(html));
 ok('totals: pay with the * floor marker when payComplete is false', /\$612\.63<span[^>]*>\*<\/span>/.test(html));
-ok('totals: labor % of sales (61263 / 400000 = 15.3%)', /15\.3% of sales/.test(html));
+ok('⭐ totals: labor % of NET sales (61263 / 372000 = 16.5%), not of gross (15.3%) — the mini’s rule: the accountant report and the register divide by net', /16\.5% of net sales/.test(html) && !/15\.3%/.test(html));
+{ const pctOf = (sales) => { const h = L.posRepLabor({ labor: LB, sales }); return /% of/.test(h) ? ((h.match(/([\d.]+)% of net sales/) || [])[1] || 'some other %') : null; };
+  ok('⛔ a sales answer with no net_sales_cents (an older mini): no % at all — never the gross % in its place', pctOf({ gross_cents: 400000 }) === null);
+  ok('⛔ …net sales of 0 or less (a night of refunds), or not a number: no %', [0, -500, '372000', null, NaN].every((n) => pctOf({ gross_cents: 400000, net_sales_cents: n }) === null));
+  ok('…no sales answer at all: no %', pctOf(undefined) === null && pctOf(null) === null);
+  ok('…no pay yet: no %', /% of/.test(L.posRepLabor({ labor: { ...LB, totals: { ...LB.totals, pay: 0 } }, sales: { net_sales_cents: 372000 } })) === false); }
 ok('open-shifts banner', /1 shift never punched out/.test(html));
 // ── cell helpers ──────────────────────────────────────────────────────────────────────────
 ok('hrs: 0 is a real 0.00, null/undefined/"" → —', L.posLabHrs(0) === '0.00' && [null, undefined, ''].every((v) => /—/.test(L.posLabHrs(v))));

@@ -12696,12 +12696,17 @@ const posRepMoney=(c)=>'$'+((c||0)/100).toFixed(2);
 //    Online); a part the mini can't see yet is "unavailable — <its reason>", never $0.00. The one-row-per-party list and the
 //    accountant's layout are NOT here (Vinny: "the rest it looks like i can get from my accountant report");
 //  · LABOR — the Labor report's own figure. The mini counts a shift nobody has punched out of up to NOW, so on a night
-//    still going it RUNS ("Labor so far"); its share of sales is worked out exactly as the Labor report does (posLabPct),
+//    still going it RUNS ("Labor so far"); its share of NET sales is worked out exactly as the Labor report does (posLabPct),
 //    so the two screens can't disagree.
 // Nothing is added up here. Each part stands alone: a part that is missing or refused says why, and the rest still shows.
 const POS_SALES_MAX_NIGHTS=366;   // a whole leap year — sales-detail's limit (angelis-pos fd7273b); sales and labor take 400
 function posBizToday(){const t=new Date();t.setHours(t.getHours()-4);return posYmd(t)}
-function posLabPct(pay,gross){return (pay&&gross)?Math.round((pay/gross)*1000)/10:null}
+// LABOR % = labor $ ÷ NET sales, on every screen (12/22, board wt-labor-pct-net): the mini's rule — the accountant report's labor %
+// and the register's own laborPct both divide by net sales, the register sales report's net_sales_cents (angelis-pos reports.js;
+// the accountant sheet is built on that same report). It was gross here, which read low. One decimal, as the register shows it.
+// A sales answer with no net_sales_cents, or no net sales yet, shows no % at all — never gross in its place.
+function posLabPct(pay,net){return (pay&&typeof net==='number'&&isFinite(net)&&net>0)?Math.round((pay/net)*1000)/10:null}
+function posLabNet(r){return r&&r.sales?r.sales.net_sales_cents:undefined}
 function posLabPctColor(p){return p>35?'#f87171':(p>28?'#fbbf24':'#34d399')}
 function posRepSales(r){
   if(r.salesTooLong)return posRepEmpty('Net sales runs at most a year (366 nights) at a time. Pick a shorter range.');
@@ -12752,9 +12757,9 @@ function posNsLaborHTML(r){
   if(!lb||typeof lb!=='object')return posStat(label,'—','unavailable — '+esc(((r.why||{}).labor)||'the mini sent no labor report'));
   const t=lb.totals||{},people=Array.isArray(lb.people)?lb.people.length:0,open=+t.openShifts||0;
   if(!people)return posStat(label,posRepMoney(0),'nobody punched in');
-  const floor=t.payComplete===false,pct=posLabPct(t.pay,(r.sales&&r.sales.gross_cents)||0);
+  const floor=t.payComplete===false,pct=posLabPct(t.pay,posLabNet(r));
   const value=(typeof t.pay==='number'?posRepMoney(t.pay):'—')+(floor?'<span title="some pay rates are not on the register — a floor, not the cost" style="color:#fbbf24">*</span>':'');
-  const sub=[pct!=null?`<b style="color:${posLabPctColor(pct)}">${pct}% of sales</b>`:'',
+  const sub=[pct!=null?`<b style="color:${posLabPctColor(pct)}">${pct}% of net sales</b>`:'',
     (+t.hours||0).toFixed(2)+' hrs',
     open?`${open} shift${open>1?'s':''} still open — counted up to now`:'',
     floor?'* some pay rates aren’t on the register, so this is a floor':''].filter(Boolean).join(' · ');
@@ -12826,15 +12831,14 @@ function posRepLabor(r){
   if(lb===null)return posRepMissing('labor',
     'The registers are recording every punch and holding them, so nothing is being lost — hours appear here, and in the Tips tab’s payroll pull, the day the endpoint ships.');
   const t=lb.totals||{};
-  const gross=(r.sales&&r.sales.gross_cents)||0;
-  const pct=posLabPct(t.pay,gross);
+  const pct=posLabPct(t.pay,posLabNet(r));
   if(!(lb.people||[]).length)return posRepEmpty('Nobody punched in over this range.');
   return `<div style="${posCardCss}">
     <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:8px;flex-wrap:wrap">
       <span style="font-size:13px;color:var(--text-dim)">${(+t.hours||0).toFixed(2)} hrs${posLabOt(t.ot)?(' · '+posLabOt(t.ot)+' OT'):''}</span>
       <span style="margin-left:auto;display:flex;gap:16px;align-items:baseline">
         ${t.pay?`<span style="font-size:20px;font-weight:800;font-variant-numeric:tabular-nums">${posRepMoney(t.pay)}${t.payComplete===false?'<span title="some rates are not known — this is a floor, not the cost" style="color:#fbbf24">*</span>':''}</span>`:''}
-        ${pct!=null?`<span style="font-size:20px;font-weight:800;color:${posLabPctColor(pct)}">${pct}% of sales</span>`:''}
+        ${pct!=null?`<span style="font-size:20px;font-weight:800;color:${posLabPctColor(pct)}">${pct}% of net sales</span>`:''}
       </span>
     </div>
     ${t.openShifts?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ ${t.openShifts} shift${t.openShifts>1?'s':''} never punched out. Those hours are counted up to now, so they are not final — fix the punch before this period is run.</div>`:''}

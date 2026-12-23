@@ -23,7 +23,8 @@ const PAGE = [lineOf(src, 'function ordersReadHeaders(){'), braceOf(src, 'functi
 const SHEET = { start_bar_cents: 73632, start_dine_cents: 403569, cash_cents: 76147, tips_paid_cents: 354956, pay_out_cents: 12030, end_bar_cents: 25152, end_dine_cents: 228583 };
 const ANS = {
   salesdetail: SD, accountant: ACCT,
-  sales: { gross_cents: 400000, net_cents: 380000, tax_cents: 33000, tips_cents: 52000, checks: 41, guests: 97, avg_check_cents: 9268,
+  sales: { gross_cents: 400000, net_sales_cents: 380000, tax_cents: 33000,   // net_sales_cents: the field the mini sends (reports.js); labor % is of it
+    tips_cents: 52000, checks: 41, guests: 97, avg_check_cents: 9268,
     by_server: [{ server: 'Test <Server> & "A"', checks: 25, gross_cents: 250000 }, { server: 'Test Server B', checks: 16, gross_cents: 150000 }] },
   items: { items: [{ name: 'Test Pasta', category: 'Pasta', units: 12, revenue_cents: 21000 }, { name: 'Test, "Pizza"', category: 'Pizza', units: 5, revenue_cents: 9750 }, { name: '=HYPERLINK("http://x","Test Salad")', category: 'Salads', units: 3, revenue_cents: 3600 }] },
   labor: { people: [
@@ -135,7 +136,7 @@ ok('Balancing: the sheet’s lines as label · amount', has('balancing', ['Count
 ok('Accountant: its lines as label · count · amount, a negative one a number a spreadsheet adds (-, not the screen’s −)',
   has('accountant', ['Net Sales', '', '395.95']) && has('accountant', ['Returns', '340', '-1,662.99']) && !(CSVS.accountant || []).some((l) => splitCsv(l).some((c) => /^−\$?[\d,]*\.?\d+%?$/.test(c))), (CSVS.accountant || []).filter((l) => /Returns|Net Sales|−[\d$]/.test(l)).slice(0, 6));
 ok('words in separate pieces never run together (“…2026-11-30 business day”), a mark right after a figure stays on it (“$612.63*”)',
-  (CSVS.accountant || []).some((l) => splitCsv(l)[1]?.startsWith('Period from 2026-11-01 to 2026-11-30 business day:')) && has('labor', ['60.75 hrs · 2.25 OT', '$612.63* 15.3% of sales']), [(CSVS.accountant || []).slice(0, 6), (CSVS.labor || [])[4]]);
+  (CSVS.accountant || []).some((l) => splitCsv(l)[1]?.startsWith('Period from 2026-11-01 to 2026-11-30 business day:')) && has('labor', ['60.75 hrs · 2.25 OT', '$612.63* 16.1% of net sales']), [(CSVS.accountant || []).slice(0, 6), (CSVS.labor || [])[4]]);
 ok('Net sales: a name with markup characters arrives as typed (decoded once, never as markup)', has('sales', ['Test <Server> & "A"', '25 checks', '$2500.00']), (CSVS.sales || []).filter((l) => /Server/.test(l)));
 
 // ── 3. the edges ───────────────────────────────────────────────────────────────────────────────────────────────────
