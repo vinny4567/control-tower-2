@@ -8488,7 +8488,7 @@ function posSec(s){posS.sec=s;renderViewport();
   if(s===TIPS)tipsRefresh();
   if(s==='stations')posLoadStations();
   if(s==='suggest')sgLoad();
-  if(s==='resvdates')rdLoad();
+  if(s==='resvdates')hrLoad();
   if(s==='grazie')posBoot();
   if(s==='users')usersLoad();
   if(s==='register')posRegCheck();
@@ -19644,52 +19644,256 @@ async function sgSave(){
             :{c:'#f59e0b',t:'The server kept something different from what was sent. What it has is shown below.'}};
   sgRender();
 }
-// ── 📅 RESERVATION DATES (12/19) — closed dates for the website reservation form ──────────────────
-// kv ct_resv_closed = {dates:["YYYY-MM-DD",…]}. angelis-backend reservations-form.js refuses those dates ON THE
-// SERVER (re-read every 30 s) and the form greys them out. Mondays and same-day are always closed there, so they
-// are not stored here. kv ct_resv_form = the form's health, {checked_at, unsent, oldest_unsent_at, last_error}:
-// bookings saved whose email has not reached the Reservations inbox yet — shown here so a failure is never silent.
-const RD_KEY='ct_resv_closed', RD_HEALTH='ct_resv_form', RD_FORM_URL='https://order.angeliscatering.com/reservations.html';
-let rdS={loading:false,err:null,dates:null,health:null,saving:false,msg:null};
-function rdRender(){ if(activeTab===POS&&posS.sec==='resvdates')posRedraw(); }
-function rdToday(){ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); }
-function rdClean(list){ const t=rdToday(); return [...new Set((Array.isArray(list)?list:[]).filter(d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>t))].sort(); }
-function rdLabel(iso){ const [y,m,d]=iso.split('-').map(Number); return new Date(y,m-1,d).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'}); }
-async function rdLoad(){
-  if(!kvCanSync()){ rdS={...rdS,err:'nokey'}; return rdRender(); }
-  rdS={...rdS,loading:true,err:null}; rdRender();
-  const [c,h]=await Promise.all([kvGet(RD_KEY),kvGet(RD_HEALTH)]);
-  if(kvFailed(c)||c===null&&kvRefused.has(RD_KEY)){ rdS={...rdS,loading:false,err:kvRefused.has(RD_KEY)?'refused':'Could not reach the store'}; return rdRender(); }
-  rdS={...rdS,loading:false,dates:rdClean(c&&c.v&&c.v.dates),health:(!kvFailed(h)&&h&&h.v)||null};
-  rdRender();
+// ── 📅 HOURS (12/23) — special hours and closed days, set ONCE ──────────────────────────────────────────────────
+// Vinny 12/22: "I want the hours tab to do exactly what i do for special hours and availability. I have to go to
+// otter, apple business, google, yelp, the catering form, the reservation form, the party form."
+// The schedule lives on the catering server (angelis-backend hours.js, one row kv:__wt_hours), NOT in the kv store
+// this page syncs: GET /api/hours/admin reads it fresh from the store, POST /api/hours changes it (the Watch Tower
+// key, or a Tower user with the owner or data power). Every change names the version it was read at — 409 means
+// someone changed it first, and the server hands back what it has now — and keeps who and when, in a log.
+// OUR places follow it on their own within 30 seconds: the catering website and its card check, the website party
+// form and its deposit check, the reservation form; the staff party calendar greys out the days the restaurant is
+// closed. The STAFF catering form follows nothing here (Vinny 11/11 "staff forms dont worry about").
+// Otter, Apple Maps, Google and Yelp are TO-DOS: Jarvis sets them in the browser with Vinny signed in and his yes
+// before each publish. A tick keeps who, when and the value it was done for, so a day changed later says "do it again".
+// ⛔ "Saved" only after reading the schedule BACK from the store and finding the change there.
+// The old 📅 Reservation dates list (kv ct_resv_closed) is folded in: until the first save here the server seeds the
+// schedule from it (and from the lists the code carried), so its days show here with Reservations closed.
+// (Nothing at the top of this block reads another part of the page — other checks run the block around it in a sandbox.)
+function hrUrl(){ return KV_URL.replace(/\/api\/kv\/$/,'/api/hours'); }
+const RD_HEALTH='ct_resv_form', RD_FORM_URL='https://order.angeliscatering.com/reservations.html';
+const HR_PLACES=[['catering','Catering website'],['parties','Private parties'],['reservations','Reservations'],['otter','Otter'],['apple','Apple Maps'],['google','Google'],['yelp','Yelp']];
+const HR_OURS=['catering','parties','reservations'], HR_OUTSIDE=['otter','apple','google','yelp'];
+const HR_MODES={catering:['same','open','hours','closed'],parties:['same','open','closed'],reservations:['same','open','closed'],otter:['same','open','hours','closed'],apple:['same','open','hours','closed'],google:['same','open','hours','closed'],yelp:['same','open','hours','closed']};
+const HR_ID=/^h_[a-z0-9]{4,24}$/, HR_DAY=/^\d{4}-\d{2}-\d{2}$/, HR_TIME=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+let hrS={loading:false,err:null,st:null,health:null,saving:false,msg:null,edit:null,showPast:false,showLog:false};
+function hrRender(){ if(activeTab===POS&&posS.sec==='resvdates')posRedraw(); }
+const hrE=(s)=>esc(s==null?'':String(s));          // anything that came from the server
+function hrTogglePast(){ hrS={...hrS,showPast:!hrS.showPast}; hrRender(); }
+function hrToggleLog(){ hrS={...hrS,showLog:!hrS.showLog}; hrRender(); }
+function hrToday(){ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); }
+function hrLabel(iso){ const [y,m,d]=String(iso).split('-').map(Number); return new Date(y,m-1,d).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'}); }
+function hr12(t){ if(!HR_TIME.test(t||''))return ''; let [h,m]=t.split(':').map(Number); const ap=h>=12?'PM':'AM'; h=h%12||12; return h+':'+String(m).padStart(2,'0')+' '+ap; }
+function hrWhen(ms){ return ms?new Date(ms).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''; }
+// The same cleaning the server does to a note or the party words, so what is sent is what gets kept.
+function hrText(s){ return String(s==null?'':s).replace(/[\u0000-\u001f\u007f<>"`\\]/g,' ').replace(/\s+/g,' ').trim().slice(0,80); }
+// Chicago's offset from UTC, in minutes, at the instant ms (−360 in winter, −300 in summer), from the wall clock itself.
+function hrOffsetAt(ms){
+  const p={}; new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date(ms)).forEach(x=>{p[x.type]=x.value;});
+  return Math.round((Date.UTC(+p.year,+p.month-1,+p.day,(+p.hour)%24,+p.minute)-ms)/60000);
 }
-// Every add or remove saves at once and is READ BACK — "Saved" means the store has it, not that we sent it.
-async function rdSave(next,okText){
-  if(rdS.saving)return;
-  rdS={...rdS,saving:true,msg:{c:'var(--text-dim)',t:'Saving…'}}; rdRender();
-  let r;
-  try{ r=await fetch(KV_URL+encodeURIComponent(RD_KEY),{method:'POST',headers:{...kvHeaders(),'Content-Type':'application/json'},body:JSON.stringify({v:{dates:next},at:Date.now()})}); }
-  catch(e){ rdS={...rdS,saving:false,msg:{c:'#ef4444',t:'No connection — nothing was saved.'}}; return rdRender(); }
-  if(!r.ok){ rdS={...rdS,saving:false,msg:{c:'#ef4444',t:(r.status===401||r.status===403?'This device isn\u2019t allowed to change these.':'Not saved (HTTP '+r.status+').')+' Nothing changed.'}}; return rdRender(); }
-  const back=await kvGet(RD_KEY);
-  if(kvFailed(back)||!back){ rdS={...rdS,saving:false,msg:{c:'#f59e0b',t:'Sent, but the store did not answer when asked again — reload to check.'}}; return rdRender(); }
-  const have=rdClean(back.v&&back.v.dates), same=JSON.stringify(have)===JSON.stringify(next);
-  rdS={...rdS,saving:false,dates:have,msg:same?{c:'#22c55e',t:okText}:{c:'#f59e0b',t:'The store kept something different from what was sent — what it has is shown below.'}};
-  rdRender();
+// A Chicago date + time → the moment, with its own offset ('2026-12-20T23:30:00-06:00'), the way the server keeps a cutoff.
+function hrChicagoIso(d,t){
+  if(!HR_DAY.test(d||'')||!HR_TIME.test(t||''))return '';
+  const [y,mo,da]=d.split('-').map(Number),[h,mi]=t.split(':').map(Number), wall=Date.UTC(y,mo-1,da,h,mi);
+  let off=hrOffsetAt(wall+360*60000); off=hrOffsetAt(wall-off*60000);
+  const a=Math.abs(off); return d+'T'+t+':00'+(off<0?'-':'+')+String(Math.floor(a/60)).padStart(2,'0')+':'+String(a%60).padStart(2,'0');
 }
-function rdAdd(){
-  const el=document.getElementById('rd-pick'), iso=el?el.value:'';
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)){ rdS={...rdS,msg:{c:'#ef4444',t:'Pick a date first.'}}; return rdRender(); }
-  const [y,m,d]=iso.split('-').map(Number);
-  if(iso<=rdToday()){ rdS={...rdS,msg:{c:'#f59e0b',t:'Today and past days are already closed online (same-day is phone-only).'}}; return rdRender(); }
-  if(new Date(y,m-1,d).getDay()===1){ rdS={...rdS,msg:{c:'#f59e0b',t:'Mondays are already closed every week.'}}; return rdRender(); }
-  if((rdS.dates||[]).includes(iso)){ rdS={...rdS,msg:{c:'#f59e0b',t:rdLabel(iso)+' is already closed.'}}; return rdRender(); }
-  return rdSave(rdClean([...(rdS.dates||[]),iso]),'Saved ✓ — '+rdLabel(iso)+' is closed. The form refuses it within 30 seconds.');
+// …and back: a stored cutoff → its Chicago date and time, for the editor and the list.
+function hrCutoffParts(iso){
+  const ms=Date.parse(iso||''); if(isNaN(ms))return {d:'',t:''};
+  const p={}; new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date(ms)).forEach(x=>{p[x.type]=x.value;});
+  return {d:p.year+'-'+p.month+'-'+p.day,t:String((+p.hour)%24).padStart(2,'0')+':'+p.minute};
 }
-function rdDel(iso){
-  if(!confirm('Open '+rdLabel(iso)+' for website reservations again?'))return;
-  return rdSave((rdS.dates||[]).filter(x=>x!==iso),'Saved ✓ — '+rdLabel(iso)+' is open again.');
+function hrCutoffText(iso){ const c=hrCutoffParts(iso); return c.d?hrLabel(c.d).replace(/, \d{4}$/,'')+', '+hr12(c.t):'a time that won\u2019t read (closed)'; }
+// One call to the schedule. → {ok,status,j} | {net:true}
+async function hrCall(method,body){
+  try{
+    const r=await fetch(method==='GET'?hrUrl()+'/admin':hrUrl(),method==='GET'?{headers:kvHeaders(),cache:'no-store'}:{method:'POST',headers:{...kvHeaders(),'Content-Type':'application/json'},body:JSON.stringify(body)});
+    let j=null; try{ j=await r.json(); }catch(e){}
+    return {ok:r.ok,status:r.status,j};
+  }catch(e){ return {net:true}; }
 }
+function hrGood(j){ return !!j&&j.ok===true&&Number.isInteger(j.ver)&&Array.isArray(j.entries); }
+async function hrLoad(){
+  if(!kvCanSync()){ hrS={...hrS,err:'nokey'}; return hrRender(); }
+  hrS={...hrS,loading:true,err:null}; hrRender();
+  const [r,h]=await Promise.all([hrCall('GET'),kvGet(RD_HEALTH)]);
+  const health=(!kvFailed(h)&&h&&h.v)||null;
+  if(r.net){ hrS={...hrS,loading:false,health,err:'Could not reach the catering server'}; return hrRender(); }
+  if(r.status===401||r.status===403){ hrS={...hrS,loading:false,health,err:'refused'}; return hrRender(); }
+  if(r.status===404){ hrS={...hrS,loading:false,health,err:'notyet'}; return hrRender(); }
+  if(!r.ok||!hrGood(r.j)){ hrS={...hrS,loading:false,health,err:'The hours can\u2019t be read right now'+(r.status&&!r.ok?' (HTTP '+r.status+')':'')}; return hrRender(); }
+  hrS={...hrS,loading:false,health,st:r.j};
+  hrRender();
+}
+// ── the editor's draft ──
+function hrBlankCh(){ const ch={}; HR_PLACES.forEach(([p])=>{ ch[p]={mode:'same',open:'',close:'',cd:'',ct:'',pickupOnly:false,say:''}; }); return ch; }
+function hrNew(){ hrS={...hrS,msg:null,edit:{id:null,date:'',note:'',restaurant:{mode:'open',open:'',close:''},ch:hrBlankCh()}}; hrRender(); }
+function hrEdit(id){
+  const e=((hrS.st&&hrS.st.entries)||[]).find(x=>x.id===id); if(!e)return;
+  const r=e.restaurant||{}, ch=hrBlankCh();
+  HR_PLACES.forEach(([p])=>{ const v=(e.ch&&e.ch[p])||{}; const c=hrCutoffParts(v.cutoff);
+    ch[p]={mode:HR_MODES[p].includes(v.mode)?v.mode:'same',open:v.open||'',close:v.close||'',cd:v.cutoff?c.d:'',ct:v.cutoff?c.t:'',pickupOnly:v.pickupOnly===true,say:v.say||''}; });
+  hrS={...hrS,msg:null,edit:{id:e.id,date:e.date,note:e.note||'',restaurant:{mode:['open','closed','hours'].includes(r.mode)?r.mode:'open',open:r.open||'',close:r.close||''},ch}};
+  hrRender();
+}
+function hrCancel(){ hrS={...hrS,edit:null,msg:null}; hrRender(); }
+// hrSet('ch.catering.mode','hours',true): one field of the draft; redraw only when what shows changes (a select).
+function hrSet(path,value,redraw){
+  if(!hrS.edit)return;
+  const keys=String(path).split('.'); let o=hrS.edit;
+  for(let i=0;i<keys.length-1;i++){ if(!o||typeof o!=='object'||!(keys[i] in o))return; o=o[keys[i]]; }
+  if(!o||typeof o!=='object'||!(keys[keys.length-1] in o))return;
+  o[keys[keys.length-1]]=value;
+  if(redraw)hrRender();
+}
+const hrShut=(v,r)=>v.mode==='closed'||(v.mode==='same'&&r.mode==='closed');
+// The draft → the entry the server takes, cleaned by the server's own rules (so the read-back can be compared), or {error}.
+function hrEntryOf(d,today){
+  if(!d||!HR_DAY.test(d.date||''))return {error:'Pick a date.'};
+  if(d.date<today)return {error:'That day has already passed.'};
+  const val=(v,modes,label)=>{
+    if(!modes.includes(v.mode))return {error:label+': pick what it does that day.'};
+    if(v.mode!=='hours')return {v:{mode:v.mode}};
+    if(!HR_TIME.test(v.open||'')||!HR_TIME.test(v.close||''))return {error:label+': pick the opening and closing times.'};
+    if(v.open>=v.close)return {error:label+': the closing time has to be after the opening time.'};
+    return {v:{mode:'hours',open:v.open,close:v.close}};
+  };
+  const r=val(d.restaurant,['open','closed','hours'],'The restaurant'); if(r.error)return r;
+  const out={date:d.date,note:hrText(d.note),restaurant:r.v,ch:{}};
+  if(d.id&&HR_ID.test(d.id))out.id=d.id;
+  for(const [p,label] of HR_PLACES){
+    const x=d.ch[p], c=val(x,HR_MODES[p],label); if(c.error)return c;
+    const v=c.v;
+    if(p==='catering'&&v.mode==='hours'&&(v.open<'09:30'||v.close>'22:00'))return {error:'Catering website: the website offers pickups from 9:30 AM to 10:00 PM.'};
+    const shut=hrShut(v,r.v);
+    if(p==='catering'||p==='parties'){
+      if(!!x.cd!==!!x.ct)return {error:label+': pick both the day and the time online orders stop (or neither).'};
+      if(x.cd&&!shut){ const iso=hrChicagoIso(x.cd,x.ct); if(!iso)return {error:label+': the time online orders stop won\u2019t read.'}; v.cutoff=iso; }
+    }
+    if(p==='catering'&&x.pickupOnly&&!shut)v.pickupOnly=true;
+    if(p==='parties'){ const s=hrText(x.say); if(s&&(shut||v.cutoff))v.say=s; }
+    out.ch[p]=v;
+  }
+  return {entry:out};
+}
+// What decides "saved": the day's values as the server keeps them (who/when/to-dos/ids left out).
+function hrCanon(e){
+  if(!e)return null;
+  const r=e.restaurant||{}, ch={};
+  HR_PLACES.forEach(([p])=>{ const v=(e.ch&&e.ch[p])||{mode:'same'}; ch[p]=[v.mode,v.open||'',v.close||'',v.cutoff||'',v.pickupOnly===true,v.say||'']; });
+  return JSON.stringify([e.date,e.note||'',r.mode,r.open||'',r.close||'',ch]);
+}
+// A day that changes nothing anywhere isn't worth an entry.
+function hrChangesNothing(e){ return e.restaurant.mode==='open'&&HR_PLACES.every(([p])=>{ const v=e.ch[p]; return (v.mode==='same'||v.mode==='open')&&!v.cutoff&&!v.pickupOnly; }); }
+function hrRefusal(r,what){
+  if(r.net)return 'No connection \u2014 nothing was '+what+'.';
+  if(r.status===401||r.status===403)return 'This sign-in can\u2019t change the hours \u2014 ask Vinny. Nothing was '+what+'.';
+  const m=(r.j&&typeof r.j.error==='string'&&r.j.error)||('Not '+what+' (HTTP '+r.status+')');
+  return m.charAt(0).toUpperCase()+m.slice(1)+(/[.!?]$/.test(m)?'':'.');
+}
+// POST, then READ BACK. check(state) → true when the change is in what the store now has.
+async function hrSend(body,check,okText,what){
+  if(hrS.saving)return false;                                    // one change at a time: a double tap sends one
+  hrS={...hrS,saving:true,msg:{c:'var(--text-dim)',t:'Saving\u2026'}}; hrRender();
+  const r=await hrCall('POST',body);
+  if(!r.ok){
+    const st=r.j&&hrGood(r.j.state)?r.j.state:hrS.st;              // a 409 carries what the server has now
+    hrS={...hrS,saving:false,st,msg:{c:'#ef4444',t:hrRefusal(r,what)}}; hrRender(); return false;
+  }
+  const back=await hrCall('GET');
+  if(back.net||!back.ok||!hrGood(back.j)){ hrS={...hrS,saving:false,st:hrGood(r.j)?r.j:hrS.st,msg:{c:'#f59e0b',t:'Sent, but the server didn\u2019t answer when asked again, so this page can\u2019t say it was '+what+'. Reload this tab to check.'}}; hrRender(); return false; }
+  const same=check(back.j);
+  hrS={...hrS,saving:false,st:back.j,msg:same?{c:'#22c55e',t:okText}:{c:'#f59e0b',t:'The server kept something different from what was sent \u2014 what it has is shown below.'}};
+  hrRender(); return same;
+}
+async function hrSave(){
+  const d=hrS.edit, st=hrS.st; if(!d||!st)return;
+  const c=hrEntryOf(d,st.today||hrToday());
+  if(c.error){ hrS={...hrS,msg:{c:'#ef4444',t:c.error}}; return hrRender(); }
+  if(hrChangesNothing(c.entry)){ hrS={...hrS,msg:{c:'#f59e0b',t:'Nothing is different on this day yet \u2014 set the restaurant or a place first.'}}; return hrRender(); }
+  const want=hrCanon(c.entry), label=hrLabel(c.entry.date);
+  const ok=await hrSend({ver:st.ver,op:'put',entry:c.entry},
+    (s)=>{ const e=(s.entries||[]).find(x=>c.entry.id?x.id===c.entry.id:x.date===c.entry.date); return !!e&&hrCanon(e)===want; },
+    'Saved \u2713 \u2014 '+label+'. The catering, party and reservation forms follow it within 30 seconds.','saved');
+  if(ok){ hrS={...hrS,edit:null}; hrRender(); }
+}
+async function hrRemove(id){
+  const st=hrS.st, e=st&&(st.entries||[]).find(x=>x.id===id); if(!e||hrS.saving)return;   // no second confirm while one is saving
+  const set=(e.todos||[]).filter(t=>t.done).map(t=>t.label);
+  if(!confirm('Remove the special hours for '+hrLabel(e.date)+'?\n\nThe catering, party and reservation forms go back to normal for that day within 30 seconds.'+(set.length?'\n\n\u26a0 '+set.join(', ')+(set.length===1?' was':' were')+' already set for this day \u2014 set '+(set.length===1?'it':'them')+' back by hand.':'')))return;
+  await hrSend({ver:st.ver,op:'remove',id},(s)=>!(s.entries||[]).some(x=>x.id===id),'Removed \u2713 \u2014 '+hrLabel(e.date)+' is back to normal.','removed');
+}
+async function hrDone(id,place,done){
+  const st=hrS.st, e=st&&(st.entries||[]).find(x=>x.id===id); if(!e||!HR_OUTSIDE.includes(place))return;
+  const label=(HR_PLACES.find(x=>x[0]===place)||[])[1];
+  await hrSend({ver:st.ver,op:'done',id,place,done:!!done},
+    (s)=>{ const x=(s.entries||[]).find(y=>y.id===id); const t=x&&(x.todos||[]).find(y=>y.place===place); return done?!!t&&t.state==='done':!(t&&t.done); },
+    done?label+' marked done \u2713 for '+hrLabel(e.date)+'.':label+' marked not done for '+hrLabel(e.date)+'.','saved');
+}
+// ── drawing ──
+const hrPlaceLabel=(p)=>(HR_PLACES.find(x=>x[0]===p)||[])[1]||p;
+function hrResolvedText(e,p){
+  const v=(e.resolved&&e.resolved[p])||{}; let t=hrE(v.text);
+  if(v.cutoff)t+=', online orders stop '+esc(hrCutoffText(String(v.cutoff)));
+  if(v.pickupOnly)t+=', pickup only';
+  if(v.say)t+=' \u2014 \u201c'+hrE(v.say)+'\u201d';
+  return t;
+}
+// Jarvis 12/23: a short day must not surprise him — the reservation form keeps its 4:00–8:00 times unless set Closed.
+function hrResvLine(restaurantMode,resvMode,margin){ return restaurantMode==='hours'&&resvMode!=='closed'?`<div style="font-size:12.5px;color:#f59e0b;margin:${margin||'3px 0 0 0'}">Reservations still take 4:00\u20138:00 on this day unless you set them to Closed.</div>`:''; }
+function hrTodoHTML(e,t,past){
+  const idq=HR_ID.test(e.id||'')?e.id:'', pq=HR_OUTSIDE.includes(t.place)?t.place:'', dis=hrS.saving||past||!idq||!pq?'disabled':'';
+  const who=t.done?hrE(t.done.name||t.done.by)+' \u00b7 '+esc(hrWhen(t.done.at)):'';
+  const btn=(on,txt)=>`<button onclick="hrDone('${idq}','${pq}',${on})" ${dis} style="${posBtn(on?'#16a34a':'#3f3f46')};padding:5px 11px;font-size:13px">${txt}</button>`;
+  if(t.state==='done')return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0"><span style="font-size:14px">\u2705 <b>${hrE(t.label)}</b>: ${hrE(t.value)} <span style="color:var(--text-dim);font-size:12.5px">\u2014 done by ${who}</span></span>${btn(false,'Undo')}</div>`;
+  if(t.state==='redo')return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0"><span style="font-size:14px;color:#f59e0b">\u21bb <b>${hrE(t.label)}</b>: do it again \u2014 now <b>${hrE(t.value)}</b> <span style="color:var(--text-dim);font-size:12.5px">(was done for ${hrE(t.done&&t.done.value)} by ${who})</span></span>${btn(true,'Done')}</div>`;
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0"><span style="font-size:14px">\u2610 <b>${hrE(t.label)}</b>: set it to <b>${hrE(t.value)}</b></span>${btn(true,'Done')}</div>`;
+}
+function hrEntryHTML(e,today){
+  const past=e.date<today, idq=HR_ID.test(e.id||'')?e.id:'';
+  const ours=HR_OURS.map(p=>`<div style="font-size:14px;padding:2px 0"><span style="color:var(--text-dim)">${esc(hrPlaceLabel(p))}:</span> ${hrResolvedText(e,p)}</div>`).join('');
+  const todos=(e.todos||[]).map(t=>hrTodoHTML(e,t,past)).join('');
+  const quiet=HR_OUTSIDE.filter(p=>!(e.todos||[]).some(t=>t.place===p)).map(hrPlaceLabel);
+  const r=(e.resolved&&e.resolved.reservations)||{};
+  return `<div style="padding:12px 14px;border:1px solid var(--border);border-radius:10px;margin-bottom:10px;background:var(--surface)${past?';opacity:.6':''}">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap">
+      <div><div style="font-size:16.5px;font-weight:800">${esc(hrLabel(e.date))}${e.note?` <span style="font-weight:600;color:var(--text-dim)">\u00b7 ${hrE(e.note)}</span>`:''}</div>
+        <div style="font-size:14.5px;margin-top:2px">Restaurant: <b>${hrE(e.restaurantText)}</b></div></div>
+      ${past||!idq?'':`<div style="display:flex;gap:6px"><button onclick="hrEdit('${idq}')" ${hrS.saving?'disabled':''} style="${posBtn('#3f3f46')};padding:6px 12px;font-size:14px">Edit</button><button onclick="hrRemove('${idq}')" ${hrS.saving?'disabled':''} style="${posBtn('#7f1d1d')};padding:6px 12px;font-size:14px">Remove</button></div>`}
+    </div>
+    <div style="margin-top:8px;font-size:12px;font-weight:800;color:#22c55e;text-transform:uppercase;letter-spacing:.4px">Updates on its own</div>
+    ${ours}${hrResvLine(e.restaurant&&e.restaurant.mode,r.mode)}${e.restaurant&&e.restaurant.mode==='closed'&&r.mode&&r.mode!=='closed'?`<div style="font-size:12.5px;color:#f59e0b;margin-top:3px">\u26a0 The restaurant is closed, but the reservation form still takes bookings on this day \u2014 Edit it and set Reservations to Same as the restaurant.</div>`:''}
+    <div style="margin-top:8px;font-size:12px;font-weight:800;color:#f59e0b;text-transform:uppercase;letter-spacing:.4px">To-dos (Jarvis, with you signed in)</div>
+    ${todos||'<div style="font-size:13.5px;color:var(--text-muted);padding:3px 0">Nothing to do on the outside sites.</div>'}
+    ${todos&&quiet.length?`<div style="font-size:12.5px;color:var(--text-muted)">${esc(quiet.join(', '))}: normal hours, nothing to do.</div>`:''}
+    <div style="font-size:12px;color:var(--text-muted);margin-top:6px">${(e.name||e.by)&&e.by!=='seed'?'Last change: '+hrE(e.name||e.by)+(e.at?' \u00b7 '+esc(hrWhen(Number(e.at)||0)):''):'From the lists the website carried before the Hours tab'}</div>
+  </div>`;
+}
+function hrEditorHTML(){
+  const d=hrS.edit, today=(hrS.st&&hrS.st.today)||hrToday(), dis=hrS.saving?'disabled':'';
+  const sel=(path,modes,cur,p)=>`<select onchange="hrSet('${path}',this.value,true)" ${dis} style="${posInput};font-size:15px;padding:7px 9px;width:auto">${modes.map(m=>`<option value="${m}" ${m===cur?'selected':''}>${m==='same'?'Same as the restaurant':m==='open'?(p==='parties'||p==='reservations'?'Open':'Normal hours'):m==='hours'?(p==='catering'?'Pickups only between\u2026':'Special hours\u2026'):'Closed'}</option>`).join('')}</select>`;
+  const times=(path,v)=>`<input type="time" value="${esc(v.open||'')}" onchange="hrSet('${path}.open',this.value)" ${dis} style="${posInput};font-size:15px;padding:6px 8px;width:auto"> to <input type="time" value="${esc(v.close||'')}" onchange="hrSet('${path}.close',this.value)" ${dis} style="${posInput};font-size:15px;padding:6px 8px;width:auto">`;
+  const row=(label,inner,extra='')=>`<div style="padding:9px 0;border-top:1px solid var(--border)"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="min-width:132px;font-size:14.5px;font-weight:700">${label}</span>${inner}</div>${extra}</div>`;
+  const R=d.restaurant;
+  const places=HR_PLACES.map(([p,label])=>{
+    const v=d.ch[p], shut=hrShut(v,R);
+    let extra='';
+    if((p==='catering'||p==='parties')&&!shut)extra+=`<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 0 140px;font-size:13.5px">Online orders stop at <input type="date" value="${esc(v.cd)}" min="${esc(today)}" onchange="hrSet('ch.${p}.cd',this.value)" ${dis} style="${posInput};font-size:14px;padding:5px 7px;width:auto"> <input type="time" value="${esc(v.ct)}" onchange="hrSet('ch.${p}.ct',this.value)" ${dis} style="${posInput};font-size:14px;padding:5px 7px;width:auto"> <span style="color:var(--text-muted)">(optional, Chicago time)</span></div>`;
+    if(p==='catering'&&!shut)extra+=`<label style="display:flex;align-items:center;gap:6px;margin:6px 0 0 140px;font-size:13.5px"><input type="checkbox" ${v.pickupOnly?'checked':''} onchange="hrSet('ch.catering.pickupOnly',this.checked)" ${dis}> Pickup only (no delivery)</label>`;
+    if(p==='parties')extra+=`<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 0 140px;font-size:13.5px">Words on the party calendar <input type="text" maxlength="80" value="${esc(v.say)}" oninput="hrSet('ch.parties.say',this.value)" ${dis} placeholder="e.g. No private parties, reservations only" style="${posInput};font-size:14px;padding:5px 8px;width:min(340px,100%)"> <span style="color:var(--text-muted)">(shown when parties are closed or stop early)</span></div>`;
+    if(p==='reservations')extra+=hrResvLine(R.mode,v.mode==='same'?(R.mode==='closed'?'closed':'open'):v.mode,'4px 0 0 140px');
+    return (p==='otter'?`<div style="font-size:12px;font-weight:800;color:#f59e0b;text-transform:uppercase;letter-spacing:.4px;margin:12px 0 2px">Outside sites \u2014 these become to-dos</div>`:'')+
+      row(esc(label),sel('ch.'+p+'.mode',HR_MODES[p],v.mode,p)+(v.mode==='hours'?' '+times('ch.'+p,v):''),extra);
+  }).join('');
+  return `<div style="padding:14px;border:2px solid var(--accent);border-radius:12px;margin-bottom:14px;background:var(--surface)">
+    <div style="font-size:17px;font-weight:800;margin-bottom:8px">${d.id?'Change '+esc(hrLabel(d.date)):'Add a day'}</div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <input type="date" value="${esc(d.date)}" min="${esc(today)}" onchange="hrSet('date',this.value)" ${dis} style="${posInput};font-size:15px;padding:7px 9px;width:auto">
+      <input type="text" maxlength="80" value="${esc(d.note)}" oninput="hrSet('note',this.value)" ${dis} placeholder="Note, e.g. Christmas Eve" style="${posInput};font-size:15px;padding:7px 9px;width:min(320px,100%)"></div>
+    ${row('Restaurant',`<select onchange="hrSet('restaurant.mode',this.value,true)" ${dis} style="${posInput};font-size:15px;padding:7px 9px;width:auto">${[['open','Normal hours'],['hours','Special hours\u2026'],['closed','Closed']].map(([m,t])=>`<option value="${m}" ${m===R.mode?'selected':''}>${t}</option>`).join('')}</select>`+(R.mode==='hours'?' '+times('restaurant',R):''))}
+    <div style="font-size:12px;font-weight:800;color:#22c55e;text-transform:uppercase;letter-spacing:.4px;margin:12px 0 2px">Our places \u2014 these update on their own</div>
+    ${places}
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button onclick="hrSave()" ${dis} style="${posBtn('#f59e0b')};font-size:15px;padding:9px 18px">Save</button><button onclick="hrCancel()" ${dis} style="${posBtn('#3f3f46')};font-size:15px;padding:9px 18px">Cancel</button></div>
+  </div>`;
+}
+function hrLogHTML(log){
+  const ops={add:'Added',edit:'Changed',remove:'Removed',done:'Done',undone:'Not done'};
+  const rows=(Array.isArray(log)?log:[]).filter(x=>x&&typeof x==='object').slice(0,30).map(x=>`<div style="font-size:13px;padding:4px 0;border-top:1px solid var(--border)"><span style="color:var(--text-dim)">${esc(hrWhen(Number(x.at)||0))} \u00b7 ${hrE(x.name||x.by)}</span> \u2014 ${hrE(ops[x.op]||x.op)} ${HR_DAY.test(String(x.date||''))?esc(hrLabel(x.date)):''}: ${hrE(x.what)}</div>`).join('');
+  return rows||'<div style="font-size:13.5px;color:var(--text-muted)">No changes yet.</div>';
+}
+// The reservation form's health (kv ct_resv_form): bookings saved but not in the Reservations inbox yet — never silent.
 function rdHealthHTML(h){
   if(!h)return `<div style="font-size:13.5px;color:var(--text-muted)">No report from the form yet — it writes one every 5 minutes once it is live.</div>`;
   const ago=h.checked_at?Math.round((Date.now()-h.checked_at)/60000):null;
@@ -19702,25 +19906,29 @@ function rdHealthHTML(h){
     <div style="font-size:13px;color:var(--text-dim);margin-top:3px">The server keeps retrying every 5 minutes.${h.last_error?' Last error: '+esc(String(h.last_error))+'.':''} Tell Jarvis if this stays.</div>`;
   return `<div style="font-size:14px;color:${stale?'#f59e0b':'#22c55e'}">${stale?'⚠ The form server hasn\u2019t reported for '+(ago==null?'a while':esc(String(ago))+' min')+'.':'✓ Every website reservation is in the inbox (checked '+esc(String(ago))+' min ago).'}</div>`;
 }
-function rdHTML(){
-  const S=rdS, note=(t,c)=>`<div style="font-size:14px;color:${c};line-height:1.6">${t}</div>`;
-  const head=`<div style="font-size:22px;font-weight:800;margin-bottom:4px">Reservation dates</div>
-    <div style="font-size:13.5px;color:var(--text-dim);margin-bottom:14px;line-height:1.5">Days the <a href="${RD_FORM_URL}" target="_blank" rel="noopener" style="color:var(--accent)">website reservation form</a> won’t take. Mondays and same-day are always closed — no need to add them.</div>`;
-  if(S.err==='nokey')return head+note('This device has no store key — sign in to the Watch Tower again.','#f59e0b');
-  if(S.err==='refused')return head+note('Your sign-in can’t change these — ask Vinny.','#f59e0b');
-  if(S.loading&&!S.dates)return head+note('Loading…','var(--text-dim)');
-  if(S.err&&!S.dates)return head+note(esc(S.err)+' <button onclick="rdLoad()" style="'+posBtn('#3f3f46')+';padding:5px 11px;font-size:13px">Try again</button>','#ef4444');
-  const list=(S.dates||[]).map(d=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:var(--surface)">
-      <span style="font-size:15.5px;font-weight:700">${esc(rdLabel(d))}</span>
-      <button onclick="rdDel('${esc(d)}')" ${S.saving?'disabled':''} title="Open this day again" style="${posBtn('#3f3f46')};padding:5px 12px;font-size:14px">×</button></div>`).join('');
-  return head+`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-      <input id="rd-pick" type="date" min="${esc(rdToday())}" style="${posInput};font-size:15px;padding:8px 10px;width:auto">
-      <button onclick="rdAdd()" ${S.saving?'disabled':''} style="${posBtn('#f59e0b')};font-size:15px;padding:9px 18px">Close this day</button>
-      <span id="rd-msg" style="font-size:14px">${S.msg?`<span style="color:${S.msg.c}">${esc(S.msg.t)}</span>`:''}</span></div>
-    <div style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin:6px 0 8px">Closed online</div>
-    ${list||'<div style="font-size:13.5px;color:var(--text-muted);margin-bottom:10px">No extra days closed.</div>'}
-    <div style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin:18px 0 8px">Reaching the inbox</div>
-    ${rdHealthHTML(S.health)}`;
+function hrHTML(){
+  const S=hrS, note=(t,c)=>`<div style="font-size:14px;color:${c};line-height:1.6">${t}</div>`;
+  const head=`<div style="font-size:22px;font-weight:800;margin-bottom:4px">Hours</div>
+    <div style="font-size:13.5px;color:var(--text-dim);margin-bottom:14px;line-height:1.5">Special hours and closed days, set once. The catering website, the party form and the <a href="${RD_FORM_URL}" target="_blank" rel="noopener" style="color:var(--accent)">reservation form</a> (and the card checks) follow it on their own; Otter, Apple Maps, Google and Yelp become to-dos. Mondays and same-day reservations are always closed \u2014 no need to add them.</div>`;
+  const health=`<div style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin:18px 0 8px">Reservations reaching the inbox</div>${rdHealthHTML(S.health)}`;
+  if(S.err==='nokey')return head+note('This device has no store key \u2014 sign in to the Watch Tower again.','#f59e0b');
+  if(S.err==='refused')return head+note('Your sign-in can\u2019t change the hours \u2014 ask Vinny.','#f59e0b');
+  if(S.err==='notyet')return head+note('The catering server doesn\u2019t have the Hours schedule yet \u2014 it goes live with the next website update. Nothing to do here until then.','#f59e0b')+health;
+  if(S.loading&&!S.st)return head+note('Loading\u2026','var(--text-dim)');
+  if(S.err&&!S.st)return head+note(esc(S.err)+' <button onclick="hrLoad()" style="'+posBtn('#3f3f46')+';padding:5px 11px;font-size:13px">Try again</button>','#ef4444')+health;
+  if(!S.st)return head+note('Loading\u2026','var(--text-dim)');
+  const today=S.st.today||hrToday(), all=S.st.entries||[];
+  const up=all.filter(e=>e.date>=today), past=all.filter(e=>e.date<today).reverse();
+  return head+(S.st.seeded?note('Nothing has been saved here yet. These are the days the website carried until now (and the old Reservation dates). The first change you make saves them all as the schedule.','var(--text-dim)'):'')+
+    `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 12px">
+      ${S.edit?'':`<button onclick="hrNew()" ${S.saving?'disabled':''} style="${posBtn('#f59e0b')};font-size:15px;padding:9px 18px">+ Add a day</button>`}
+      <span id="hr-msg" style="font-size:14px">${S.msg?`<span style="color:${S.msg.c}">${esc(S.msg.t)}</span>`:''}</span></div>
+    ${S.edit?hrEditorHTML():''}
+    <div style="font-size:12px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin:6px 0 8px">Coming up</div>
+    ${up.map(e=>hrEntryHTML(e,today)).join('')||'<div style="font-size:13.5px;color:var(--text-muted);margin-bottom:10px">No special days set.</div>'}
+    ${past.length?`<button onclick="hrTogglePast()" style="${posBtn('#3f3f46')};padding:5px 12px;font-size:13px;margin-top:4px">${S.showPast?'Hide':'Show'} past days (${past.length})</button>${S.showPast?'<div style="margin-top:8px">'+past.map(e=>hrEntryHTML(e,today)).join('')+'</div>':''}`:''}
+    <div style="margin-top:14px"><button onclick="hrToggleLog()" style="${posBtn('#3f3f46')};padding:5px 12px;font-size:13px">${S.showLog?'Hide':'Show'} history</button>${S.showLog?'<div style="margin-top:8px">'+hrLogHTML(S.st.log)+'</div>':''}</div>
+    ${health}`;
 }
 function sgMsgHTML(){
   const m=sgS.msg;
@@ -20203,7 +20411,7 @@ async function usersToggleOff(id){
   if(!u.disabled&&!confirm('Turn off '+u.name+'’s sign-in? They are signed out within a minute. You can turn it back on later.'))return;
   try{await usersPost('/users/'+encodeURIComponent(id),{disabled:!u.disabled});usersS.msg='✓ '+u.name+(u.disabled?' can sign in again.':' is turned off.');usersS.edit=null;await usersLoad()}
   catch(e){usersS.msg=e.message;usersRedraw()}}
-const POS_SECTIONS=[['items','Menu items'],['regbuttons','Register buttons'],['discounts','Discounts'],['printers','Printers'],['reports','Reports'],['grazie','CRM'],['staff','Staff'],['tips','Tips'],['jobrates','Job rates'],['tax','Tax'],['calcs','Calculations'],['suggest','Suggestions'],['resvdates','Reservation dates'],['stations','Registers'],['register','Office register'],['users','Users']];
+const POS_SECTIONS=[['items','Menu items'],['regbuttons','Register buttons'],['discounts','Discounts'],['printers','Printers'],['reports','Reports'],['grazie','CRM'],['staff','Staff'],['tips','Tips'],['jobrates','Job rates'],['tax','Tax'],['calcs','Calculations'],['suggest','Suggestions'],['resvdates','Hours'],['stations','Registers'],['register','Office register'],['users','Users']];
 function posConnHTML(){
   return `<div style="${posCardCss};margin-bottom:14px">
     <div style="font-weight:800;font-size:15px;margin-bottom:6px">Connections</div>
@@ -20241,7 +20449,7 @@ function posHTML(){
       <span style="white-space:nowrap">${l}</span></button>`;
   }).join('');
   const who=(posS.me&&posS.health==='ok'&&posS.sec==='grazie')?`<span style="font-size:13px;color:var(--text-dim)">${esc(posS.me.username)}</span><button onclick="posLogout()" style="${posBtn('#3f3f46')};padding:7px 12px;font-size:13px">Sign out</button>`:'';
-  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='resvdates'?rdHTML():posS.sec==='register'?posRegisterHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
+  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='resvdates'?hrHTML():posS.sec==='register'?posRegisterHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
   // #viewport is fixed and overflow:hidden, so every tab brings its own scroller —
   // without one, anything past the fold is simply clipped.
   const here=(POS_SECTIONS.find(([k])=>k===posS.sec)||[])[1]||'';
@@ -22226,7 +22434,7 @@ function loadTabData(id){
   if(id===DASH){loadCateringOrders();loadLiveOrders();}
   if(id===WED){wed.view='list';wedFetchFeed();wedPullSync();wedMetaPull();}
   if(id===LIQ){liqPull();}
-  if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();if(posS.sec==='suggest')sgLoad();if(posS.sec==='register')posRegCheck();if(posS.sec==='resvdates')rdLoad();}
+  if(id===POS){posLoadCatalog();if(posS.sec==='reports')posLoadReports();if(posS.sec==='grazie')posBoot();if(posS.sec===TIPS)tipsRefresh();if(posS.sec==='suggest')sgLoad();if(posS.sec==='register')posRegCheck();if(posS.sec==='resvdates')hrLoad();}
   if(id===CRMT){posS.sec='grazie';posBoot();}
   if(id===BANK){bankPull();}
   if(id===XMAS)xmLoad();
