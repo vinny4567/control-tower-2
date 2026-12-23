@@ -1956,7 +1956,11 @@ function mailKey(){return localStorage.getItem('ct_mail_key')||''}
 // pastes into — and it stored the raw value, so an autocapitalised or smart-dashed key became a
 // 401 that looked like a wrong key. One form, one normaliser, one place to fix it next time.
 function setMailKey(){setCtKeys()}
-async function mailFetch(path,opts){const sep=path.includes('?')?'&':'?';const r=await fetch(MAIL_BASE+path+sep+'key='+encodeURIComponent(mailKey()),opts);if(r.status===401)throw new Error('unauth');return r;}
+// ⛔ A KEY NEVER RIDES IN AN ADDRESS (board wt-jarvis-voice-lockdown, 12/23): an address is kept in browser history and in
+// the server's request logs. Every call to our backend sends its key in a header: the mail key as x-mail-token, the
+// Watch Tower token as x-orders-token. The server still reads ?key= while the callers move, and counts each use in
+// /health (keyInUrl); after a service day at 0 it stops reading it.
+async function mailFetch(path,opts){const h=new Headers((opts&&opts.headers)||{});const k=mailKey();if(k)h.set('x-mail-token',k);const r=await fetch(MAIL_BASE+path,{...(opts||{}),headers:h});if(r.status===401)throw new Error('unauth');return r;}
 // ── Instant paint: the last accounts + inbox lists are snapshotted on-device, shown immediately,
 // then refreshed in the background. A cold backend never leaves the user staring at a spinner. ──
 function mailSnapGet(k){try{const s=JSON.parse(localStorage.getItem('ct_mail_snap')||'{}');return s[k]||null}catch(e){return null}}
@@ -2056,7 +2060,7 @@ async function openMailMsg(uid,folder){
   if(activeTab===MAIL)renderViewport();
   try{const r=await mailFetch('/mail/thread?acct='+encodeURIComponent(mailx.acct)+'&uid='+uid+'&folder='+encodeURIComponent(folder));const d=await r.json();if(!r.ok)throw new Error(d.detail||d.error||'error');
     mailThreadCache[ck]=d;
-    const changed=!cachedTh||(cachedTh.messages||[]).length!==(d.messages||[]).length;
+    const changed=!cachedTh||(cachedTh.messages||[]).length!==(d.messages||[]).length||mailLinksStale(cachedTh);
     if(mailx.selUid===uid){ // still viewing this message
       mailx.selThread=d;const msgs=d.messages||[];
       mailx.selMsg=[...msgs].reverse().find(m=>!m.fromSelf)||msgs[msgs.length-1]||null;
@@ -2617,11 +2621,19 @@ function mailAttachHTML(mm,acctId,folder){
   const icon=t=>/pdf/i.test(t)?'📄':/image/i.test(t)?'🖼':/word|doc/i.test(t)?'📝':/sheet|excel|csv/i.test(t)?'📊':'📎';
   return `<div class="mail-attach"><div class="mail-attach-hd">${list.length} attachment${list.length>1?'s':''}</div>
     <div class="mail-attach-row">${list.map(a=>{
-      const url=MAIL_BASE+'/mail/attachment?acct='+encodeURIComponent(acct)+'&uid='+encodeURIComponent(mm.uid)+'&folder='+encodeURIComponent(fld)+'&idx='+a.idx+'&key='+encodeURIComponent(mailKey());
-      return `<a class="mail-attach-chip" href="${url}" target="_blank" rel="noopener" title="${esc(a.filename)}">
+      // The server hands each attachment its own link, signed for that one file and good for 12 hours, with no key in
+      // it (the old link carried the mail key into history and logs). Only the server's own attachment link is used;
+      // without one the chip shows the file but opens nothing.
+      const url=(typeof a.url==='string'&&a.url.startsWith('/mail/attachment?'))?MAIL_BASE+a.url:'';
+      const open=url?`a href="${esc(url)}" target="_blank" rel="noopener"`:'span';
+      return `<${open} class="mail-attach-chip" title="${esc(a.filename)}${url?'':' — open the email again to get its link'}">
         <span class="ic">${icon(a.contentType)}</span>
         <span class="nm">${esc(a.filename)}</span>
-        <span class="sz">${kb(a.size)}</span></a>`}).join('')}</div></div>`}
+        <span class="sz">${kb(a.size)}</span></${url?'a':'span'}>`}).join('')}</div></div>`}
+// A signed attachment link runs out 12 hours after the server made it (exp, in seconds). This tab keeps opened threads
+// for the whole session, so a thread opened again can carry links that ran out, or soon will: then the fresh copy the
+// refresh brings back is drawn, and its links work.
+function mailLinksStale(th){const soon=Date.now()/1000+3600;return ((th&&th.messages)||[]).some(m=>((m&&m.attachments)||[]).some(a=>{const x=/[?&]exp=(\d+)/.exec((a&&typeof a.url==='string')?a.url:'');return !!x&&+x[1]<soon}))}
 // ── Start Order ───────────────────────────────────────────────────────
 // The catering form on the website emails a submission in a fixed shape. Read it
 // back out so a new ticket can start already filled in.
@@ -6052,8 +6064,8 @@ async function wedPdfRaster(doc,pageNo,maxEdge){
 // Hand the picture to Claude on our own backend (same access key as the Email tab).
 async function wedPdfVision(body){
   if(!mailKey())throw new Error('nokey');
-  const r=await fetch(MAIL_BASE+'/plan/read?key='+encodeURIComponent(mailKey()),
-    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const r=await fetch(MAIL_BASE+'/plan/read',
+    {method:'POST',headers:{'Content-Type':'application/json','x-mail-token':mailKey()},body:JSON.stringify(body)});
   if(r.status===401)throw new Error('nokey');
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.error||('server said '+r.status));
@@ -21528,10 +21540,10 @@ async function sendChat(){
 }
 function pushCmd(action,args,target){
   const k=ordersKey();if(!k){alert('Set your Watch Tower token on the Dashboard first.');return}
-  let u=CMD_API+'/push?key='+encodeURIComponent(k)+'&action='+encodeURIComponent(action);
+  let u=CMD_API+'/push?action='+encodeURIComponent(action);   // the token goes in its header (see mailFetch)
   if(args)u+='&args='+encodeURIComponent(JSON.stringify(args));
   if(target)u+='&target='+encodeURIComponent(target);
-  fetch(u).then(r=>r.json()).then(()=>setTimeout(refreshCmdConsole,400)).catch(()=>{});
+  fetch(u,{headers:{'x-orders-token':k}}).then(r=>r.json()).then(()=>setTimeout(refreshCmdConsole,400)).catch(()=>{});
 }
 function set86(state){
   const el=document.getElementById('item86');const item=(el&&el.value||'').trim();
@@ -21545,7 +21557,7 @@ function loadCmdConsole(){
 }
 async function refreshCmdConsole(){
   const k=ordersKey();if(!k)return;
-  try{const r=await fetch(CMD_API+'/list?key='+encodeURIComponent(k));if(!r.ok)return;const d=await r.json();renderCmdConsole(d)}catch(e){}
+  try{const r=await fetch(CMD_API+'/list',{headers:{'x-orders-token':k}});if(!r.ok)return;const d=await r.json();renderCmdConsole(d)}catch(e){}
 }
 function renderCmdConsole(d){
   const st=document.getElementById('exec-status');
@@ -22035,7 +22047,7 @@ function snapshotFresh(){return ordersSnapshot&&Array.isArray(ordersSnapshot.ord
 async function loadLiveOrders(){
   if(!ordersKey()){liveOrders='nokey';const el=document.getElementById('live-orders-list');if(el)el.innerHTML=liveOrdersHTML();return;}
   try{
-    const r=await fetch(ORDERS_API+'?key='+encodeURIComponent(ordersKey()));
+    const r=await fetch(ORDERS_API,{headers:{'x-orders-token':ordersKey()}});   // the token in its header (see mailFetch)
     if(r.status===401){liveOrders='badkey';}
     else if(r.ok){
       const d=await r.json();
@@ -22087,7 +22099,7 @@ function setBusy(level){
   localStorage.setItem('ct_busy',level);
   renderBusy();
   const k=ordersKey();
-  if(k){ fetch(BUSY_API+'?key='+encodeURIComponent(k)+'&level='+encodeURIComponent(level)).catch(()=>{}); }
+  if(k){ fetch(BUSY_API+'?level='+encodeURIComponent(level),{headers:{'x-orders-token':k}}).catch(()=>{}); }
 }
 // One card that can't be drawn must never blank the whole Dashboard (12/23: one order esc() couldn't read took it down on
 // every device). It shows a note instead, under the card's own id so the next redraw finds it and replaces it.
