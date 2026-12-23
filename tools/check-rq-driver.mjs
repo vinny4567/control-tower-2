@@ -13,7 +13,8 @@ const brace = (from) => { const i = src.indexOf(from); if (i < 0) return ''; let
 const a = src.indexOf('function rqItems(){'), b = src.indexOf('function agendaCardHTML(){');
 const fa = src.indexOf("let rqFilter='all';"), fb = src.indexOf('\n', src.indexOf('function rqSetFilter(f){'));
 const realEsc = brace('function esc(s){');
-ok('the page’s own esc() is the one used here', /^function esc\(s\)\{return\(s\|\|''\)\.replace/.test(realEsc));
+// 12/23 (board wt-watchtower-xss A): esc() takes String() first, so a number where a name goes can't throw — same clauses
+ok('the page’s own esc() is the one used here', /^function esc\(s\)\{return String\(s\|\|''\)\.replace/.test(realEsc));
 
 // ── a fake page ─────────────────────────────────────────────────────────────
 const T = '2026-12-21';

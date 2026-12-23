@@ -21608,7 +21608,7 @@ function agendaRerender(){const el=document.getElementById('ag-card');if(!el||ac
   const l=el.querySelector('.ag-list');const t=l?l.scrollTop:0;
   el.outerHTML=agendaCardHTML();
   if(t){const l2=document.querySelector('#ag-card .ag-list');if(l2)l2.scrollTop=t}}
-function agMin(t){const m=/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec((t||'').trim());if(!m)return -1;
+function agMin(t){const m=/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(String(t||'').trim());if(!m)return -1;
   let h=(+m[1])%12;if(/pm/i.test(m[3]))h+=12;return h*60+(+m[2])}
 // ⛔ An order's id and every field on it can be a stranger's text (the website's save takes no key — backend sweep F1,
 // 12/23): this card and the Upcoming Orders / pickup cards escape what they draw (esc) and carry an id in data-id, read
@@ -21621,7 +21621,7 @@ function agItems(){
       const d=String(o.eventDate||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;
       const c=o.customer||{};const who=[c.firstName,c.lastName].filter(Boolean).join(' ').trim();
       const gc=o.finalGuestCount||o.guestCount;
-      out.push({date:d,time:o.startTime||(o.timeSlot?o.timeSlot.charAt(0).toUpperCase()+o.timeSlot.slice(1):''),
+      out.push({date:d,time:o.startTime||(o.timeSlot?String(o.timeSlot).charAt(0).toUpperCase()+String(o.timeSlot).slice(1):''),
         kind:'party',label:who||o.occasion||'Private party',
         sub:[o.room==='private'?'Private room':(o.room||''),gc?gc+' guests':'',o.packageName||''].filter(Boolean).join(' · '),o,id});
     }else{
@@ -22077,6 +22077,10 @@ function setBusy(level){
   const k=ordersKey();
   if(k){ fetch(BUSY_API+'?key='+encodeURIComponent(k)+'&level='+encodeURIComponent(level)).catch(()=>{}); }
 }
+// One card that can't be drawn must never blank the whole Dashboard (12/23: one order esc() couldn't read took it down on
+// every device). It shows a note instead, under the card's own id so the next redraw finds it and replaces it.
+function dashCard(build,id,title){try{return build()}catch(e){try{console.error('Dashboard card '+id+' could not be drawn',e)}catch(_){}
+  return `<div class="dash-card" id="${id}" style="min-height:auto"><div class="rq-title">${title}</div><div class="rq-empty">⚠ This card couldn’t be drawn — a record in it won’t read. Refresh; if it stays, tell Jarvis.</div></div>`}}
 function dashboardHTML(){
   const cateringPanel=cfg.panels.find(p=>p.id===4);
   const cateringBase=(cateringPanel?.url||'https://order.angeliscatering.com/catering-internal.html').split('?')[0].split('#')[0];
@@ -22098,8 +22102,8 @@ function dashboardHTML(){
           <div id="dash-clock-time" style="font-size:30px;font-weight:800;color:var(--text);letter-spacing:-0.02em;line-height:1;font-variant-numeric:tabular-nums">${_timeStr}</div>
           <div id="dash-clock-date" style="font-size:13px;color:var(--text-dim);font-weight:600">${_dateStr}</div>
         </div>
-        ${readyCardHTML()}
-        ${agendaCardHTML()}
+        ${dashCard(readyCardHTML,'rq-card','🧾 Upcoming Orders')}
+        ${dashCard(agendaCardHTML,'ag-card','📅 Coming Up')}
         <!-- Reservations + Upcoming Catering + Online Orders cards + Busy buttons removed for now (re-add from git history) -->
       </div>
     </div>
@@ -22566,7 +22570,10 @@ function bodyHTML(p){
   }
   return `<iframe src="${esc(src)}" allow="storage-access fullscreen"></iframe>`
 }
-function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+// Anything can arrive here: a website order is a stranger's JSON, and a number or a list where a name goes made
+// (s||'').replace throw — one such order blanked the Dashboard on every device (12/23 sweep). String() first; || keeps
+// 0 / false / null blank, exactly as before.
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function doReload(id){const f=document.querySelector(`#body-${id} iframe`);if(f)f.src=f.src}
 function doOpen(id){const p=cfg.panels.find(x=>x.id===id);if(!p)return;const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent);if(isIOS&&p.iosScheme){const t=setTimeout(()=>window.open(p.url,'_blank'),600);window.addEventListener('blur',()=>clearTimeout(t),{once:true});window.location.href=p.iosScheme}else if(p.url)window.open(p.url,'_blank');else doUrlEdit(id)}
 function doFullscreen(id){focused=focused===id?null:id;renderGrid()}
