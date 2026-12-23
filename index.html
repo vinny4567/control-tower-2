@@ -21240,6 +21240,7 @@ async function rqTogglePaid(id){
   if(rqGone[String(id)]){alert(RQ_GONE_MSG);return}
   const onStripe=!!(o.transactionId||o.stripePaymentIntentId||o.stripeChargeId);
   if(onStripe){alert('This one was paid through Stripe — that can\'t be un-ticked here.');return}
+  if(rqCashHeld(o)>0){alert('This one was paid in cash on the staff form'+(o.cash.by?' ('+o.cash.by+' took it)':'')+'.\n\nTo undo it, open the order on the form and untick Cash — that records the cash given back.');return}
   const now=!!o.paidManual;
   if(!now&&!confirm('Mark this order as paid?\n\n'+(o.name||'This order')+'\n\nUse this when you took the payment yourself — a card over the phone, cash or a cheque.'))return;
   if(now&&!confirm('Undo the payment mark on this order?'))return;
@@ -21271,8 +21272,10 @@ function rqItems(){
     // A Stripe id is the only payment the record can show on its own. A card taken over
     // the phone or a cheque at the desk leaves no trace, so the chip can also be ticked by
     // hand — that is what paidManual is.
-    const paid=!!(o.transactionId||o.stripePaymentIntentId||o.stripeChargeId||o.paidManual);
-    const paidByHand=!o.transactionId&&!o.stripePaymentIntentId&&!o.stripeChargeId&&!!o.paidManual;
+    // Paid in cash on the staff form counts too (rqCashHeld) — never on a party (the server refuses cash on one).
+    const cashPaid=!isParty&&rqCashHeld(o)>0;
+    const paid=!!(o.transactionId||o.stripePaymentIntentId||o.stripeChargeId||o.paidManual||cashPaid);
+    const paidByHand=!o.transactionId&&!o.stripePaymentIntentId&&!o.stripeChargeId&&!cashPaid&&!!o.paidManual;
     let who,sub,total;
     if(isParty){
       const c=o.customer||{};
@@ -21288,12 +21291,24 @@ function rqItems(){
     }
     // A delivery is a catering order going out — Delivery or Round Trip, the same test the delivery sheet uses. Never a party.
     const delivery=!isParty&&!!(o.isDelivery||o.isRoundTrip||/deliver|round/i.test(o.serviceType||''));
-    out.push({id,date:d,isParty,printed,paid,paidByHand,who,sub,total,delivery,driver:delivery?rqNameSaved(o,id):'',
+    out.push({id,date:d,isParty,printed,paid,paidByHand,cashPaid,who,sub,total,delivery,driver:delivery?rqNameSaved(o,id):'',
       time:isParty?(o.startTime||''):((o.eventTime&&o.eventTime!=='Select a time')?o.eventTime:''),
       days:agDaysUntil(d)});
   });
   out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
   return out;
+}
+// Paid in CASH on the staff form (Vinny 12/22, via Jarvis; angelis-app cash-pay.js): the order carries cash {cents,by,at}
+// and a cashChanges list of what was given back (−) or collected (+) after it. What it still holds = cents + every
+// change; all of it given back = not paid in cash any more. Anything that won't read counts as no cash — never a guess.
+// Read-only here: only the server writes these (no save from a page can set them).
+function rqCashHeld(o){
+  const c=o&&o.cash,ch=o&&o.cashChanges;
+  if(!c||typeof c!=='object'||!Number.isInteger(c.cents))return 0;
+  if(ch!=null&&!Array.isArray(ch))return 0;
+  let held=c.cents;
+  for(const x of ch||[]){if(!x||!Number.isInteger(x.cents))return 0;held+=x.cents}
+  return held;
 }
 function agDaysUntil(d){
   const p=d.split('-').map(Number),t=agToday().split('-').map(Number);
@@ -21312,7 +21327,7 @@ function readyCardHTML(){
   list.forEach(r=>{
     const bad=!r.printed||!r.paid;
     const cls=bad?(r.days<=7?'rq-urgent':'rq-warn'):'';
-    const payLabel=r.paid?(r.paidByHand?'PAID ✓':(r.isParty?'DEPOSIT':'PAID')):(r.isParty?'NO DEPOSIT':'NO PAYMENT');
+    const payLabel=r.paid?(r.cashPaid?'PAID CASH':r.paidByHand?'PAID ✓':(r.isParty?'DEPOSIT':'PAID')):(r.isParty?'NO DEPOSIT':'NO PAYMENT');
     rows+=`<div class="rq-row ${cls}">
       <span class="rq-when">
         <span class="rq-date">${esc(agPretty(r.date))}</span>
@@ -21327,7 +21342,7 @@ function readyCardHTML(){
         <span class="rq-chip ${r.printed?'ok':'no'}">🖨 ${r.printed?'PRINTED':'NOT PRINTED'}</span>
         ${rqGone[r.id]?`<span class="rq-chip no" title="${esc(RQ_GONE_MSG)}">⚠ NOT IN THE LOG</span>`
           :`<span class="rq-chip rq-tap ${r.paid?'ok':'no'}" onclick="rqTogglePaid('${esc(r.id)}')"
-          title="${r.paid?'Click to undo':'Click to mark the payment as taken'}">💵 ${payLabel}</span>`}
+          title="${r.cashPaid?'Paid in cash on the staff form':r.paid?'Click to undo':'Click to mark the payment as taken'}">💵 ${payLabel}</span>`}
       </span>
       ${r.isParty?'<span class="rq-go rq-go-off"></span>':`<span class="rq-go" onclick="agOpenCat('${esc(r.id)}')" title="Open this order">→</span>`}
     </div>`;
