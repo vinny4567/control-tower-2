@@ -12,6 +12,17 @@ const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 let bad = 0;
 const ok = (t, c) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t); };
+// WT XSS part B (12/23): a name rides in data-name/data-sec and the handler reads this.dataset, so a name is never part
+// of the script. asCalled() puts each value back where the handler reads it (and drops the attribute it came from),
+// giving the call exactly as it is made, as the markup used to spell it.
+const asCalled = (h) => String(h).replace(/<[a-z]+\b(?:[^>"]|"[^"]*")*>/gi, (tag) => {
+  if (!/this\.dataset\./.test(tag)) return tag;
+  const data = {}; for (const m of tag.matchAll(/\sdata-([a-z-]+)="([^"]*)"/g)) data[m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = m;
+  const used = new Set();
+  let out = tag.replace(/this\.dataset\.([a-zA-Z]+)/g, (all, k) => { if (!data[k]) return all; used.add(k); return "'" + data[k][2].replace(/'/g, "\\'") + "'"; });
+  for (const k of used) out = out.replace(data[k][0], '');
+  return out;
+});
 const grab = (name) => {
   let i = src.indexOf('async function ' + name + '(');
   if (i === -1) i = src.indexOf('function ' + name + '(');
@@ -97,7 +108,7 @@ ok('⛔ the resolver does not read the old list at all', !/empIds/.test(grab('ti
   await w.download();
   const last = w.status[w.status.length - 1] || { s: '' };
   ok('⛔ the status says who was left off and why: "no Paychex ID on Staff: Caden Poss"', last.s.includes('left off, no Paychex ID on Staff: Caden Poss') && last.c === '#fbbf24');
-  ok('⛔ …and each name is a button that opens them in Staff', /<button onclick="tipOpenInStaff\('Caden Poss'\)"[^>]*>Caden Poss<\/button>/.test(w.left.innerHTML));
+  ok('⛔ …and each name is a button that opens them in Staff', /<button onclick="tipOpenInStaff\('Caden Poss'\)"[^>]*>Caden Poss<\/button>/.test(asCalled(w.left.innerHTML)));
 }
 {
   const w = world({ people: P('amy server', 'Amy Server', { paychex_id: '412' }), cells: paid('Amy Server') });
@@ -115,7 +126,7 @@ ok('⛔ the resolver does not read the old list at all', !/empIds/.test(grab('ti
   const w = world({ people: P('caden poss', 'Caden Poss', {}), empIds: { 'Caden Poss': '645' } });
   const b = w.badge('Caden Poss');
   ok('⛔ no Staff ID reads a red "no ID" — the old 645 is never shown, amber or otherwise', />no ID</.test(b) && b.includes('#f87171') && !b.includes('645') && !b.includes('#fbbf24'));
-  ok('…tapping it opens the person in Staff, and it is never a box to type into', /tipOpenInStaff\('Caden Poss'\)/.test(b) && !b.includes('<input'));
+  ok('…tapping it opens the person in Staff, and it is never a box to type into', /tipOpenInStaff\('Caden Poss'\)/.test(asCalled(b)) && !b.includes('<input'));
 }
 
 // ── tapping opens the RIGHT place ─────────────────────────────────────────────────────────────

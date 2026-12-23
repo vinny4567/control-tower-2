@@ -2937,8 +2937,16 @@ document.addEventListener('pointerup',function(){if(docDragImg){docDragImg=null;
 // Pasted Word/website content drags along its own fonts, colors, highlights and
 // broken markup that fight the paper theme (and stray closing tags can even
 // escape the editor). Keep the structure, drop the costume.
+// ⛔ PARSED IN AN INERT DOCUMENT (WT XSS sweep 12/23, MEDIUM-LOW-3): nothing in a DOMParser document loads, runs or fires —
+// not even a tag thrown away below. Parsing into a div of THIS page started every load, and a dropped <audio>/<video>
+// still fired its error handler here, with the page's keys in reach. Links keep only a web, mail or phone address and
+// images only a web or pasted-in picture (docsSafeUrl); anything else loses the address and keeps its text.
+function docsSafeUrl(kind,u){
+  const v=String(u||'').trim();
+  return (kind==='href'?/^(https?:|mailto:|tel:)/i:/^(https?:|data:image\/|blob:)/i).test(v)?v:'';
+}
 function docsCleanHTML(html){
-  const t=document.createElement('div');t.innerHTML=String(html||'');
+  const t=new DOMParser().parseFromString(String(html||''),'text/html').body;
   t.querySelectorAll('style,script,meta,link,title,xml,head,o\\:p').forEach(el=>el.remove());
   // SPAN deliberately absent: a cleaned span carries nothing, and Word wraps whole
   // documents in one — block content inside an inline span collapses the paper's height.
@@ -2950,14 +2958,14 @@ function docsCleanHTML(html){
       par.removeChild(el);return}
     const align=(el.style&&el.style.textAlign)||'';
     const size=el.tagName==='FONT'?el.getAttribute('size'):null;
-    const href=el.tagName==='A'?el.getAttribute('href'):null;
-    const src=el.tagName==='IMG'?el.getAttribute('src'):null;
+    const href=el.tagName==='A'?docsSafeUrl('href',el.getAttribute('href')):null;
+    const src=el.tagName==='IMG'?docsSafeUrl('src',el.getAttribute('src')):null;
     const cls=el.tagName==='IMG'?el.getAttribute('class'):null;
     const st=el.getAttribute('style')||'';
     [...el.attributes].forEach(a=>el.removeAttribute(a.name));
     if(align)el.style.textAlign=align;
     if(size)el.setAttribute('size',size);
-    if(href){el.setAttribute('href',href);el.setAttribute('target','_blank')}
+    if(href){el.setAttribute('href',href);el.setAttribute('target','_blank');el.setAttribute('rel','noopener noreferrer')}
     if(src){el.setAttribute('src',src);if(cls)el.setAttribute('class',cls);el.style.maxWidth='100%'}
     if(el.tagName==='IMG'&&/position:\s*absolute/.test(st)&&cls)el.setAttribute('style',st);
   });
@@ -3865,7 +3873,7 @@ function liqOrderHTML(){const gs=liqOrderGroups(),cfg=liqCfg();
         <span class="liq-ordsup">${esc(g.sup)}</span>
         <span class="liq-ordn">${g.rows.length} item${g.rows.length>1?'s':''} · ${liqMoney(g.cost)}</span>
         <span style="flex:1"></span>
-        <button class="wed-btn" onclick="liqCopyOrder('${esc(g.sup).replace(/'/g,"\\'")}',this)">📋 Copy list</button>
+        <button class="wed-btn" data-sup="${esc(g.sup)}" onclick="liqCopyOrder(this.dataset.sup,this)">📋 Copy list</button>
         ${liqSupUrl(g.sup)?`<button class="wed-btn amber" onclick="window.open('${liqSupUrl(g.sup)}','_blank')">Open portal ↗</button>`:''}
       </div>
       <table class="liq-tbl liq-ordtbl"><tbody>
@@ -4435,20 +4443,22 @@ function tkPrint(){
   items.forEach(it=>{
     const ov=d.ov[it.key];const q=(ov!=null&&ov!=='')?ov:it.auto;
     const ch=d.checks[it.key]||{};
-    if(!q&&q!==0)return rows+=(it.sec!==lastSec?((lastSec=it.sec),`<tr><td colspan="5" class="sec">${it.sec}</td></tr>`):'')+
-      `<tr><td></td><td>${it.disp||it.label}</td><td>${ch.ordered||''}</td><td>${ch.truck||''}</td><td>${ch.need||''}</td></tr>`;
-    if(it.sec!==lastSec){lastSec=it.sec;rows+=`<tr><td colspan="5" class="sec">${it.sec}</td></tr>`}
-    rows+=`<tr><td class="q">${(q===0||q==='0')?'':q}</td><td>${it.disp||it.label}</td><td>${ch.ordered||''}</td><td>${ch.truck||''}</td><td>${ch.need||''}</td></tr>`});
+    if(!q&&q!==0)return rows+=(it.sec!==lastSec?((lastSec=it.sec),`<tr><td colspan="5" class="sec">${esc(it.sec)}</td></tr>`):'')+
+      `<tr><td></td><td>${esc(it.disp||it.label)}</td><td>${esc(ch.ordered||'')}</td><td>${esc(ch.truck||'')}</td><td>${esc(ch.need||'')}</td></tr>`;
+    if(it.sec!==lastSec){lastSec=it.sec;rows+=`<tr><td colspan="5" class="sec">${esc(it.sec)}</td></tr>`}
+    rows+=`<tr><td class="q">${(q===0||q==='0')?'':esc(String(q))}</td><td>${esc(it.disp||it.label)}</td><td>${esc(ch.ordered||'')}</td><td>${esc(ch.truck||'')}</td><td>${esc(ch.need||'')}</td></tr>`});
+  // ⛔ Every value escaped (WT XSS sweep 12/23, LOW-4): this window has the Watch Tower's origin, and a party's label is
+  // the public booking form's text — markup in it would run here.
   const w=window.open('','_blank');
-  w.document.write(`<html><head><title>Truck Packing — ${fe?fe.label:''}</title><style>
+  w.document.write(`<html><head><title>Truck Packing — ${fe?esc(fe.label):''}</title><style>
     body{font-family:-apple-system,Helvetica,sans-serif;color:#000;font-size:11px;margin:24px}
     h1{font-size:16px;margin:0 0 2px}.meta{font-size:11px;margin-bottom:10px}
     table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:3px 6px;text-align:left}
     th{background:#eee}.sec{font-weight:800;background:#f2f2f2;letter-spacing:.5px}
     .q{font-weight:700;text-align:right;width:40px}
     .notes{margin-top:12px;border:1px solid #000;min-height:60px;padding:6px}</style></head><body>
-    <h1>Truck Packing — ${fe?fe.label:''}</h1>
-    <div class="meta">${fe?fe.date:''} · ${d.guests} guests · ${d.pkg==='std'?'Standard':d.pkg==='prem'?'Premium':'Beer & Wine'} bar${d.toast?' · champagne toast':''}</div>
+    <h1>Truck Packing — ${fe?esc(fe.label):''}</h1>
+    <div class="meta">${fe?esc(fe.date):''} · ${esc(String(d.guests))} guests · ${d.pkg==='std'?'Standard':d.pkg==='prem'?'Premium':'Beer & Wine'} bar${d.toast?' · champagne toast':''}</div>
     <table><tr><th style="width:40px">Qty</th><th>Item</th><th style="width:60px">Ordered</th><th style="width:60px">On Truck</th><th style="width:110px">Still needed</th></tr>${rows}</table>
     <div class="notes"><b>Changes or special requests:</b><br>${(d.notes||'').replace(/</g,'&lt;').replace(/\n/g,'<br>')}</div>
     </body></html>`);
@@ -7028,8 +7038,7 @@ function tipIdBadgeHTML(name){
   const r=tipPaychexId(name);
   const base='font-weight:700;font-size:11px;margin-right:6px;font-variant-numeric:tabular-nums;white-space:nowrap';
   if(r.src==='staff')return `<span title="Paychex ID, from Staff" style="${base};color:var(--accent2,#38bdf8)">${esc(r.id)}</span>`;
-  const en=esc(name).replace(/'/g,"\\'");
-  return `<button onclick="event.stopPropagation();tipOpenInStaff('${en}')" title="No Paychex ID on Staff — tap to add it there" style="${base};color:#f87171;background:none;border:none;padding:0;cursor:pointer;font-family:inherit;text-decoration:underline dotted">no ID</button>`;
+  return `<button data-name="${esc(name)}" onclick="event.stopPropagation();tipOpenInStaff(this.dataset.name)" title="No Paychex ID on Staff — tap to add it there" style="${base};color:#f87171;background:none;border:none;padding:0;cursor:pointer;font-family:inherit;text-decoration:underline dotted">no ID</button>`;
 }
 // Open the person a Tips/Hours name resolves to in Staff, row expanded, so the ID is typed on
 // the master record. A name Staff can't resolve goes to the ⚑ picker instead ("Add to Staff"
@@ -7123,7 +7132,7 @@ async function tipsDownloadCsv(){
 function tipsCsvLeftOff(names){
   const el=document.getElementById('tips-csv-left');if(!el)return;
   if(!names||!names.length){el.innerHTML='';return;}
-  el.innerHTML='Type their ID on Staff: '+names.map(n=>`<button onclick="tipOpenInStaff('${esc(n).replace(/'/g,"\\'")}')" style="background:none;border:none;padding:0 3px;color:#f87171;cursor:pointer;font:inherit;text-decoration:underline">${esc(staffDisplayName(n).name)}</button>`).join(', ');
+  el.innerHTML='Type their ID on Staff: '+names.map(n=>`<button data-name="${esc(n)}" onclick="tipOpenInStaff(this.dataset.name)" style="background:none;border:none;padding:0 3px;color:#f87171;cursor:pointer;font:inherit;text-decoration:underline">${esc(staffDisplayName(n).name)}</button>`).join(', ');
 }
 function tipsCsvBtnHTML(){return `<button onclick="tipsDownloadCsv()" title="Save the Paychex CSV into Desktop/Payroll/<period>/ (pick the Payroll folder the first time)" style="background:#34d399;border:none;color:#06281c;font-weight:800;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:12px;white-space:nowrap;margin-left:auto">⬇ Paychex CSV</button>`;}
 // Re-render the Tips/Hours view in place WITHOUT losing the vertical scroll position
@@ -7975,24 +7984,24 @@ function hoursHTML(){
   const di='background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 8px;font-family:inherit;font-size:13px;color-scheme:dark;cursor:pointer';
   const bb='border-bottom:1px solid var(--border)';
   const lastOf=n=>String(n||'').trim().split(' ').pop();
-  const inp=(name,sec,field,val,w,src)=>`<input inputmode="decimal" value="${val!=null?val:''}" placeholder="0" oninput="${src?'tipHoursInputHand':'tipHoursInput'}('${esc(name).replace(/'/g,"\\'")}','${esc(sec).replace(/'/g,"\\'")}','${field}',this.value${src?",'"+src+"'":''})" style="width:${w||54}px;background:transparent;border:none;color:var(--text);text-align:right;padding:1px 2px 1px 4px;font-size:13px;font-family:inherit;outline:none">`;
+  const inp=(name,sec,field,val,w,src)=>`<input inputmode="decimal" value="${val!=null?val:''}" placeholder="0" data-name="${esc(name)}" data-sec="${esc(sec)}" oninput="${src?'tipHoursInputHand':'tipHoursInput'}(this.dataset.name,this.dataset.sec,'${field}',this.value${src?",'"+src+"'":''})" style="width:${w||54}px;background:transparent;border:none;color:var(--text);text-align:right;padding:1px 2px 1px 4px;font-size:13px;font-family:inherit;outline:none">`;
   const cells=(name,sec,src)=>{const h=src?{}:(tipHours(name)[sec]||{}),id=tipId(name),sid=sec.replace(/[^a-z0-9]/gi,'_'),pay=tipHoursPosPay(h);
     return `<td style="border-right:1px solid var(--border);${bb};text-align:right;white-space:nowrap;padding-right:6px"><span style="color:var(--text-muted);font-size:12px">$</span>${inp(name,sec,'r',h.r,28,src)}</td>
       <td style="border-right:1px solid var(--border);${bb};text-align:right">${inp(name,sec,'h',h.h,undefined,src)}</td>
       <td style="border-right:1px solid var(--border);${bb};text-align:right">${inp(name,sec,'o',h.o,undefined,src)}</td>
       <td id="hp-${id}-${sid}" style="padding:2px 10px;text-align:right;font-weight:600;color:#34d399;border-left:2px solid var(--border);${bb};white-space:nowrap">${pay?tipMoney(pay):''}</td>`;};
-  const posInput=(name,sec)=>{const id=tipId(name),sid=sec.replace(/[^a-z0-9]/gi,'_'),en=esc(name).replace(/'/g,"\\'"),es=esc(sec).replace(/'/g,"\\'");return `<input id="hn-${id}-${sid}" value="${esc(sec)}" onchange="tipHoursRenamePos('${en}','${es}',this.value)" placeholder="position" style="background:transparent;border:none;border-bottom:1px dashed var(--border);color:var(--text-dim);font-size:12px;width:82px;padding:1px 0;font-family:inherit;outline:none">`;};
-  const addBtn=(name,src)=>`<button onclick="tipHoursAddRow('${esc(name).replace(/'/g,"\\'")}','${src}')" title="Add a position / special-rate row" style="background:transparent;border:1px solid var(--border);color:var(--text-muted);border-radius:5px;font-size:12px;line-height:1;padding:2px 6px;cursor:pointer;margin-left:8px">＋</button>`;
-  const delX=(name,sec)=>`<button onclick="tipHoursDelPos('${esc(name).replace(/'/g,"\\'")}','${esc(sec).replace(/'/g,"\\'")}')" title="Delete this row" style="background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:14px;line-height:1;padding:0 3px;margin-left:4px">×</button>`;
-  const delPersonBtn=(name)=>`<button onclick="tipHoursDelPerson('${esc(name).replace(/'/g,"\\'")}')" title="Take this person out of the pay period" style="background:transparent;border:none;color:#f87171;opacity:.7;cursor:pointer;font-size:15px;line-height:1;padding:0 2px 0 8px;margin-left:auto">✕</button>`;
-  const delGroupBtn=(name)=>`<button onclick="tipHoursDelGroup('${esc(name).replace(/'/g,"\\'")}')" title="Take this person out of the pay period (every spelling)" style="background:transparent;border:none;color:#f87171;opacity:.7;cursor:pointer;font-size:15px;line-height:1;padding:0 4px;margin-left:4px">✕</button>`;
+  const posInput=(name,sec)=>{const id=tipId(name),sid=sec.replace(/[^a-z0-9]/gi,'_');return `<input id="hn-${id}-${sid}" value="${esc(sec)}" data-name="${esc(name)}" data-sec="${esc(sec)}" onchange="tipHoursRenamePos(this.dataset.name,this.dataset.sec,this.value)" placeholder="position" style="background:transparent;border:none;border-bottom:1px dashed var(--border);color:var(--text-dim);font-size:12px;width:82px;padding:1px 0;font-family:inherit;outline:none">`;};
+  const addBtn=(name,src)=>`<button data-name="${esc(name)}" onclick="tipHoursAddRow(this.dataset.name,'${src}')" title="Add a position / special-rate row" style="background:transparent;border:1px solid var(--border);color:var(--text-muted);border-radius:5px;font-size:12px;line-height:1;padding:2px 6px;cursor:pointer;margin-left:8px">＋</button>`;
+  const delX=(name,sec)=>`<button data-name="${esc(name)}" data-sec="${esc(sec)}" onclick="tipHoursDelPos(this.dataset.name,this.dataset.sec)" title="Delete this row" style="background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:14px;line-height:1;padding:0 3px;margin-left:4px">×</button>`;
+  const delPersonBtn=(name)=>`<button data-name="${esc(name)}" onclick="tipHoursDelPerson(this.dataset.name)" title="Take this person out of the pay period" style="background:transparent;border:none;color:#f87171;opacity:.7;cursor:pointer;font-size:15px;line-height:1;padding:0 2px 0 8px;margin-left:auto">✕</button>`;
+  const delGroupBtn=(name)=>`<button data-name="${esc(name)}" onclick="tipHoursDelGroup(this.dataset.name)" title="Take this person out of the pay period (every spelling)" style="background:transparent;border:none;color:#f87171;opacity:.7;cursor:pointer;font-size:15px;line-height:1;padding:0 4px;margin-left:4px">✕</button>`;
   const th=(t,extra)=>`<th style="padding:3px 8px;${bb};${extra||''}">${t}</th>`;
   // 💍 = this row still tracks the schedule app. ✎ = you set it by hand, so the
   // pull leaves it alone — click it to hand the row back to the schedule app.
   // Without the marker a hand-set row looks identical to a synced one, and the
   // sheet would quietly stop following an event whose hours later changed.
   const wtag=(all,sec,name)=>{
-    if(all[sec]&&all[sec].m)return ` <button onclick="tipHoursResync('${esc(name).replace(/'/g,"\\'")}','${esc(sec).replace(/'/g,"\\'")}')" title="You set this row by hand, so the schedule app no longer changes it.&#10;Click to put it back under the schedule app." style="background:transparent;border:none;color:#fbbf24;font-size:10px;cursor:pointer;padding:0 2px">✎</button>`;
+    if(all[sec]&&all[sec].m)return ` <button data-name="${esc(name)}" data-sec="${esc(sec)}" onclick="tipHoursResync(this.dataset.name,this.dataset.sec)" title="You set this row by hand, so the schedule app no longer changes it.&#10;Click to put it back under the schedule app." style="background:transparent;border:none;color:#fbbf24;font-size:10px;cursor:pointer;padding:0 2px">✎</button>`;
     return hoursSrc(all[sec])==='wed'?` <span title="wedding / event — follows the schedule app" style="color:#c4b5fd;font-size:10px">💍</span>`:'';
   };
   // ONE combined sheet: everyone, restaurant positions over wedding (💍), + Tips/Unpaid from the Tips tab.
@@ -8005,7 +8014,7 @@ function hoursHTML(){
   if(filt==='rest')names=names.filter(tipRestSide);else if(filt==='wed')names=names.filter(n=>!tipRestSide(n));
   const nameBg='rgba(255,179,0,0.13)',nameBar='var(--accent)';
   const outNames=Object.keys(tipsState.hoursOut||{});
-  const outHTML=outNames.length?`<div style="display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.07);border-radius:8px;padding:3px 8px;font-size:11px;color:var(--text-dim)"><span>taken out:</span>${outNames.map(n=>{const dn=staffDisplayName(n).name;return `<button onclick="tipHoursUndoOut('${esc(n).replace(/'/g,"\\'")}')" title="Put ${esc(dn)} back in this period" style="background:transparent;border:none;border-bottom:1px dashed var(--border);color:#fbbf24;cursor:pointer;font-size:11px;font-family:inherit;padding:0">${esc(dn)} ↩</button>`;}).join('')}</div>`:'';
+  const outHTML=outNames.length?`<div style="display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.07);border-radius:8px;padding:3px 8px;font-size:11px;color:var(--text-dim)"><span>taken out:</span>${outNames.map(n=>{const dn=staffDisplayName(n).name;return `<button data-name="${esc(n)}" onclick="tipHoursUndoOut(this.dataset.name)" title="Put ${esc(dn)} back in this period" style="background:transparent;border:none;border-bottom:1px dashed var(--border);color:#fbbf24;cursor:pointer;font-size:11px;font-family:inherit;padding:0">${esc(dn)} ↩</button>`;}).join('')}</div>`:'';
   const fbtn=(f,lab)=>`<button onclick="tipsSetHoursFilter('${f}')" style="background:${filt===f?'var(--accent)':'transparent'};color:${filt===f?'#000':'var(--text-dim)'};border:none;padding:5px 11px;font-weight:700;cursor:pointer;font-size:12px;font-family:inherit;${f!=='all'?'border-left:1px solid var(--border)':''}">${lab}</button>`;
   const filtToggle=`<div style="display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden">${fbtn('all','Both')}${fbtn('rest','🍽 Restaurant')}${fbtn('wed','💍 Weddings')}</div>`;
   const tipCells=(id,paid,upt)=>`<td id="htip-${id}" style="padding:3px 10px;text-align:right;font-weight:700;color:#34d399;border-left:1px solid var(--border);${bb};white-space:nowrap">${paid?tipMoney(paid):''}</td><td id="hupt-${id}" style="padding:3px 10px;text-align:right;font-weight:700;color:#fbbf24;border-left:1px solid var(--border);${bb};white-space:nowrap">${upt?tipMoney(upt):''}</td>`;
@@ -8115,16 +8124,15 @@ function tipsHTML(){
     const name=g.primary;
     const gt=tipGroupTotals(g),t={paid:gt.paid},upt=gt.upt;gp+=t.paid;gu+=upt;const id=tipId(name);
     const bb='border-bottom:1px solid var(--border)';
-    const en=esc(name).replace(/'/g,"\\'");
     // "Busser Pool" isn't a person — never run it through the Staff lookup, or it would
     // show a loose-name flag on a label that was never a name to begin with.
     const disp=isPool?{name,matched:true}:staffDisplayName(name);
     const tds=days.map(d=>{const lb=tipDayLabel(d);const mon=(d.getDay()===1);
-      return `<td id="tc-${id}-${lb.replace('/','_')}" data-tipcell onclick="tipCellEditGroup('${en}','${lb}')" title="Click to edit" style="cursor:pointer;border-right:1px solid var(--border);${bb};text-align:right;padding:5px ${mon?'2px':'6px'};min-width:${mon?'18px':'58px'};white-space:nowrap;vertical-align:middle">${tipCompsHTML(tipGroupDayCell(g,lb))}</td>`;}).join('');
+      return `<td id="tc-${id}-${lb.replace('/','_')}" data-tipcell data-name="${esc(name)}" onclick="tipCellEditGroup(this.dataset.name,'${lb}')" title="Click to edit" style="cursor:pointer;border-right:1px solid var(--border);${bb};text-align:right;padding:5px ${mon?'2px':'6px'};min-width:${mon?'18px':'58px'};white-space:nowrap;vertical-align:middle">${tipCompsHTML(tipGroupDayCell(g,lb))}</td>`;}).join('');
     // Department dropdown — only for a row that resolves to a Staff person (an unlinked ⚑
     // name's fix is the ⚑ link first), disabled while Staff is read-only (mini unreachable).
     const sp=isPool?null:staffResolveForTips(name),cur=(sp&&sp.department)||'';
-    const deptSel=(!sp)?'':`<select title="Department — saved on Staff" ${staffS.readOnly?'disabled':''} onchange="tipSetDept('${en}',this.value)" style="background:transparent;border:none;color:var(--text-muted);font-size:11px;font-family:inherit;cursor:${staffS.readOnly?'not-allowed':'pointer'};-webkit-appearance:none;appearance:none;padding:0 2px">${TIP_DEPT_CHOICES.map(([v,l])=>`<option value="${v}" ${cur===v?'selected':''} style="color:#000">${l}</option>`).join('')}${cur&&!TIP_DEPT_CHOICES.some(([v])=>v===cur)?`<option value="${esc(cur)}" selected style="color:#000">${esc(cur)}</option>`:''}</select>`;
+    const deptSel=(!sp)?'':`<select title="Department — saved on Staff" ${staffS.readOnly?'disabled':''} data-name="${esc(name)}" onchange="tipSetDept(this.dataset.name,this.value)" style="background:transparent;border:none;color:var(--text-muted);font-size:11px;font-family:inherit;cursor:${staffS.readOnly?'not-allowed':'pointer'};-webkit-appearance:none;appearance:none;padding:0 2px">${TIP_DEPT_CHOICES.map(([v,l])=>`<option value="${v}" ${cur===v?'selected':''} style="color:#000">${l}</option>`).join('')}${cur&&!TIP_DEPT_CHOICES.some(([v])=>v===cur)?`<option value="${esc(cur)}" selected style="color:#000">${esc(cur)}</option>`:''}</select>`;
     const also=g.members.filter(m=>m!==name);
     const alsoTag=also.length?`<span title="Also stored as: ${esc(also.join(', '))} — shown and paid as one person" style="color:var(--text-muted);font-size:10px;font-weight:600">+${also.length} spelling${also.length>1?'s':''}</span>`:'';
     return `<tr style="${isPool?'background:rgba(251,191,36,0.06)':''}">
@@ -15860,8 +15868,7 @@ function staffDisplayMark(matched,rawName){
   if(matched)return '';
   if(rawName&&staffFlagIgnored(rawName))return '';
   if(!rawName)return '<span title="Not on the Staff list — check the spelling there" style="color:#fbbf24;font-size:10px;margin-left:3px;vertical-align:super">⚑</span>';
-  const en=esc(rawName).replace(/'/g,"\\'");
-  return `<button onclick="staffFlagOpen('${en}')" title="Not on the Staff list — tap to fix" style="background:none;border:none;color:#fbbf24;font-size:10px;margin-left:3px;vertical-align:super;cursor:pointer;padding:0;font-family:inherit">⚑</button>`;
+  return `<button data-name="${esc(rawName)}" onclick="staffFlagOpen(this.dataset.name)" title="Not on the Staff list — tap to fix" style="background:none;border:none;color:#fbbf24;font-size:10px;margin-left:3px;vertical-align:super;cursor:pointer;padding:0;font-family:inherit">⚑</button>`;
 }
 
 // ── FIX A LOOSE NAME — tap the ⚑, Vinny's call 11/20/26 ─────────────────────────────
@@ -22259,11 +22266,11 @@ function calcHTML(){
     return `<div style="display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--border);flex-wrap:wrap">
       <span style="flex:1;min-width:190px;font-size:13.5px">${esc(r.label)}</span>
       <input inputmode="decimal" value="${on?esc(String(ov)):''}" placeholder="${esc(String(r.d))}"
-        onchange="calcSet('${g.id}','${esc(r.k).replace(/'/g,"\\'")}','${r.mode}',this.value)"
+        data-k="${esc(r.k)}" onchange="calcSet('${g.id}',this.dataset.k,'${r.mode}',this.value)"
         style="width:74px;text-align:right;background:${on?'rgba(251,191,36,.08)':'var(--surface2)'};border:1px solid ${on?'var(--accent)':'var(--border)'};color:var(--text);border-radius:7px;padding:4px 8px;font-family:inherit;font-size:13px">
       <span style="min-width:200px;font-size:12px;color:var(--text-dim)">${esc(r.unit)}</span>
       <span style="min-width:120px;font-size:12px;color:var(--text-muted)">${example}</span>
-      ${on?`<button onclick="calcSet('${g.id}','${esc(r.k).replace(/'/g,"\\'")}','${r.mode}','')" title="Back to the form's own number (${esc(String(r.d))})" style="background:none;border:none;color:#fbbf24;cursor:pointer;font-size:12px">reset</button>`:''}
+      ${on?`<button data-k="${esc(r.k)}" onclick="calcSet('${g.id}',this.dataset.k,'${r.mode}','')" title="Back to the form's own number (${esc(String(r.d))})" style="background:none;border:none;color:#fbbf24;cursor:pointer;font-size:12px">reset</button>`:''}
     </div>`;};
   const group=(g)=>`<div style="margin-bottom:20px">
       <div style="font-weight:800;font-size:14px;color:var(--accent);margin-bottom:2px">${esc(g.title)}</div>

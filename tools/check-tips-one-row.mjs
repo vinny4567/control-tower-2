@@ -12,6 +12,17 @@ const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 let bad = 0;
 const ok = (t, c) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t); };
+// WT XSS part B (12/23): a name rides in data-name/data-sec and the handler reads this.dataset, so a name is never part
+// of the script. asCalled() puts each value back where the handler reads it (and drops the attribute it came from),
+// giving the call exactly as it is made, as the markup used to spell it.
+const asCalled = (h) => String(h).replace(/<[a-z]+\b(?:[^>"]|"[^"]*")*>/gi, (tag) => {
+  if (!/this\.dataset\./.test(tag)) return tag;
+  const data = {}; for (const m of tag.matchAll(/\sdata-([a-z-]+)="([^"]*)"/g)) data[m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = m;
+  const used = new Set();
+  let out = tag.replace(/this\.dataset\.([a-zA-Z]+)/g, (all, k) => { if (!data[k]) return all; used.add(k); return "'" + data[k][2].replace(/'/g, "\\'") + "'"; });
+  for (const k of used) out = out.replace(data[k][0], '');
+  return out;
+});
 
 const grabConst = (name) => { const i = src.indexOf('const ' + name + '='); if (i === -1) throw new Error('missing const ' + name); return src.slice(i, src.indexOf(';', i) + 1); };
 const grab = (name) => {
@@ -94,7 +105,7 @@ const hours = { 'Priscill Lagace': { Server: { h: 20, r: 9, src: 'rest' } }, 'Pr
   ok('…its 11/3 cell carries the first spelling\'s $100 and its 11/5 cell the other\'s $60', tr.includes('100') && tr.includes('60'));
   // On Tips the live Staff name is itself a member (every live person is listed), so the row is
   // keyed by the STAFF spelling and carries the two stored spellings as "+2".
-  ok('the row is keyed by the Staff spelling and says it holds the two stored spellings', /onchange="tipSetDept\('Priscilla Lagace'/.test(tr) && /\+2 spellings/.test(tr));
+  ok('the row is keyed by the Staff spelling and says it holds the two stored spellings', /onchange="tipSetDept\('Priscilla Lagace'/.test(asCalled(tr)) && /\+2 spellings/.test(tr));
   ok('⛔ the grand total is unchanged by merging ($160 paid, $15 unpaid either way)', JSON.stringify(w.grand()) === JSON.stringify(sepGrand) && w.grand().paid === 160 && w.grand().upt === 15);
   const out = w.csv(), lines = out.csv.split('\n').slice(1);
   ok('⛔ ONE person in the CSV — every line under one Worker ID (455)', out.people.length === 1 && lines.length > 0 && lines.every(l => l.split(',')[1] === '455'));
@@ -105,7 +116,7 @@ const hours = { 'Priscill Lagace': { Server: { h: 20, r: 9, src: 'rest' } }, 'Pr
   ok('⛔ ONE summary row on Hours for the person', rowsNamed(hh, 'Priscilla Lagace') === 1);
   const hid = w.st().rowGroups['Priscill Lagace'].primary.replace(/[^a-z0-9]/gi, '_');   // the row's ids are keyed by its own stored spelling
   ok('…with summed hours (26) and pay ($330 = 20×9 + 6×25)', new RegExp('id="hreg-' + hid + '"[^>]*>26<').test(hh) && new RegExp('id="hpt-' + hid + '"[^>]*>\\$330\\.00<').test(hh));
-  ok('…each position row still edits ITS OWN stored spelling, tagged with it', /tipHoursInput\('Priscill Lagace','Server'/.test(hh) && /tipHoursInput\('Priscilla La Gace','Wedding'/.test(hh) && /\(as Priscill Lagace\)|\(as Priscilla La Gace\)/.test(hh));
+  ok('…each position row still edits ITS OWN stored spelling, tagged with it', /tipHoursInput\('Priscill Lagace','Server'/.test(asCalled(hh)) && /tipHoursInput\('Priscilla La Gace','Wedding'/.test(asCalled(hh)) && /\(as Priscill Lagace\)|\(as Priscilla La Gace\)/.test(hh));
   ok('⛔ the stored keys are untouched (still two raw spellings in cells and hours)', Object.keys(w.st().cells).sort().join('|') === 'Priscill Lagace|Priscilla La Gace' && Object.keys(w.st().hours).length === 2);
 }
 

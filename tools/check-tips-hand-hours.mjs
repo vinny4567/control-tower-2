@@ -11,6 +11,17 @@ const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 let bad = 0;
 const ok = (t, c) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t); };
+// WT XSS part B (12/23): a name rides in data-name/data-sec and the handler reads this.dataset, so a name is never part
+// of the script. asCalled() puts each value back where the handler reads it (and drops the attribute it came from),
+// giving the call exactly as it is made, as the markup used to spell it.
+const asCalled = (h) => String(h).replace(/<[a-z]+\b(?:[^>"]|"[^"]*")*>/gi, (tag) => {
+  if (!/this\.dataset\./.test(tag)) return tag;
+  const data = {}; for (const m of tag.matchAll(/\sdata-([a-z-]+)="([^"]*)"/g)) data[m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = m;
+  const used = new Set();
+  let out = tag.replace(/this\.dataset\.([a-zA-Z]+)/g, (all, k) => { if (!data[k]) return all; used.add(k); return "'" + data[k][2].replace(/'/g, "\\'") + "'"; });
+  for (const k of used) out = out.replace(data[k][0], '');
+  return out;
+});
 
 const grabConst = (name) => { const i = src.indexOf('const ' + name + '='); if (i === -1) throw new Error('missing const ' + name); return src.slice(i, src.indexOf(';', i) + 1); };
 const grab = (name) => {
@@ -92,11 +103,11 @@ const csvLine = (csv, id) => csv.split('\n').filter((l) => l.split(',')[1] === i
   const html = w.hours();
   ok('⛔ a person with tips and NO hours gets a rate | hours | OT line under their name', handLine(rowOf(html, 'Owner One')) && handLine(rowOf(html, 'Owner Two')));
   ok('…with the three inputs (rate, hours, OT), empty', (rowOf(html, 'Owner One').match(/tipHoursInputHand\(/g) || []).length === 3 && !/value="[^"]+" placeholder="0"/.test(rowOf(html, 'Owner One')));
-  ok('⛔ someone who already has an hours line gets NO extra empty line (anywhere in their block)', !html.includes("tipHoursInputHand('Sam Server'") && /tipHoursInput\('Sam Server','Server','h'/.test(html));
+  ok('⛔ someone who already has an hours line gets NO extra empty line (anywhere in their block)', !asCalled(html).includes("tipHoursInputHand('Sam Server'") && /tipHoursInput\('Sam Server','Server','h'/.test(asCalled(html)));
   ok('⛔ exactly one empty line per person who needs one — three people, three lines', (html.match(/>Hours<\/span> <span title="No hours were imported/g) || []).length === 3);
   ok('works for anyone in that situation — a wedding-tips-only person too', handLine(rowOf(html, 'Wed Only')));
   ok('restaurant tips → a hand line; wedding-only tips → the wedding side',
-     /tipHoursInputHand\('Owner Two','Hours','h',this\.value,'hand'\)/.test(html) && /tipHoursInputHand\('Wed Only','Hours','h',this\.value,'wed'\)/.test(html));
+     /tipHoursInputHand\('Owner Two','Hours','h',this\.value,'hand'\)/.test(asCalled(html)) && /tipHoursInputHand\('Wed Only','Hours','h',this\.value,'wed'\)/.test(asCalled(html)));
 
   // ── blank adds nothing ────────────────────────────────────────────────────────────────────
   ok('⛔ a blank line stores NOTHING (no row until he types)', !w.st().hours['Owner One'] && !w.st().hours['Owner Two']);
@@ -113,7 +124,7 @@ const csvLine = (csv, id) => csv.split('\n').filter((l) => l.split(',')[1] === i
   const c2 = csvLine(w.csv().csv, '901');
   ok('⛔ …and lands in the CSV: 22.50 h at $15, 2.00 OT, tips on the same line', c2.length === 1 && c2[0].split(',')[4] === '22.50' && c2[0].split(',')[5] === '15' && c2[0].split(',')[8] === '2.00' && c2[0].split(',')[6] === '164.40');
   const html2 = w.hours();
-  ok('once typed it is a normal hand-set line (✎), and the empty line is gone', !handLine(rowOf(html2, 'Owner One')) && /tipHoursInput\('Owner One','Hours','h'/.test(html2) && /value="22.5"/.test(html2));
+  ok('once typed it is a normal hand-set line (✎), and the empty line is gone', !handLine(rowOf(html2, 'Owner One')) && /tipHoursInput\('Owner One','Hours','h'/.test(asCalled(html2)) && /value="22.5"/.test(html2));
   ok('the name row totals show it (22.5 reg, 2 OT)', /id="hreg-Owner_One"[^>]*>22\.5</.test(html2) && /id="hot-Owner_One"[^>]*>2</.test(html2));
 }
 

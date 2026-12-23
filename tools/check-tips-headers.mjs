@@ -21,6 +21,17 @@ const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 let bad = 0;
 const ok = (t, c) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t); };
+// WT XSS part B (12/23): a name rides in data-name/data-sec and the handler reads this.dataset, so a name is never part
+// of the script. asCalled() puts each value back where the handler reads it (and drops the attribute it came from),
+// giving the call exactly as it is made, as the markup used to spell it.
+const asCalled = (h) => String(h).replace(/<[a-z]+\b(?:[^>"]|"[^"]*")*>/gi, (tag) => {
+  if (!/this\.dataset\./.test(tag)) return tag;
+  const data = {}; for (const m of tag.matchAll(/\sdata-([a-z-]+)="([^"]*)"/g)) data[m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = m;
+  const used = new Set();
+  let out = tag.replace(/this\.dataset\.([a-zA-Z]+)/g, (all, k) => { if (!data[k]) return all; used.add(k); return "'" + data[k][2].replace(/'/g, "\\'") + "'"; });
+  for (const k of used) out = out.replace(data[k][0], '');
+  return out;
+});
 
 const grabConst = (name) => {
   const i = src.indexOf('const ' + name + '=');
@@ -238,7 +249,7 @@ const PAID_DIV = 'border-left:4px solid var(--border)';
   ok('⛔ a kitchen person with money renders under KITCHEN', sectionOf(html, 'Cody Cook') === 'KITCHEN');
   ok('⛔ a kitchen person with NO money is listed under KITCHEN too (everyone, not just the paid)', sectionOf(html, 'Kim Cook') === 'KITCHEN');
   const tr = html.slice(html.indexOf('>Cody Cook<'), html.indexOf('</tr>', html.indexOf('>Cody Cook<')));
-  ok('their day cells are editable like everyone else\'s (data-tipcell, click to edit)', /data-tipcell onclick="tipCellEditGroup\('Cody Cook'/.test(tr));
+  ok('their day cells are editable like everyone else\'s (data-tipcell, click to edit)', /data-tipcell onclick="tipCellEditGroup\('Cody Cook'/.test(asCalled(tr)));
   ok('their Paid cell carries the thicker divider', /id="tp-[^"]+" style="[^"]*border-left:4px solid var\(--border\)/.test(tr));
   ok('⛔ their money counts in the grand total', w.grand().paid === 40);
 }

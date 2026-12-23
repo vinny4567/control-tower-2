@@ -11,6 +11,17 @@ const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 let bad = 0;
 const ok = (t, c) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t); };
+// WT XSS part B (12/23): a name rides in data-name/data-sec and the handler reads this.dataset, so a name is never part
+// of the script. asCalled() puts each value back where the handler reads it (and drops the attribute it came from),
+// giving the call exactly as it is made, as the markup used to spell it.
+const asCalled = (h) => String(h).replace(/<[a-z]+\b(?:[^>"]|"[^"]*")*>/gi, (tag) => {
+  if (!/this\.dataset\./.test(tag)) return tag;
+  const data = {}; for (const m of tag.matchAll(/\sdata-([a-z-]+)="([^"]*)"/g)) data[m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = m;
+  const used = new Set();
+  let out = tag.replace(/this\.dataset\.([a-zA-Z]+)/g, (all, k) => { if (!data[k]) return all; used.add(k); return "'" + data[k][2].replace(/'/g, "\\'") + "'"; });
+  for (const k of used) out = out.replace(data[k][0], '');
+  return out;
+});
 
 const grab = (name) => {
   let i = src.indexOf('async function ' + name + '(');
@@ -201,7 +212,7 @@ const person = (name, extra = {}) => ({ name, sources: {}, at: 0, ...extra });
   ok('⛔ an ignored name renders NOTHING — settled, not flagged', w.mark(false, 'Private Party') === '');
   ok('a matched name renders nothing regardless', w.mark(true, 'Anyone') === '');
   const html = w.mark(false, 'Jack Fitzgerald');
-  ok('⛔ an unmatched, non-ignored name renders a CLICKABLE mark, wired to staffFlagOpen with the raw name', /onclick="staffFlagOpen\('Jack Fitzgerald'\)"/.test(html));
+  ok('⛔ an unmatched, non-ignored name renders a CLICKABLE mark, wired to staffFlagOpen with the raw name', /onclick="staffFlagOpen\('Jack Fitzgerald'\)"/.test(asCalled(html)));
 }
 
 // ── tipsFetchIgnore: loads once, tolerates a missing/malformed key ─────────────────

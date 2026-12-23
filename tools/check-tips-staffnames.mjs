@@ -98,7 +98,8 @@ ok('⛔ the row\'s department dropdown still keys off the RAW name, not the reso
    // 11/20/26: the dropdown now SETS the Staff department (tipSetDept resolves the raw stored
    // spelling to its Staff person) — still addressed by the raw spelling (g.primary), never
    // the display name, which may not resolve back.
-   /const en=esc\(name\)\.replace/.test(tipsHTMLFn) && /onchange="tipSetDept\('\$\{en\}',this\.value\)"/.test(tipsHTMLFn) && /const name=g\.primary;/.test(tipsHTMLFn));
+   // 12/23 (WT XSS part B): the raw name rides in data-name and the handler reads it back — same three clauses.
+   /data-name="\$\{esc\(name\)\}" onchange="tipSetDept\(/.test(tipsHTMLFn) && /onchange="tipSetDept\(this\.dataset\.name,this\.value\)"/.test(tipsHTMLFn) && /const name=g\.primary;/.test(tipsHTMLFn));
 
 const hoursHTMLFn = grab('hoursHTML');
 ok('hoursHTML resolves the per-person row label through staffDisplayName', /staffDisplayName\(name\)/.test(hoursHTMLFn) && /staffDisplayMark\(disp\.matched,name\)/.test(hoursHTMLFn));
@@ -112,10 +113,11 @@ ok('⛔ …and the lookup resolves that RAW name through Staff, never the old ma
 ok('⛔ tipHoursInput/tipHoursDelPos/tipHoursRenamePos/tipHoursAddRow/tipHoursDelPerson are all still called with the RAW name',
    // 12/01: the same input now calls tipHoursInputHand on the empty hours line — both handlers,
    // one call site, still the RAW name.
-   /oninput="\$\{src\?'tipHoursInputHand':'tipHoursInput'\}\('\$\{esc\(name\)/.test(hoursHTMLFn) &&
-   /onclick="tipHoursDelPerson\('\$\{esc\(name\)/.test(hoursHTMLFn));
+   // 12/23 (WT XSS part B): the raw name rides in data-name and the handler reads it back.
+   /data-name="\$\{esc\(name\)\}" data-sec="\$\{esc\(sec\)\}" oninput="\$\{src\?'tipHoursInputHand':'tipHoursInput'\}\(this\.dataset\.name,/.test(hoursHTMLFn) &&
+   /data-name="\$\{esc\(name\)\}" onclick="tipHoursDelPerson\(this\.dataset\.name\)/.test(hoursHTMLFn));
 ok('the "taken out" chip also resolves to a display name, while the undo button still targets the raw name',
-   /tipHoursUndoOut\('\$\{esc\(n\)\.replace/.test(hoursHTMLFn) && /staffDisplayName\(n\)\.name/.test(hoursHTMLFn));
+   /data-name="\$\{esc\(n\)\}" onclick="tipHoursUndoOut\(this\.dataset\.name\)/.test(hoursHTMLFn) && /staffDisplayName\(n\)\.name/.test(hoursHTMLFn));
 
 const csvFn = grab('tipsPaychexCsv');
 ok('⛔ the Paychex CSV Worker ID lookup still keys off the RAW name', /ids\[n\]=tipPaychexId\(n\)/.test(csvFn) && /g\.members\.map\(m=>ids\[m\]\)/.test(csvFn) && /const wid=r\.id/.test(csvFn));
