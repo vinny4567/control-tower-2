@@ -13,15 +13,16 @@ const c = src.indexOf('function gmailNoInboxHTML(){'), d = src.indexOf('function
 // the token is asked for through the REAL schedFetch (the key as x-api-key; a refused read asked once more the old way)
 const fnText = (from) => { const i = src.indexOf(from); if (i < 0) return ''; let n = 0; for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') n++; else if (src[k] === '}') { n--; if (!n) return src.slice(i, k + 1); } } return ''; };
 const SCHED_FETCH = [fnText('function ctAsciiKey(k){'), fnText('async function schedFetch(url,opts){'), fnText('function schedKeyWarn(')].join('\n');
-function rig({ key = 'sched-key-test', status = 200, body = { access_token: 'at', expires_in: 3600 }, host = false, throws = false } = {}) {
+// role = the device's wt_role (WT_ROLE): a person signed in with their own name ('user') runs restricted (HOST) too
+function rig({ key = 'sched-key-test', status = 200, body = { access_token: 'at', expires_in: 3600 }, host = false, throws = false, role = host ? 'host' : '' } = {}) {
   const store = key ? { ct_sched_key: key } : {};
   const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
   const calls = [];
   const fetch = async (u) => { calls.push(u); if (throws) throw new Error('offline'); return { ok: status < 300, status, json: async () => body }; };
   const document = { getElementById: () => null, createElement: () => ({ style: {} }), body: { appendChild() {} } };
-  const api = new Function('localStorage', 'fetch', 'document', 'HOST', 'activeTab', 'DASH', 'renderViewport', 'tipsSetStatus', 'posAuthNote', 'console', 'fetchGmailProfile', 'fetchGmail', 'loadGmailTab', 'startGmailPolling', 'window',
+  const api = new Function('localStorage', 'fetch', 'document', 'HOST', 'WT_ROLE', 'activeTab', 'DASH', 'renderViewport', 'tipsSetStatus', 'posAuthNote', 'console', 'fetchGmailProfile', 'fetchGmail', 'loadGmailTab', 'startGmailPolling', 'window',
     SCHED_FETCH + '\n' + src.slice(a, b).replace(src.slice(c, d), '') + src.slice(c, d) + '\nreturn { gmailRefreshFromBackend, gmailNoInboxHTML, why: () => gmailWhy };')(
-    ls, fetch, document, host, 'x', 'dashboard', () => {}, () => {}, () => '⚠ key', { error() {} }, () => {}, () => {}, () => {}, () => {}, { open() {} });
+    ls, fetch, document, host, role, 'x', 'dashboard', () => {}, () => {}, () => '⚠ key', { error() {} }, () => {}, () => {}, () => {}, () => {}, { open() {} });
   return { api, calls };
 }
 let R = rig();
@@ -33,6 +34,10 @@ ok('⛔ the scheduler refuses the key → "key not accepted", NOT "Connect Gmail
 R = rig({ status: 401, host: true });
 await R.api.gmailRefreshFromBackend(); h = R.api.gmailNoInboxHTML();
 ok('…on a host iPad it says to sign in again with the host password, and what to tell Vinny', /host password/.test(h) && /Reservations key not accepted/.test(h) && !/gmailSignIn/.test(h));
+R = rig({ status: 401, host: true, role: 'user' });
+await R.api.gmailRefreshFromBackend(); h = R.api.gmailNoInboxHTML();
+ok('…for a person signed in with their own name (12/23: they can be given the Reservations tab now): sign in again, then ask Vinny for “Schedule key” — no host password',
+  R.api.why() === 'badkey' && /sign in again\. If it still shows this, ask Vinny to tick “Schedule key” for you in Users/.test(h) && !/host password/.test(h) && !/gmailSignIn/.test(h), h);
 R = rig({ key: '' });
 await R.api.gmailRefreshFromBackend(); h = R.api.gmailNoInboxHTML();
 ok('no schedule key at all → says so, and never asks the scheduler', R.api.why() === 'nokey' && R.calls.length === 0 && /no schedule key/.test(h));

@@ -116,5 +116,48 @@ ok('a user’s profile is re-read on every load', /window\.addEventListener\('lo
 // Users phase 2a (Jarvis 12/17): a NEW person starts with no powers and only the Dashboard — the owner opts in.
 // (The old default ticked "data", which opens every tab's saved data.)
 ok('⛔ a new person starts with NO powers ticked, only the Dashboard tab', /const perms=dr\?dr\.perms:u\?u\.perms:\[\],tabs=dr\?dr\.tabs:u\?u\.tabs:\['dashboard'\];/.test(src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')));
+// ── 📧 Reservations on the Users screen (Vinny 12/23: "the user isnt showing the reservations tab") ─────────────────────
+// The screen offered only the owner's own panels, and panel 3 (the Reservations inbox the host iPads read through the
+// Schedule key) is never one of them: DEFAULT_PANELS leaves it out and loadCfg's migration removes it. So nobody could be
+// given it. RUNS the real usersTabChoices and the real role block over the REAL default panels — not the fixture above,
+// which holds a panel 3 no real config has.
+{
+  const d0 = src.indexOf('const DEFAULT_PANELS=['), d1 = src.indexOf('];', d0) + 2;
+  const DEFAULTS = new Function(src.slice(d0, d1) + '\nreturn DEFAULT_PANELS;')();
+  const uc0 = src.indexOf('function usersTabChoices(){'), uc1 = src.indexOf('function usersFormHTML(');
+  const PRE = "const DASH='dashboard',ONLINE='online',XMAS='xmas',SPEC='specials',MAIL='mailbox',DOCS='docs',WED='weddings',LIQ='liquor',BANK='banking';\n";
+  const choices = (cfgPanels) => new Function('localStorage', 'location', 'URLSearchParams', 'cfg',
+    PRE + roleBlock.replace("const TIPS='tips';", '') + '\n' + src.slice(uc0, uc1) + '\nreturn usersTabChoices();')(lsOf({}), { search: '' }, URLSearchParams, { panels: cfgPanels });
+  const bootReal = (store) => new Function('localStorage', 'location', 'URLSearchParams', 'cfg',
+    PRE + roleBlock.replace("const TIPS='tips';", '') + '\nreturn {HOST,hostAllows,hostTabs};')(lsOf(store), { search: '' }, URLSearchParams, { panels: DEFAULTS.map((p) => ({ ...p })) });
+  ok('(setup) the real default panels: Schedule, Tipout, Map, Catering, Private Party, Calculator — no panel 3', DEFAULTS.map((p) => p.id).join() === '1,2,5,4,7,8', DEFAULTS.map((p) => p.id));
+  let C = choices(DEFAULTS.map((p) => ({ ...p })));
+  ok('⭐ the Users screen offers 📧 Reservations (3), right after Tipout as on the host iPads — the whole list, in order',
+    C.map((c) => c.id).join() === 'dashboard,1,2,3,5,4,7,8,xmas,weddings,liquor,specials,docs,online,crm' && (C.find((c) => c.id === '3') || {}).label === '📧 Reservations',
+    C.map((c) => c.id + ' ' + c.label));
+  C = choices([{ id: 3, emoji: '📧', name: 'Reservations' }, ...DEFAULTS.map((p) => ({ ...p }))]);
+  ok('…once, even from an old config that still holds a panel 3', C.filter((c) => c.id === '3').length === 1, C.map((c) => c.id));
+  C = choices(DEFAULTS.filter((p) => p.id !== 2).map((p) => ({ ...p })));
+  ok('…and first among the panels when there is no Tipout', C.map((c) => c.id).slice(0, 3).join() === 'dashboard,3,1', C.map((c) => c.id));
+  // what the screen saves ("3", a string) → what that person's Tower shows, with the real panels (3 is not one of them)
+  let U = bootReal(user(['orders', 'schedule'], ['dashboard', '1', '2', '3', '4', '7', '8', 'xmas']));
+  ok('⭐ a person given it sees 📧 Reservations in their Tower, in order (the host stands\' own panel 3, read with the Schedule key)',
+    U.HOST === true && U.hostTabs().map((t) => t.name).join() === 'Dashboard,Schedule,Tipout,Reservations,Catering,Private Party,Calculator,Xmas Eve' && U.hostAllows(3),
+    U.hostTabs().map((t) => t.name));
+  U = bootReal(user(['orders', 'schedule'], ['dashboard', '4']));
+  ok('⛔ …and only when given it', !U.hostAllows(3) && !U.hostTabs().some((t) => t.id === 3), U.hostTabs().map((t) => t.id));
+  // the tab's card when its key is missing or refused: a signed-in person is told what THEY can do — never "the host password"
+  const g0 = src.indexOf('function gmailNoInboxHTML(){'), g1 = src.indexOf('async function gmailRetry(){');
+  const noInbox = (why, HOST, WT_ROLE) => new Function('gmailWhy', 'HOST', 'WT_ROLE', src.slice(g0, g1) + '\nreturn gmailNoInboxHTML();')(why, HOST, WT_ROLE);
+  for (const why of ['nokey', 'badkey']) {
+    const u = noInbox(why, true, 'user'), h = noInbox(why, true, 'host'), o = noInbox(why, false, 'owner');
+    ok(`a signed-in person with no working key (${why}): sign in again, then ask Vinny to tick “Schedule key” in Users — never “the host password”`,
+      /Tap 🔒 \(top right\) and sign in again\. If it still shows this, ask Vinny to tick “Schedule key” for you in Users \(POS → Back office\)/.test(u) && !/host password/.test(u), u);
+    ok(`…the host stand's words (${why}) and the owner's (⚙ Settings) are unchanged`,
+      /sign in again with the host password\. If it still shows this, tell Vinny: “Reservations key not accepted”\./.test(h) && !/Users \(POS/.test(h)
+      && /Check the Schedule key in ⚙ Settings/.test(o) && !/Users \(POS/.test(o), { h, o });
+  }
+}
+
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

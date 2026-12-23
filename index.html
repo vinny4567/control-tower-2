@@ -1179,7 +1179,8 @@ function gmailNoInboxHTML(){
   const retry=`<button class="signin-btn" onclick="gmailRetry()">Try again</button>`;
   if(why==='nokey'||why==='badkey')return card('Reservations key not accepted',
     (why==='nokey'?'This iPad has no schedule key.':'The schedule app refused this iPad’s schedule key.')+
-    (HOST?' Tap 🔒 (top right) and sign in again with the host password. If it still shows this, tell Vinny: “Reservations key not accepted”.'
+    (WT_ROLE==='user'?' Tap 🔒 (top right) and sign in again. If it still shows this, ask Vinny to tick “Schedule key” for you in Users (POS → Back office) — the Reservations tab reads the inbox with it.'
+    :HOST?' Tap 🔒 (top right) and sign in again with the host password. If it still shows this, tell Vinny: “Reservations key not accepted”.'
           :' Check the Schedule key in ⚙ Settings — it must match ROSTER_API_KEY on restaurant-scheduler (and on angelis-backend, which hands it to host iPads).'),retry);
   if(why==='error'||!why)return card(why?'Couldn’t reach the inbox':'Opening the inbox…',why?'The schedule app didn’t answer. Check the connection and try again.':'One moment.',why?retry:'');
   if(HOST)return card('Inbox not connected','The reservations inbox isn’t connected on the server yet. Vinny connects it once from his own Watch Tower — nothing to do on this iPad.',retry);
@@ -20421,6 +20422,10 @@ async function usersLoad(){
 }
 function usersTabChoices(){const SP=wtUserTabSpecial(),sp=Object.keys(SP).map(id=>({id:String(id),label:SP[id][0]+' '+SP[id][1]}));
   const pn=(cfg.panels||[]).map(p=>({id:String(p.id),label:(p.emoji?p.emoji+' ':'')+(p.name||'Panel')}));
+  // 📧 Reservations is the host stands' mailbox tab (panel 3, HOST_RES_PANEL: the Reservations inbox, read through the
+  // Schedule key), never one of the owner's own panels since that inbox moved into his Email tab — so it is offered here,
+  // right after Tipout as on the host iPads (Vinny 12/23: "the user isnt showing the reservations tab").
+  if(!pn.some(p=>p.id==='3')){const at=pn.findIndex(p=>p.id==='2');pn.splice(at+1,0,{id:'3',label:HOST_RES_PANEL.emoji+' '+HOST_RES_PANEL.name})}
   return [sp[0],...pn,...sp.slice(1)]}
 function usersFormHTML(u){
   const id=u?u.id:'new',dr=usersS.draft&&usersS.draft.id===id?usersS.draft:null;   // what was typed survives a redraw (an error message)
