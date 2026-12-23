@@ -19,7 +19,8 @@ const ORD = [{ id: 'web-pi_3Abc', name: 'Pat Example', phone: '630-555-0100', ev
 let R = run(ORD, { xAdd1: { name: 'Phone Order', time: '10:15', kind: 'Pickup', temp: 'hot', note: '' } });
 R.api.xmOpen('web-pi_3Abc');
 ok('a catering row\'s card has "Open Pat’s order"', /📄 Open Pat’s order<\/button>/.test(R.form.innerHTML), R.form.innerHTML.slice(0, 300));
-const btn = R.form.innerHTML.match(/onclick="xmOpenOrder\('([^']*)'\)"/);
+// (12/23 backend sweep F1: the id rides in data-id and the click reads it back — never inside the onclick)
+const btn = R.form.innerHTML.match(/data-id="([^"]*)" onclick="xmOpenOrder\(this\.getAttribute\('data-id'\)\)"/);
 ok('…which opens THAT order', btn && btn[1] === 'web-pi_3Abc', btn);
 ok('…and the card markup still balances (every <div> closed)', (R.form.innerHTML.match(/<div\b/g) || []).length === (R.form.innerHTML.match(/<\/div>/g) || []).length);
 R.api.xmOpenOrder('web-pi_3Abc');

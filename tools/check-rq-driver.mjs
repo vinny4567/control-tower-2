@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 let bad = 0;
 const ok = (t, c, x) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t + (c || x === undefined ? '' : '  → ' + JSON.stringify(x))); };
+// 12/23 backend sweep F1: the PAID chip carries the order id in data-id, read back by the click — never inside the onclick
+const TOG = (id) => 'data-id="' + id + '" onclick="rqTogglePaid(this.getAttribute(\'data-id\'))"';
 const brace = (from) => { const i = src.indexOf(from); if (i < 0) return ''; let d = 0; for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (!d) return src.slice(i, k + 1); } } return ''; };
 const a = src.indexOf('function rqItems(){'), b = src.indexOf('function agendaCardHTML(){');
 const fa = src.indexOf("let rqFilter='all';"), fb = src.indexOf('\n', src.indexOf('function rqSetFilter(f){'));
@@ -232,7 +234,7 @@ ok('…the box goes red as GONE (not “try again”), its title saying so, what
   W2.state['101'] === 'gone' && typeof W2.gone['101'] === 'number' && g1.className === 'rq-name rq-name-gone' && g1.title === W2.MSG
     && /<input class="rq-name rq-name-gone" data-id="101" value="Lee"/.test(W2.readyCardHTML()), [W2.state['101'], g1.className, g1.title]);
 ok('…the card is redrawn so the PAID chip says it too: a red ⚠ NOT IN THE LOG chip, no paid toggle for that order',
-  /<span class="rq-chip no" title="[^"]*no longer in the order log[^"]*">⚠ NOT IN THE LOG<\/span>/.test(chipOf(card2.outerHTML, '101')) && !/rqTogglePaid\('101'\)/.test(card2.outerHTML) && /rqTogglePaid\('102'\)/.test(card2.outerHTML), chipOf(card2.outerHTML, '101').slice(0, 300));
+  /<span class="rq-chip no" title="[^"]*no longer in the order log[^"]*">⚠ NOT IN THE LOG<\/span>/.test(chipOf(card2.outerHTML, '101')) && !card2.outerHTML.includes(TOG('101')) && card2.outerHTML.includes(TOG('102')), chipOf(card2.outerHTML, '101').slice(0, 300));
 W2.rqNameInput(Object.assign(g1, { value: 'Lee B' }));
 await W2.rqNameSave('101'); W2.rqNameFlush(); await flush();
 ok('…and it is never written to again (leaving the box, a flush): no second write, still GONE', calls2.length === 1 && W2.state['101'] === 'gone', [calls2.length, W2.state['101']]);
@@ -240,7 +242,7 @@ ok('…and it is never written to again (leaving the box, a flush): no second wr
 const g2 = box2('102', 'Kim'); W2.rqNameInput(g2);
 reply2 = page404;
 await W2.rqNameSave('102'); await flush();
-ok('a 404 that isn’t “not in the log”: the ordinary red “try again”, the order NOT marked gone', W2.state['102'] === 'bad' && !('102' in W2.gone) && /rqTogglePaid\('102'\)/.test(W2.readyCardHTML()), [W2.state['102'], W2.gone]);
+ok('a 404 that isn’t “not in the log”: the ordinary red “try again”, the order NOT marked gone', W2.state['102'] === 'bad' && !('102' in W2.gone) && W2.readyCardHTML().includes(TOG('102')), [W2.state['102'], W2.gone]);
 
 // the PAID chip
 calls2.length = 0; alerts2.length = 0; asked2.length = 0;
@@ -264,7 +266,7 @@ W2.rqGoneSeen(ORDERS(), at101 - 1);
 ok('a read that started before the server said “gone” and still lists it: still gone (it is older news)', '101' in W2.gone);
 W2.rqGoneSeen(ORDERS().filter((x) => x.id !== '103'), at101 + 1);
 ok('a read that started after and lists it again: no longer gone (it was restored); one it doesn’t list stays marked (its row is gone anyway)',
-  !('101' in W2.gone) && '103' in W2.gone && /rqTogglePaid\('101'\)/.test(W2.readyCardHTML()), Object.keys(W2.gone));
+  !('101' in W2.gone) && '103' in W2.gone && W2.readyCardHTML().includes(TOG('101')), Object.keys(W2.gone));
 const agl = code.slice(code.indexOf('async function agendaLoad(force){'));
 ok('the Dashboard’s own read is that fresh read: the time taken before it leaves, the orders checked when they land',
   /const t0=Date\.now\(\);\s*const \[o,f\]=await Promise\.all\(\[\s*fetch\(AG_ORDERS_API/.test(agl) && /if\(o\)\{ag\.orders=o;rqGoneSeen\(o,t0\)\}/.test(agl));

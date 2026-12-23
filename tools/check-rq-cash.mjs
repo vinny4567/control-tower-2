@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 let bad = 0;
 const ok = (t, c, x) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t + (c || x === undefined ? '' : '  → ' + JSON.stringify(x).slice(0, 600))); };
+// 12/23 backend sweep F1: the PAID chip carries the order id in data-id, read back by the click — never inside the onclick
+const TOG = (id) => 'data-id="' + id + '" onclick="rqTogglePaid(this.getAttribute(\'data-id\'))"';
 const brace = (from) => { const i = src.indexOf(from); if (i < 0) return ''; let d = 0; for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (!d) return src.slice(i, k + 1); } } return ''; };
 const fa = src.indexOf("let rqFilter='all';"), b = src.indexOf('function agendaCardHTML(){');
 ok('(the Upcoming Orders block and esc() are where this check expects them)', fa > 0 && b > fa && !!brace('function esc(s){'));
@@ -46,8 +48,8 @@ const W = new Function('ag', 'document', 'fetch', 'setTimeout', 'agToday', 'agPr
   () => 0, () => T, (d) => d, () => {}, (m) => alerts.push(m), (m) => { asked.push(m); return true; });
 const flush = () => new Promise((r) => setImmediate(r));
 // One row's money chip, read the way a person reads it.
-const chip = (h, id) => { const row = h.split('<div class="rq-row').find((r) => r.includes(`rqTogglePaid('${id}')`)) || '';
-  const m = row.match(/<span class="rq-chip rq-tap (ok|no)" onclick="rqTogglePaid\('[^']*'\)"\s*title="([^"]*)">💵 ([^<]*)<\/span>/);
+const chip = (h, id) => { const row = h.split('<div class="rq-row').find((r) => r.includes(TOG(id))) || '';
+  const m = row.match(/<span class="rq-chip rq-tap (ok|no)" data-id="[^"]*" onclick="rqTogglePaid\(this\.getAttribute\('data-id'\)\)"\s*title="([^"]*)">💵 ([^<]*)<\/span>/);
   return m ? { cls: m[1], title: m[2], label: m[3] } : null; };
 // A card that throws takes the whole Dashboard card down: caught here so it FAILS (by assertion), never crashes the check.
 const safe = (f, dflt) => { try { return f(); } catch (e) { return dflt(e); } };
@@ -79,7 +81,7 @@ ok('what it holds: cents + every change after it, 0 when anything won’t read',
 safe(() => W.rqSetFilter('todo'), () => 0);
 const todo = safe(() => W.readyCardHTML(), (e) => 'THREW: ' + e.message);
 ok('“Needs attention”: a printed cash order is done (not listed); an unprinted one still is; all given back still is',
-  !todo.includes("rqTogglePaid('c1')") && todo.includes("rqTogglePaid('c12')") && todo.includes("rqTogglePaid('c2')") && !todo.includes("rqTogglePaid('c3')"));
+  !todo.includes(TOG('c1')) && todo.includes(TOG('c12')) && todo.includes(TOG('c2')) && !todo.includes(TOG('c3')));
 safe(() => W.rqSetFilter('all'), () => 0);
 
 // 3. clicking the chip

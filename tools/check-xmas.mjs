@@ -78,7 +78,7 @@ const row = (p, id) => p.w.xmRows().find((r) => r.id === id);
   ok('⛔ an order already booked after 1:45 still gets its own box (2:30), and no empty 2:00/2:15 boxes', heads.includes('2:30') && !heads.includes('2:00') && !heads.includes('2:15') && heads.indexOf('2:30') > heads.indexOf('1:45')); }
 { const p = page({ orders: [O('a')], marks: { a: { temp: 'hot', paper: 'cold' } }, confirm: false }); await p.w.load(); await p.w.xmTicket('a'); ok('⛔ no kitchen print without a yes', p.posts.length === 0); }
 for (const [t, opt, re] of [['no key', { key: '' }, /needs the sync key.*NOT showing/s], ['wrong key', { status: 401 }, /was rejected.*NOT showing/s], ['server down', { status: 500 }, /They are NOT showing/]]) {
-  const p = page({ orders: [O('a')], ...opt }); await p.w.load(); ok(t + ': says the marks are not showing, and the Hot/Cold buttons are off', re.test(p.els['xm-body'].innerHTML) && /<button disabled class="" onclick="xmTemp/.test(p.els['xm-body'].innerHTML)); }
+  const p = page({ orders: [O('a')], ...opt }); await p.w.load(); ok(t + ': says the marks are not showing, and the Hot/Cold buttons are off', re.test(p.els['xm-body'].innerHTML) && /<button disabled class="" data-id="a" onclick="xmTemp\(this\.getAttribute\('data-id'\)/.test(p.els['xm-body'].innerHTML)); }
 
 const code = block.replace(/^\s*\/\/.*$/gm, '');
 ok('⛔ never writes the whole sheet through /api/kv, and never writes an order', !/kvPush|\/api\/kv|KV_URL/.test(code) && (code.match(/method:'POST'/g) || []).length === 2 && (code.match(/fetch\(XM_API[^)]*\)?[^;]*method:'POST'/g) || []).length === 2);

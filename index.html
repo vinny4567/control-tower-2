@@ -21324,7 +21324,7 @@ function xmRows(){
 }
 function xmRowHTML(r,showTime){
   const t=r.temp,lock=xmMarks===null?'disabled':'';
-  return `<div class="xm-row"><div class="xm-who" onclick="xmOpen('${esc(r.id)}')"><b>${showTime?esc(xm12(r.time))+' ':''}${esc(r.name)}</b>${r.kind==='Pickup'?` <span class="xm-print">${t?t.toUpperCase():'HOT/COLD?'}</span>`:''}${r.note||r.phone?` <span class="xm-sub">${r.note?`<small>(${esc(r.note)}) </small>`:''}${r.phone?`<small class="ph">${esc(r.phone)}</small>`:''}</span>`:''}${r.bad?`<small class="xm-bad">⚠ ${esc(r.bad)}</small>`:''}${r.old?`<small class="xm-bad">⚠ The printed ticket ${r.old==='cold'?'still says COLD':'doesn’t say cold'}</small>`:''}</div>${r.kind==='Pickup'?`<div class="xm-t"><button ${lock} class="${t==='hot'?'h':''}" onclick="xmTemp('${esc(r.id)}','hot')">Hot</button><button ${lock} class="${t==='cold'?'c':''}" onclick="xmTemp('${esc(r.id)}','cold')">Cold</button></div>`:''}</div>${r.old?`<div class="xm-fix"><button class="xm-btn go" ${lock||(xmBusy[r.id]?'disabled':'')} onclick="xmTicket('${esc(r.id)}')">${xmBusy[r.id]?'Working…':'Print new ticket'}</button><button class="xm-btn" ${lock||(xmBusy[r.id]?'disabled':'')} onclick="xmTicket('${esc(r.id)}',true)">Already fixed</button></div>`:''}`;
+  return `<div class="xm-row"><div class="xm-who" data-id="${esc(r.id)}" onclick="xmOpen(this.getAttribute('data-id'))"><b>${showTime?esc(xm12(r.time))+' ':''}${esc(r.name)}</b>${r.kind==='Pickup'?` <span class="xm-print">${t?t.toUpperCase():'HOT/COLD?'}</span>`:''}${r.note||r.phone?` <span class="xm-sub">${r.note?`<small>(${esc(r.note)}) </small>`:''}${r.phone?`<small class="ph">${esc(r.phone)}</small>`:''}</span>`:''}${r.bad?`<small class="xm-bad">⚠ ${esc(r.bad)}</small>`:''}${r.old?`<small class="xm-bad">⚠ The printed ticket ${r.old==='cold'?'still says COLD':'doesn’t say cold'}</small>`:''}</div>${r.kind==='Pickup'?`<div class="xm-t"><button ${lock} class="${t==='hot'?'h':''}" data-id="${esc(r.id)}" onclick="xmTemp(this.getAttribute('data-id'),'hot')">Hot</button><button ${lock} class="${t==='cold'?'c':''}" data-id="${esc(r.id)}" onclick="xmTemp(this.getAttribute('data-id'),'cold')">Cold</button></div>`:''}</div>${r.old?`<div class="xm-fix"><button class="xm-btn go" ${lock||(xmBusy[r.id]?'disabled':'')} data-id="${esc(r.id)}" onclick="xmTicket(this.getAttribute('data-id'))">${xmBusy[r.id]?'Working…':'Print new ticket'}</button><button class="xm-btn" ${lock||(xmBusy[r.id]?'disabled':'')} data-id="${esc(r.id)}" onclick="xmTicket(this.getAttribute('data-id'),true)">Already fixed</button></div>`:''}`;
 }
 function xmHTML(){
   const rows=xmRows(),pk=rows.filter(r=>r.kind==='Pickup'),dl=rows.filter(r=>r.kind==='Delivery'),dn=rows.filter(r=>r.kind==='Dinner');
@@ -21413,7 +21413,7 @@ function xmOpen(id){
     <label>Name</label><input id="xf-name" value="${esc(r.name)}" autocomplete="off">
     <label>Time</label><select id="xf-time"><option value="">Select a time</option>${opts.join('')}</select>
     <label>Type</label>${sel('xf-kind',[['Pickup','Catering pickup'],['Delivery','Delivery'],['Dinner','Pick up – dinner']],r.kind)}
-    <label>Hot or cold</label>${sel('xf-temp',[['','Not sure yet'],['hot','Hot'],['cold','Cold']],r.temp)}`:`<div style="font-size:14px;color:var(--text-dim);margin-top:6px">${esc(xm12(r.time))} · ${esc(r.kind)}${r.phone?` · <a style="color:var(--accent)" href="tel:${esc(r.phone.replace(/[^\d+]/g,''))}">${esc(r.phone)}</a>`:''}<br>Name and time come from the catering order. Change them there.</div><button class="xm-btn go" style="width:100%;margin-top:10px;font-size:16px;padding:10px" onclick="xmOpenOrder('${esc(id)}')">📄 Open ${esc(String(r.name).split(' ')[0])}’s order</button>`}
+    <label>Hot or cold</label>${sel('xf-temp',[['','Not sure yet'],['hot','Hot'],['cold','Cold']],r.temp)}`:`<div style="font-size:14px;color:var(--text-dim);margin-top:6px">${esc(xm12(r.time))} · ${esc(r.kind)}${r.phone?` · <a style="color:var(--accent)" href="tel:${esc(r.phone.replace(/[^\d+]/g,''))}">${esc(r.phone)}</a>`:''}<br>Name and time come from the catering order. Change them there.</div><button class="xm-btn go" style="width:100%;margin-top:10px;font-size:16px;padding:10px" data-id="${esc(id)}" onclick="xmOpenOrder(this.getAttribute('data-id'))">📄 Open ${esc(String(r.name).split(' ')[0])}’s order</button>`}
     <label>Note</label><input id="xf-note" value="${esc(r.note)}" maxlength="120" placeholder="called to change, ezCater…" autocomplete="off">
     <div class="xm-err" id="xf-err"></div>
     <div class="xm-acts">${id&&r.extra?'<button class="xm-btn" style="margin-right:auto;color:#f87171" onclick="xmRemove()">Remove</button>':''}<button class="xm-btn" onclick="xmClose()">Cancel</button><button class="xm-btn go" id="xf-save" onclick="xmSubmit()">Save</button></div></div>`;
@@ -21610,6 +21610,9 @@ function agendaRerender(){const el=document.getElementById('ag-card');if(!el||ac
   if(t){const l2=document.querySelector('#ag-card .ag-list');if(l2)l2.scrollTop=t}}
 function agMin(t){const m=/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec((t||'').trim());if(!m)return -1;
   let h=(+m[1])%12;if(/pm/i.test(m[3]))h+=12;return h*60+(+m[2])}
+// ⛔ An order's id and every field on it can be a stranger's text (the website's save takes no key — backend sweep F1,
+// 12/23): this card and the Upcoming Orders / pickup cards escape what they draw (esc) and carry an id in data-id, read
+// back as text by the click — never inside an onclick string, where esc (no ') can't keep it in its quotes.
 function agItems(){
   const out=[];
   (ag.orders||[]).forEach(o=>{
@@ -21787,10 +21790,10 @@ function readyCardHTML(){
       <span class="rq-chips">
         <span class="rq-chip ${r.printed?'ok':'no'}">🖨 ${r.printed?'PRINTED':'NOT PRINTED'}</span>
         ${rqGone[r.id]?`<span class="rq-chip no" title="${esc(RQ_GONE_MSG)}">⚠ NOT IN THE LOG</span>`
-          :`<span class="rq-chip rq-tap ${r.paid?'ok':r.payLater?'later':'no'}" onclick="rqTogglePaid('${esc(r.id)}')"
+          :`<span class="rq-chip rq-tap ${r.paid?'ok':r.payLater?'later':'no'}" data-id="${esc(r.id)}" onclick="rqTogglePaid(this.getAttribute('data-id'))"
           title="${r.cashPaid?'Paid in cash on the staff form':r.paid?'Click to undo':r.payLater?'Pay on pickup — collected at the host stand. Click once the payment is taken':'Click to mark the payment as taken'}">💵 ${payLabel}</span>`}
       </span>
-      ${r.isParty?'<span class="rq-go rq-go-off"></span>':`<span class="rq-go" onclick="agOpenCat('${esc(r.id)}')" title="Open this order">→</span>`}
+      ${r.isParty?'<span class="rq-go rq-go-off"></span>':`<span class="rq-go" data-id="${esc(r.id)}" onclick="agOpenCat(this.getAttribute('data-id'))" title="Open this order">→</span>`}
     </div>`;
   });
   if(!list.length)rows=`<div class="rq-empty">${ag.orders===null?'Loading orders…':(rqFilter==='todo'?'Nothing outstanding — every upcoming order is printed and paid (or set to pay on pickup).':rqFilter==='deliv'?'No catering deliveries coming up.':'Nothing coming up.')}</div>`;
@@ -21893,7 +21896,7 @@ function agendaCardHTML(){
     if(it.date!==lastD){lastD=it.date;
       lh+=`<div class="ag-datehead${it.date===today?' ag-dh-today':''}">${it.date===today?'TODAY · ':''}${agPretty(it.date)}</div>`}
     const K=AG_KIND[it.kind];
-    lh+=`<div class="ag-item ${K.cls}" onclick="agTap('${it.id}')"><span class="ag-ico">${K.ico}</span><span class="ag-time">${esc(it.time||'—')}</span><span class="ag-main"><span class="ag-label">${esc(it.label)}</span>${it.sub?`<span class="ag-sub">${esc(it.sub)}</span>`:''}</span>${it.kind==='wed'?'<span class="ag-go">→</span>':it.kind==='cat'?`<span class="ag-go" onclick="event.stopPropagation();agOpenCat('${it.id}')" title="Open in Catering">→</span>`:''}</div>`;
+    lh+=`<div class="ag-item ${K.cls}" data-id="${esc(it.id)}" onclick="agTap(this.getAttribute('data-id'))"><span class="ag-ico">${K.ico}</span><span class="ag-time">${esc(it.time||'—')}</span><span class="ag-main"><span class="ag-label">${esc(it.label)}</span>${it.sub?`<span class="ag-sub">${esc(it.sub)}</span>`:''}</span>${it.kind==='wed'?'<span class="ag-go">→</span>':it.kind==='cat'?`<span class="ag-go" data-id="${esc(it.id)}" onclick="event.stopPropagation();agOpenCat(this.getAttribute('data-id'))" title="Open in Catering">→</span>`:''}</div>`;
     if(agOpen[it.id]&&it.o)lh+=agDetailHTML(it);
   });
   if(!list.length)lh=`<div class="ag-empty">${agSel?'Nothing on this day':'Nothing coming up'}${ag.orders===null&&ag.at===0?' — loading…':''}</div>`;
@@ -21996,7 +21999,7 @@ function cateringOrdersHTML(){
     const items=(o.orderDesc||'').trim();
     const guests=(o.guests||'').trim();
     const guestStr=(guests&&guests!=='—'&&guests!=='?')?`${esc(guests)} guests · `:'';
-    return `<div class="co-row" onclick="toggleCateringOrder('${id}')">
+    return `<div class="co-row" data-id="${id}" onclick="toggleCateringOrder(this.getAttribute('data-id'))">
         <span class="co-when">${esc(o.dateFormatted||'')} · <b>${esc(o.eventTime||'')}</b></span>
         <span class="co-name">${esc(o.name||'(no name)')}</span>
         <span class="co-meta">${svc?`<span class="${svcClass}">${esc(svc)}</span>`:''}<span class="co-sub">${guestStr}<strong>${esc(o.total||'')}</strong></span></span>
