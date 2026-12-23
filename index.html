@@ -12546,6 +12546,12 @@ function posRangeLastDays(n,label){const t=new Date();t.setHours(t.getHours()-4)
 function posRangeMonth(back){const t=new Date();t.setHours(t.getHours()-4);const a=new Date(t.getFullYear(),t.getMonth()-back,1);
   const b=back?new Date(t.getFullYear(),t.getMonth()-back+1,0):t;
   return{from:posYmd(a),to:posYmd(b),days:null,label:a.toLocaleDateString('en-US',{month:'long'})}}
+// The accountant's YEAR buttons (board wt-accountant-years): one per year from the new register's first year to this one,
+// newest first, at most ten. This year runs to tonight's business day (never a night that hasn't happened); a past year is
+// the whole of it.
+const POS_ACCT_FIRST_YEAR=2026;
+function posRangeYear(y){const t=posBizToday();return{from:y+'-01-01',to:y===+t.slice(0,4)?t:y+'-12-31',days:null,label:String(y)}}
+function posAcctYears(){const out=[];for(let y=+posBizToday().slice(0,4);y>=POS_ACCT_FIRST_YEAR&&out.length<10;y--)out.push(y);return out}
 function posRange(){return posS.repRange||(posS.repRange=posRangeDefault())}
 function posRepPick(r){posS.repRange=r;if(posS.repShow)posLoadReports();else posRedraw()}
 function posRepFrom(v){const r=Object.assign({},posRange());r.from=v;r.days=null;r.label='';if(r.to<r.from)r.to=v;posRepPick(r)}
@@ -12564,7 +12570,7 @@ function posRangeHonored(){
   if(!rep)return true;
   // Whichever payload this report actually loaded — only sales used to be checked, so
   // a menu-item report run for August against an old mini said nothing at all.
-  const b=['sales','items','voids','labor','payouts','nights','closed','balance','accountant'].map(k=>rep[k]).find(x=>x&&(x.window||x.from!=null));
+  const b=['sales','items','voids','labor','payouts','nights','closed','balance','accountant','acctMonths'].map(k=>rep[k]).find(x=>x&&(x.window||x.from!=null));
   if(!b)return true;
   // The mini echoes the business days it actually used (`window`, or a string `from` on
   // the labor report). Comparing those is exact — no timezone guesswork, and no 36-hour
@@ -12597,6 +12603,19 @@ async function posLoadReports(){
     // NET SALES runs at most a year at a time (366 nights: sales-detail's limit; sales and labor take 400). Say so plainly
     // instead of asking, which would show a refusal as a server that can't be reached.
     if(posS.repShow==='sales'&&posRangeNights(posRange())>POS_SALES_MAX_NIGHTS){posS.rep={salesTooLong:true};posS.repBusy=false;posRedraw();return}
+    // ACCOUNTANT, MONTH BY MONTH: the mini's sales-detail ?by=month — a row per month, up to ten years. Its refusal (400) is
+    // shown in its own words; a mini that hasn't learned the route (404) says so; anything else is a failure, shown as one.
+    if(posS.repShow==='accountant'&&posS.acctView==='months'){
+      const res=await posSrv(POS_REPORT_PATHS.salesdetail+q+'&by=month');
+      if(res&&res.status===401)throw new Error(posAuthNote().replace(/^⚠ /,''));
+      if(res&&res.status===404)posS.rep={acctMonths:null};
+      else if(res&&res.status===400)posS.rep={acctMonths:{ok:false,error:String((res.body&&res.body.error)||'the mini refused this range')}};
+      else if(!res||!res.ok)throw new Error((res&&res.body&&res.body.error)||('sales-detail '+(res&&res.status)));
+      else posS.rep={acctMonths:res.body};
+      posS.repBusy=false;posRedraw();return;
+    }
+    // THE SHEET runs at most 400 nights (a whole year fits): say so instead of asking.
+    if(posS.repShow==='accountant'&&posRangeNights(posRange())>POS_ACCT_MAX_NIGHTS){posS.rep={acctTooLong:true};posS.repBusy=false;posRedraw();return}
     const want=POS_REPORT_NEEDS[posS.repShow]||[];
     const got={},why={};
     await Promise.all(want.map(async k=>{const res=await posSrv(POS_REPORT_PATHS[k]+q);
@@ -12661,7 +12680,7 @@ const POS_REPORT_PATHS = {
 };
 // The accountant sheets are MONTHLY: opened on the untouched default (Tonight) they run for last month;
 // a range picked first is kept.
-function posRepOpen(k){if(k==='accountant'&&posRange().label==='Tonight')posS.repRange=posRangeMonth(1);posS.repShow=k;posLoadReports()}
+function posRepOpen(k){if(k==='accountant'){posS.acctView='sheet';if(posRange().label==='Tonight')posS.repRange=posRangeMonth(1)}posS.repShow=k;posLoadReports()}
 function posRepBack(){posS.repShow=null;posS.rep=null;posS.repErr='';posRedraw()}
 
 function posReportListHTML(){
@@ -12688,6 +12707,7 @@ const posRepMoney=(c)=>'$'+((c||0)/100).toFixed(2);
 //    so the two screens can't disagree.
 // Nothing is added up here. Each part stands alone: a part that is missing or refused says why, and the rest still shows.
 const POS_SALES_MAX_NIGHTS=366;   // a whole leap year — sales-detail's limit (angelis-pos fd7273b); sales and labor take 400
+const POS_ACCT_MAX_NIGHTS=400;    // the accountant SHEET's limit (angelis-pos windowFromQuery: "range too large — 400 days max"); month by month takes ten years
 function posBizToday(){const t=new Date();t.setHours(t.getHours()-4);return posYmd(t)}
 function posLabPct(pay,gross){return (pay&&gross)?Math.round((pay/gross)*1000)/10:null}
 function posLabPctColor(p){return p>35?'#f87171':(p>28?'#fbbf24':'#34d399')}
@@ -13517,7 +13537,28 @@ const POS_ACCT_CSS=`.acct table{width:100%;border-collapse:collapse;font-size:13
 .acct-null{color:var(--text-muted)}.acct-null small,.acct-ties small{display:block;font-size:10px;line-height:1.3;white-space:normal;text-align:right}
 .acct-ties small{text-align:left;color:var(--text-muted)}
 .acct tr.acct-tie-ok td:last-child{color:#34d399;font-weight:700}.acct tr.acct-tie-bad td{color:#f87171;font-weight:700}.acct tr.acct-tie-gap td:last-child{color:var(--text-dim)}`;
+// The accountant report has TWO VIEWS (board wt-accountant-years): THE SHEET (the MICROS sheets for the dates, at most 400
+// nights — a whole year fits) and MONTH BY MONTH (the mini's ?by=month: a row per month, up to ten years). Switching runs it
+// again for the same dates — except that month by month on a single month opens that month's whole year (one row is not
+// month by month). The report decides what to draw by what came back, never by the switch alone.
+function posAcctView(v){v=v==='months'?'months':'sheet';if((posS.acctView||'sheet')===v)return;posS.acctView=v;
+  const rg=posRange();if(v==='months'&&rg.from.slice(0,7)===rg.to.slice(0,7))posS.repRange=posRangeYear(+rg.from.slice(0,4));
+  posS.rep=null;posLoadReports()}
+// "Sheet ›" on a month's row: that month's sheet.
+function posAcctSheetFor(from,to){const d=new Date(+from.slice(0,4),+from.slice(5,7)-1,1);
+  posS.acctView='sheet';posRepPick({from,to,days:null,label:d.toLocaleDateString('en-US',{month:'long',year:'numeric'})})}
+// On the screen only (never in the PDF or the CSV): the two views and the Year buttons.
+function posAcctBarHTML(rg){
+  const v=posS.acctView==='months'?'months':'sheet',b=(on)=>`${posBtn(on?'#f59e0b':'#3f3f46')};padding:6px 14px;font-size:13px`;
+  const tg=(k,l,t)=>`<button onclick="posAcctView('${k}')" title="${esc(t)}" style="${b(v===k)}">${l}</button>`;
+  const yrs=posAcctYears().map(y=>{const r=posRangeYear(y);return `<button onclick='posRepPick(${JSON.stringify(r)})' style="${b(rg.from===r.from&&rg.to===r.to)}">${y}</button>`}).join('');
+  return `<div class="acct-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+    ${tg('sheet','The sheet','The MICROS sheets for the dates above — up to '+POS_ACCT_MAX_NIGHTS+' nights (a whole year fits)')}${tg('months','Month by month','A row per month, up to ten years at a time — a single month opens its whole year')}
+    ${yrs?`<span style="color:var(--text-dim);font-size:13px;margin-left:8px">Year</span>${yrs}`:''}</div>`;
+}
 function posRepAccountant(r){
+  if(r.acctMonths!==undefined)return posRepAcctMonths(r.acctMonths);
+  if(r.acctTooLong)return posRepEmpty('The sheet runs at most '+POS_ACCT_MAX_NIGHTS+' nights at a time (a whole year fits). For a longer stretch use Month by month — up to ten years at a time.');
   const a=r.accountant;
   if(a===null)return posRepMissing('the accountant report','It appears here once the mini is updated.');
   if(!a||a.ok===false)return posRepEmpty((a&&a.error)||'The mini sent no report.');
@@ -13525,6 +13566,68 @@ function posRepAccountant(r){
     <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button onclick="posAcctPrint()" style="${posBtn('#f59e0b')};padding:8px 16px;font-size:13px">🖨 Print / Save PDF</button></div>
     <div class="acct">${posAcctHTML(a)}</div>`;
 }
+// MONTH BY MONTH (the mini's sales-detail ?by=month, angelis-pos fd7273b): a row per month with the mini's own figures as
+// they come. The Total row is the mini's `total` — it adds the months up; NOTHING is added here. A figure the mini can't see
+// yet is "—" with a numbered note giving the mini's reason (one note per reason, however many cells), never 0.00; a 0.00 is
+// a real zero. A month only partly in the range says which nights it covers.
+function posAcctMonthsBad(m){return m===null?'missing':(!m||m.ok===false)?'refused':(m.by!=='month'||!Array.isArray(m.months)||!m.total||typeof m.total!=='object')?'old':''}
+function posRepAcctMonths(m){
+  const bad=posAcctMonthsBad(m);
+  if(bad==='missing')return posRepMissing('month by month','It appears here once the mini is updated.');
+  if(bad==='refused')return posRepEmpty((m&&m.error)||'The mini sent no report.');
+  if(bad==='old')return posRepEmpty('This mini does not do month by month yet — it answered with one report for the whole range. It appears here once the mini is updated.');
+  return `<style>${POS_ACCT_CSS}${POS_ACCT_MONTHS_CSS}</style><div class="acct">${posAcctMonthsHTML(m)}</div>`;
+}
+function posAcctMonthsHTML(m){
+  const w=m.window||{},nulls=m.nulls||{},all=m.months.concat([m.total]);
+  const types=[];all.forEach(x=>((x&&x.order_types_detail)||[]).forEach(t=>{if(t&&t.type!=null&&types.indexOf(t.type)<0)types.push(t.type)}));
+  const split=types.filter(ty=>all.some(x=>{const t=((x&&x.order_types_detail)||[]).find(t=>t&&t.type===ty);return t&&t.register&&typeof t.register==='object'}));
+  const notes=[],note=(why)=>{why=String(why);let k=notes.indexOf(why);if(k<0){notes.push(why);k=notes.length-1}return k+1};
+  const nul=(what,why)=>`<span class="acct-null">—<sup>${note(what+': '+(why||'not available'))}</sup></span>`;
+  const cell=(v,what,why,cnt)=>`<td class="n">${v==null?nul(what,why):esc(cnt?posAcctCount(v):posAcctMoney(v))}</td>`;
+  const tyName=(ty)=>ty==='Online'?'Online (Otter)':String(ty);
+  const COLS=[
+    ['Net sales',(x,p)=>cell(x.sales&&x.sales.net_sales_cents,'Net sales',nulls[p+'.sales.net_sales_cents'])],
+    ...types.flatMap(ty=>{const at=(x)=>{const T=x.order_types_detail||[],j=T.findIndex(t=>t&&t.type===ty);return{j,t:j<0?null:T[j]}};
+      const own=[tyName(ty),(x,p)=>{const {j,t}=at(x);return t?cell(t.net_sales_cents,tyName(ty),nulls[p+'.order_types_detail.'+j+'.net_sales_cents']||t.reason||(t.website&&t.website.reason))
+        :`<td class="n">${nul(tyName(ty),'not in the mini’s answer for this month')}</td>`}];
+      if(split.indexOf(ty)<0)return [own];
+      return [own,[tyName(ty)+' · register',(x,p)=>{const {j,t}=at(x);return t&&t.register&&typeof t.register==='object'?cell(t.register.net_sales_cents,tyName(ty)+' · register',nulls[p+'.order_types_detail.'+j+'.register.net_sales_cents'])
+        :`<td class="n">${nul(tyName(ty)+' · register','not in the mini’s answer for this month')}</td>`}]]}),
+    ['Everything sold',(x,p)=>{const a=(x.order_types_detail_total||{}).all||{};return cell(a.net_sales_cents,'Everything sold',nulls[p+'.order_types_detail_total.all.net_sales_cents']||(Array.isArray(a.missing)&&a.missing.length?'missing '+a.missing.join(', '):''))}],
+    ['Tax',(x,p)=>cell(x.sales&&x.sales.tax_collected_cents,'Tax',nulls[p+'.sales.tax_collected_cents'])],
+    ['Service charge',(x,p)=>cell(x.sales&&x.sales.service_charge_cents,'Service charge',nulls[p+'.sales.service_charge_cents'])],
+    ['Charged tips',(x,p)=>cell(x.sales&&x.sales.charged_tips_cents,'Charged tips',nulls[p+'.sales.charged_tips_cents'])],
+    ['Total revenue',(x,p)=>cell(x.sales&&x.sales.total_revenue_cents,'Total revenue',nulls[p+'.sales.total_revenue_cents'])],
+    ['Checks',(x,p)=>cell(x.checks_in_window,'Checks',nulls[p+'.checks_in_window'],true)],
+    ['Ties',(x)=>`<td class="n">${x.ties_ok===true?'✓':x.ties_ok===false?'<b class="acct-x">✗</b>':'—'}</td>`],
+  ];
+  const monthLabel=(x)=>{const [y,mo]=String(x.month||'').split('-'),d=new Date(+y,+mo-1,1);
+    if(isNaN(d))return esc(String(x.month||''));
+    const L=d.toLocaleDateString('en-US',{month:'short',year:'numeric'});if(x.whole!==false)return esc(L);
+    const f=+String(x.from||'').slice(8),t=+String(x.to||'').slice(8),mn=d.toLocaleDateString('en-US',{month:'short'});
+    return `${esc(L)} <small>(${esc(mn+' '+f+(t&&t!==f?'–'+t:''))})</small>`};
+  const rows=m.months.map((x,i)=>x&&typeof x==='object'?`<tr><td>${monthLabel(x)}</td>${COLS.map(([,f])=>f(x,'months.'+i)).join('')}<td>${/^\d{4}-\d{2}-\d{2}$/.test(x.from)&&/^\d{4}-\d{2}-\d{2}$/.test(x.to)
+    ?`<button onclick="posAcctSheetFor('${x.from}','${x.to}')" title="That month’s sheet" style="${posBtn('#3f3f46')};padding:2px 8px;font-size:11px">Sheet ›</button>`:''}</td></tr>`:'').join('');
+  const total=`<tr class="t"><td>Total</td>${COLS.map(([,f])=>f(m.total,'total')).join('')}<td></td></tr>`;
+  const x=m.months.some(x=>x&&x.ties_ok===false)||m.total.ties_ok===false;
+  return `<div class="acct-head"><div class="acct-h1">Angeli's — Accountant report, month by month</div>
+    <div class="acct-meta">Period from ${esc(w.from||'')} to ${esc(w.to||'')}${w.nights!=null?` · ${esc(posAcctCount(w.nights))} nights`:''}<span>${esc(w.day_rule||'')}</span></div></div>
+  ${x?'<div class="acct-mx">✗ Some checks in a month don’t tie. Open that month’s sheet (Sheet ›) to see which.</div>':''}
+  <div class="acct-blk acct-wide acct-months"><table class="acct-grid">
+    <tr><th>Month</th>${COLS.map(([h])=>`<th>${esc(h)}</th>`).join('')}<th></th></tr>
+    ${rows}${total}
+  </table>
+  ${notes.map((n,i)=>`<div class="acct-note"><sup>${i+1}</sup> ${esc(n)}</div>`).join('')}
+  ${m.total_rule?`<div class="acct-note">${esc(m.total_rule)}</div>`:''}${m.months_rule?`<div class="acct-note">${esc(m.months_rule)}</div>`:''}</div>`;
+}
+// Screen: the Tower's theme. The PDF window prints it black on white (@media print here, because this style sits AFTER
+// the PDF window's own and would otherwise win).
+const POS_ACCT_MONTHS_CSS=`.acct-months td small{color:var(--text-muted);font-size:11px}.acct-months .acct-null sup{font-size:9px;margin-left:1px}
+.acct-months .acct-x{color:#f87171;font-weight:800}.acct-months .acct-note sup{font-size:9px}
+.acct-mx{margin:10px 0;padding:8px 12px;border-radius:8px;font-size:13px;line-height:1.5;background:rgba(248,113,113,0.14);color:#f87171;font-weight:700}
+@media print{.acct-months table{font-size:9px}.acct-months td,.acct-months th{padding:2px 4px}.acct-months .acct-x{color:#000;text-decoration:underline}
+.acct-mx{color:#000;background:#fff;border:1px solid #000}.acct-months.acct-blk{border-radius:0}}`;
 // Opens the print window FIRST thing in the tap (iPad Safari only opens one straight out of a tap):
 // the report is already loaded, so nothing is awaited. "Save as PDF" is in the same print dialog.
 const POS_ACCT_PRINT_CSS=`${POS_ACCT_CSS}
@@ -13554,7 +13657,8 @@ function posAcctPrint(){
 //   CSV  the report read back as rows (posHtmlRows): each table row, each row of a list, each stat tile (label · figure
 //        · note), each note and warning — so "—" and "unavailable" arrive as they read, never as 0.
 function posRepDlMeta(){const show=posS.repShow,meta=POS_REPORTS.find(x=>x.k===show)||{name:String(show||'report')},rg=posRange();
-  return {show,name:meta.name,rg,label:posRangeLabel(rg),made:new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}}
+  const name=show==='accountant'&&posS.rep&&posS.rep.acctMonths!==undefined?'Accountant (month by month)':meta.name;   // its own file name, never the sheet's
+  return {show,name,rg,label:posRangeLabel(rg),made:new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}}
 function posRepDlHTML(){const r=posS.rep,show=posS.repShow;return r&&show?(POS_REPORT_RENDER[show]||(()=>''))(r):''}
 function posRepPDF(){
   if(!posS.rep||!posS.repShow)return;
@@ -13672,7 +13776,8 @@ function posReportsHTML(){
   if(!show)return nav+posReportListHTML();
 
   const meta=POS_REPORTS.find(x=>x.k===show)||{name:show};
-  const canDl=!!posS.rep&&!posS.rep.salesTooLong&&!posS.repBusy&&!posS.repErr;   // a report on screen, not a message about one
+  const canDl=!!posS.rep&&!posS.rep.salesTooLong&&!posS.rep.acctTooLong&&!(posS.rep.acctMonths!==undefined&&posAcctMonthsBad(posS.rep.acctMonths))
+    &&!posS.repBusy&&!posS.repErr;   // a report on screen, not a message about one
   const head=`<div style="display:flex;gap:12px;align-items:baseline;margin-bottom:12px;flex-wrap:wrap">
     <button onclick="posRepBack()" style="${posBtn('#3f3f46')};padding:6px 14px;font-size:13px">‹ Reports</button>
     <div style="font-weight:800;font-size:18px">${esc(meta.name)}</div>
@@ -13684,15 +13789,16 @@ function posReportsHTML(){
     </span>
   </div>`;
   if(posS.repBusy)return nav+head+'<div style="color:var(--text-dim)">Running…</div>';
-  if(posS.repErr)return nav+head+`<div style="${posCardCss};max-width:560px"><div style="font-weight:800;margin-bottom:6px">Can't reach the POS server</div>
+  const bar=show==='accountant'?posAcctBarHTML(rg):'';   // the screen's own controls: never in the PDF or the CSV
+  if(posS.repErr)return nav+head+bar+`<div style="${posCardCss};max-width:560px"><div style="font-weight:800;margin-bottom:6px">Can't reach the POS server</div>
     <div style="color:var(--text-dim);font-size:13px;line-height:1.6">${esc(posS.srv)} didn't answer.<div style="margin-top:6px;color:var(--text-muted)">${esc(posS.repErr)}</div></div>
     <div style="margin-top:12px;display:flex;gap:10px"><button onclick="posLoadReports()" style="${posBtn('#f59e0b')}">Try again</button><button onclick="posToggleConn()" style="${posBtn('#3f3f46')}">Connections</button></div></div>`;
-  const r=posS.rep;if(!r)return nav+head;
+  const r=posS.rep;if(!r)return nav+head+bar;
   // A mini still answering by days-back rather than the range asked for is showing the
   // wrong fortnight, and saying nothing about it is how a manager ends up arguing with
   // a number that was never for those dates.
   const warn=posRangeHonored()?'':`<div style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ This mini still reports by <b>days back from tonight</b>, not the range above. These numbers are for the window it chose.</div>`;
-  return nav+head+warn+`<div class="rep-${esc(String(show))}">${(POS_REPORT_RENDER[show]||(()=>''))(r)}</div>`;
+  return nav+head+bar+warn+`<div class="rep-${esc(String(show))}">${(POS_REPORT_RENDER[show]||(()=>''))(r)}</div>`;
 }
 
 

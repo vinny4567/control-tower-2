@@ -1,0 +1,1 @@
+{"tooLong":{"status":400,"body":{"ok":false,"error":"month by month runs at most 3653 nights (ten years) at a time"}},"backwards":{"status":400,"body":{"ok":false,"error":"from must be on or before to"}},"badBy":{"status":400,"body":{"ok":false,"error":"by can only be month"}},"badDay":{"status":400,"body":{"ok":false,"error":"from and to must both be real YYYY-MM-DD dates"}}}
