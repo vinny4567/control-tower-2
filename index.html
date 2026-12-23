@@ -1951,7 +1951,11 @@ async function mailLoadUnseen(acctId){
   }catch(e){}}
 if(!window._mailLabTick)window._mailLabTick=setInterval(()=>{if(activeTab===MAIL&&mailx.acct)mailLoadUnseen(mailx.acct)},60000);
 function switchMailFolder(f){if(f===mailx.folder&&!mailx.smart)return;mailx.smart=null;mailx.smartRes=null;mailx.folder=f;mailx.limit=50;mailx.selUid=null;mailx.selMsg=null;mailx.composing=false;mailx.composeNew=false;mailx.search='';mailx.searchResults=null;mailx.searching=false;mailx.error=null;renderViewport();loadMailList();}
-function mailKey(){return localStorage.getItem('ct_mail_key')||''}
+// A key now goes out in a header, and a header carries Latin-1 only: a saved key with iOS's "…" (or anything else
+// outside it) made fetch() THROW — no request, no key prompt — where the old address answered 401 and the prompt came
+// up. A real key is plain printable ASCII, so anything else reads as NO key, and the tab asks for it again.
+function ctAsciiKey(k){return /^[\x21-\x7e]+$/.test(k||'')?k:''}
+function mailKey(){return ctAsciiKey(localStorage.getItem('ct_mail_key'))}
 // Hand off to the one key form. This was its own prompt(), which iPad Safari silently discards
 // pastes into — and it stored the raw value, so an autocapitalised or smart-dashed key became a
 // 401 that looked like a wrong key. One form, one normaliser, one place to fix it next time.
@@ -1960,7 +1964,10 @@ function setMailKey(){setCtKeys()}
 // the server's request logs. Every call to our backend sends its key in a header: the mail key as x-mail-token, the
 // Watch Tower token as x-orders-token. The server still reads ?key= while the callers move, and counts each use in
 // /health (keyInUrl); after a service day at 0 it stops reading it.
-async function mailFetch(path,opts){const h=new Headers((opts&&opts.headers)||{});const k=mailKey();if(k)h.set('x-mail-token',k);const r=await fetch(MAIL_BASE+path,{...(opts||{}),headers:h});if(r.status===401)throw new Error('unauth');return r;}
+// The path is joined onto MAIL_BASE with the key riding along, so it must be a path on our backend: exactly one "/"
+// first. ".evil.test/x" would make the host <backend>.evil.test and "@evil.test/x" would make it evil.test; an
+// absolute address, "//" and "/\" are refused too. Every caller passes a fixed "/mail/…" or "/plan/…" path.
+async function mailFetch(path,opts){if(typeof path!=='string'||!/^\/(?![\/\\])/.test(path))throw new Error('bad path');const h=new Headers((opts&&opts.headers)||{});const k=mailKey();if(k)h.set('x-mail-token',k);const r=await fetch(MAIL_BASE+path,{...(opts||{}),headers:h});if(r.status===401)throw new Error('unauth');return r;}
 // ── Instant paint: the last accounts + inbox lists are snapshotted on-device, shown immediately,
 // then refreshed in the background. A cold backend never leaves the user staring at a spinner. ──
 function mailSnapGet(k){try{const s=JSON.parse(localStorage.getItem('ct_mail_snap')||'{}');return s[k]||null}catch(e){return null}}
@@ -22043,7 +22050,7 @@ let liveOrdersAt=null;
 // spin-down) resets it to [] with updatedAt=null until the reader re-pushes ~15s later. We ride through that
 // gap by holding this snapshot, so the card never blanks out on a backend blip.
 let ordersSnapshot=(()=>{try{return JSON.parse(localStorage.getItem('ct_orders_snapshot')||'null')}catch(e){return null}})();
-function ordersKey(){return localStorage.getItem('ct_orders_key')||''}
+function ordersKey(){return ctAsciiKey(localStorage.getItem('ct_orders_key'))}   // printable ASCII or no key (see mailKey)
 function setOrdersKey(){const k=prompt('Paste the Orders access key (same value as ORDERS_TOKEN in Render):');if(k&&k.trim()){localStorage.setItem('ct_orders_key',k.trim());liveOrders=null;loadLiveOrders();}}
 function saveOrdersSnapshot(orders){ordersSnapshot={orders,savedAt:Date.now()};try{localStorage.setItem('ct_orders_snapshot',JSON.stringify(ordersSnapshot))}catch(e){}}
 function snapshotFresh(){return ordersSnapshot&&Array.isArray(ordersSnapshot.orders)&&ordersSnapshot.orders.length&&(Date.now()-ordersSnapshot.savedAt)<ORDERS_HOLD_MS;}

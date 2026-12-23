@@ -18,7 +18,9 @@ const decode = (v) => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/
 const hdr = (o, n) => (o && o.headers ? new Headers(o.headers).get(n) : null);
 const BASE = 'https://jv.test';
 // a fetch that records what it was asked and answers like the server would
-const recorder = (answer = {}) => { const rec = []; const f = async (u, o) => { rec.push({ u: String(u), o: o || {} }); return { ok: true, status: 200, json: async () => ({}), ...answer }; }; return { rec, f }; };
+// a fetch that records what it was asked and answers like the server would; like a browser's fetch, it THROWS a TypeError
+// for a header it can't send (a value outside Latin-1), before anything is sent
+const recorder = (answer = {}) => { const rec = []; const f = async (u, o) => { if (o && o.headers) new Headers(o.headers); rec.push({ u: String(u), o: o || {} }); return { ok: true, status: 200, json: async () => ({}), ...answer }; }; return { rec, f }; };
 const run = async (fn) => { try { return { v: await fn() }; } catch (e) { return { err: String((e && e.message) || e) }; } };
 const noKeyIn = (u) => !/[?&]key=/.test(u);
 
@@ -41,7 +43,47 @@ console.log('A. mailFetch: the mail key in its header, never in the address');
     ok('no key saved: nothing is sent as a key (the server answers 401 and the tab asks for the key, as before)', !r.err && n.u === BASE + '/mail/list?acct=a1' && hdr(n.o, 'x-mail-token') === null, { url: n.u, h: hdr(n.o, 'x-mail-token') });
     R = recorder({ status: 401, ok: false }); r = await run(() => make('wrong', R.f)('/mail/list?acct=a1'));
     ok('a refused key still reads as "unauth"', r.err === 'unauth', r);
+    // the path guard (Jarvis's review of af63ea2): the key must never ride to another host
+    const AWAY = [['an absolute address', 'https://evil.test/mail/list'], ['"//evil"', '//evil.test/mail/list'], ['".evil.test/x"', '.evil.test/x'],
+      ['"@evil.test/x"', '@evil.test/x'], ['"/\\evil"', '/\\evil.test/x'], ['no leading slash', 'mail/list'], ['an empty path', ''], ['not a string', { toString: () => '/mail/list' }]];
+    for (const [label, path] of AWAY) {
+      const R2 = recorder(); const r2 = await run(() => make('K-mail', R2.f)(path));
+      ok('⭐ a path that is not one on our backend (' + label + ') is refused before anything is sent', r2.err === 'bad path' && R2.rec.length === 0, { err: r2.err, sent: R2.rec.map((x) => x.u) });
+    }
+    for (const path of ['/mail/thread?acct=a1&uid=7&folder=inbox', '/plan/read', '/mail/search?acct=a1&q=' + encodeURIComponent('Test Guest')]) {
+      const R3 = recorder(); await run(() => make('K-mail', R3.f)(path));
+      const u = R3.rec[0] ? new URL(R3.rec[0].u) : null;
+      ok('a real path (' + path.slice(0, 18) + '…) lands on our backend\'s own host', !!u && u.host === new URL(BASE).host && u.pathname === path.split('?')[0], R3.rec[0] && R3.rec[0].u);
+    }
   }
+}
+
+console.log('\nA2. a saved key that can\'t go in a header reads as NO key: the tab asks again, nothing throws');
+{
+  const AK = line('function ctAsciiKey(k){'), MK = line('function mailKey(){'), OK = line('function ordersKey(){'), MF = line('async function mailFetch(path,opts){'), LL = brace('async function loadLiveOrders(){');
+  ok('(the key getters are where this check expects them)', !!MK && !!OK && !!MF && !!LL);
+  const store = {}; const ls = { getItem: (k) => (k in store ? store[k] : null) };
+  const put = (v) => { for (const k of ['ct_mail_key', 'ct_orders_key']) { if (v === null) delete store[k]; else store[k] = v; } };
+  const getters = new Function('localStorage', AK + '\n' + MK + '\n' + OK + '\nreturn { mailKey, ordersKey };')(ls);
+  const KEYS = [['a real key', 'ctmail-Ab3_x-9.Q', true], ['iOS "…" in it', 'ctmail-Ab3…', false], ['a curly quote', 'ctmail-\u201cAb3\u201d', false], ['an en dash', 'ctmail\u2013Ab3', false],
+    ['a Latin-1 letter', 'ctmail-Ab3\u00e9', false], ['a space inside', 'ctmail-Ab 3', false], ['a newline', 'ctmail-Ab3\n', false], ['nothing saved', null, false], ['an empty string', '', false]];
+  for (const [label, v, good] of KEYS) {
+    put(v);
+    const m = getters.mailKey(), o = getters.ordersKey();
+    ok('mailKey and ordersKey with ' + label + ': ' + (good ? 'the key' : 'no key'), good ? (m === v && o === v) : (m === '' && o === ''), { m, o });
+  }
+  put('ctmail-Ab3…');
+  const R = recorder({ status: 401, ok: false });
+  const r = await run(() => new Function('MAIL_BASE', 'localStorage', 'fetch', 'Headers', AK + '\n' + MK + '\n' + MF + '\nreturn mailFetch;')(BASE, ls, R.f, Headers)('/mail/list?acct=a1'));
+  ok('⭐ the Email tab with a "…" key saved: no TypeError; it asks without a key and gets "unauth" (the key prompt), as the old address did',
+    r.err === 'unauth' && R.rec.length === 1 && hdr(R.rec[0].o, 'x-mail-token') === null, { err: r.err, sent: R.rec.length });
+  const R2 = recorder(), logged = [];
+  const L = new Function('ORDERS_API', 'localStorage', 'fetch', 'console',
+    "let liveOrders=null, liveOrdersAt=null, ordersSnapshot=null; const saveOrdersSnapshot=()=>{}, snapshotFresh=()=>false, liveOrdersHTML=()=>'', document={getElementById:()=>null};\n" +
+    AK + '\n' + OK + '\n' + LL + '\nreturn { load: loadLiveOrders, state: () => liveOrders };')(BASE + '/orders', ls, R2.f, { error: (...a) => logged.push(a.map(String).join(' ')) });
+  const r2 = await run(() => L.load());
+  ok('⭐ live orders with a "…" token saved: shown as not connected (the "set key" link), no request, no error', !r2.err && L.state() === 'nokey' && R2.rec.length === 0 && !logged.length,
+    { err: r2.err, state: L.state(), sent: R2.rec.length, logged });
 }
 
 console.log('\nB. an attachment opens the link the server signed for that one file — never a link with a key in it');
@@ -92,6 +134,7 @@ console.log('\nC. a cached thread whose links ran out is drawn again from the re
   if (LS) {
     const stale = new Function(LS + '\nreturn mailLinksStale;')();
     const cases = [['links good for 2 more hours', T(7200), false], ['a link with 30 minutes left', T(1800), true], ['a link that ran out', T(-60), true],
+      ['a link with 3630 s left (just outside the hour)', T(3630), false], ['a link with 3570 s left (just inside the hour)', T(3570), true],
       ['one of three ran out', T(7200, -5, 9000), true], ['no link on it', T(null), false], ['a link with no exp', T('none'), false], ['no thread', null, false],
       ['no messages', { messages: null }, false], ['an empty attachment', { messages: [{ attachments: [null] }] }, false], ['a message that is not there', { messages: [null] }, false]];
     for (const [label, th, want] of cases) { let got; try { got = stale(th); } catch (e) { got = 'THREW ' + e.message; } ok('mailLinksStale: ' + label + ' → ' + want, got === want, got); }
@@ -185,6 +228,15 @@ console.log('\nF. nowhere on the page does an address to our backend carry a key
   ok('⛔ no path handed to mailFetch carries key=', mf.length === 0, mf.map((u) => u.slice(0, 120)));
   const built = [...code.matchAll(/\bu\+='[^']*key=/g)].map((m) => m[0]);
   ok('⛔ no address is extended with key= afterwards (u+=\'&key=…\')', built.length === 0, built);
+  // exactly where a token is attached: the functions that talk to our backend, nowhere else (a scheduler feed carrying
+  // x-mail-token would hand the mail key to another service)
+  const fnOf = (i) => { const m = [...code.slice(0, i).matchAll(/(?:^|\n)(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(/g)].pop(); return m ? m[1] : '?'; };
+  const at = (name) => [...code.matchAll(new RegExp("'" + name + "'", 'g'))].map((m) => fnOf(m.index));
+  const mailAt = at('x-mail-token'), ordAt = at('x-orders-token');
+  ok('x-mail-token is attached in exactly two places: mailFetch and the floor-plan reader', mailAt.length === 2 && mailAt.includes('mailFetch') && mailAt.includes('wedPdfVision'), mailAt);
+  ok('x-orders-token in exactly four: the Online tab commands, its list, live orders and the busy level', ordAt.length === 4 && ['pushCmd', 'refreshCmdConsole', 'loadLiveOrders', 'setBusy'].every((f) => ordAt.includes(f)), ordAt);
+  const schedWithToken = [...code.matchAll(/\b(GMAIL_TOKEN_ENDPOINT|WED_FEED|WED_TS_FEED|TIPS_LOG_URL|EVENTS_TIPS_URL|EVENTS_HOURS_URL)\b[^;\n]*/g)].map((m) => m[0]).filter((u) => /x-(mail|orders)-token/.test(u));
+  ok('⛔ no request to the scheduler carries our backend\'s tokens', schedWithToken.length === 0, schedWithToken.map((u) => u.slice(0, 120)));
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
