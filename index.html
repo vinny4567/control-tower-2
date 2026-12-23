@@ -2960,14 +2960,19 @@ function docsCleanHTML(html){
     const size=el.tagName==='FONT'?el.getAttribute('size'):null;
     const href=el.tagName==='A'?docsSafeUrl('href',el.getAttribute('href')):null;
     const src=el.tagName==='IMG'?docsSafeUrl('src',el.getAttribute('src')):null;
-    const cls=el.tagName==='IMG'?el.getAttribute('class'):null;
-    const st=el.getAttribute('style')||'';
+    // A picture keeps one class, doc-float (the editor's own dragged picture), and with it only the place it was dragged
+    // to: left and top, in px. Its position, size and layer come from the doc-float CSS. Any other class or style a paste
+    // brings (a fixed or transformed overlay, a page class borrowed, a url() fetch) is dropped (WT XSS review 12/23). The
+    // old rule kept a pasted picture's WHOLE style when it said position:absolute, and never matched a dragged picture
+    // (its position comes from the class), so a dragged picture went back into the text whenever the doc was drawn again.
+    const float=el.tagName==='IMG'&&el.getAttribute('class')==='doc-float';
+    const at=float?[el.style.left,el.style.top]:null;
     [...el.attributes].forEach(a=>el.removeAttribute(a.name));
     if(align)el.style.textAlign=align;
     if(size)el.setAttribute('size',size);
     if(href){el.setAttribute('href',href);el.setAttribute('target','_blank');el.setAttribute('rel','noopener noreferrer')}
-    if(src){el.setAttribute('src',src);if(cls)el.setAttribute('class',cls);el.style.maxWidth='100%'}
-    if(el.tagName==='IMG'&&/position:\s*absolute/.test(st)&&cls)el.setAttribute('style',st);
+    if(src){el.setAttribute('src',src);el.style.maxWidth='100%';
+      if(float){el.setAttribute('class','doc-float');['left','top'].forEach((side,i)=>{if(/^\d{1,5}(\.\d+)?px$/.test(at[i]||''))el.style[side]=at[i]})}}
   });
   return t.innerHTML}
 function docPaste(e){
@@ -15908,7 +15913,7 @@ function staffFlagResultsHTML(){
   const s=staffFlagS;
   if(!s.q)return '';
   if(!s.results.length)return '<div style="font-size:12px;color:var(--text-muted);margin-top:4px">Nobody matches.</div>';
-  return s.results.map(p=>`<button onclick="staffFlagAlias('${esc(p.pid)}')" ${s.busy?'disabled':''} style="display:block;width:100%;text-align:left;background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:7px;padding:5px 9px;font-size:13px;margin-top:4px;cursor:pointer;font-family:inherit">${esc(p.name)}</button>`).join('');
+  return s.results.map(p=>`<button data-pid="${esc(p.pid)}" onclick="staffFlagAlias(this.dataset.pid)" ${s.busy?'disabled':''} style="display:block;width:100%;text-align:left;background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:7px;padding:5px 9px;font-size:13px;margin-top:4px;cursor:pointer;font-family:inherit">${esc(p.name)}</button>`).join('');
 }
 // Scoped refresh of just the results list — a full redraw on every keystroke would
 // rebuild the search box out from under the person typing into it, same lesson as
@@ -15991,7 +15996,7 @@ function staffFlagHTML(){
       </div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px">Not on the Staff list under this spelling.</div>
       ${removed?`<div style="margin-bottom:10px">
-        <button onclick="staffFlagRestore('${esc(removed.pid)}')" ${s.busy?'disabled':''} style="${posBtn('#22c55e')};width:100%;padding:7px;font-size:13px">Restore ${esc(removed.name)}</button>
+        <button data-pid="${esc(removed.pid)}" onclick="staffFlagRestore(this.dataset.pid)" ${s.busy?'disabled':''} style="${posBtn('#22c55e')};width:100%;padding:7px;font-size:13px">Restore ${esc(removed.name)}</button>
       </div>`:''}
       <div style="margin-bottom:10px">
         <div style="font-size:12.5px;margin-bottom:4px">Same person as…</div>
@@ -16714,7 +16719,7 @@ function staffBodyHTML(){
     // nothing on its own, and the real per-job numbers are one click away in JOB RATES.
     const open=staffS.open===p.key;
     return `<div style="border-top:1px solid var(--border)">
-      <div onclick="staffOpen('${esc(p.key)}')" style="display:flex;gap:10px;align-items:baseline;padding:7px 0;font-size:14px;cursor:pointer;${p.active===false||p.gone?'opacity:.55':''}">
+      <div data-k="${esc(p.key)}" onclick="staffOpen(this.dataset.k)" style="display:flex;gap:10px;align-items:baseline;padding:7px 0;font-size:14px;cursor:pointer;${p.active===false||p.gone?'opacity:.55':''}">
       <span style="flex:1;min-width:150px;font-weight:600">${open?'▾':'▸'} ${esc(p.name)}</span>
       <span style="width:78px;font-variant-numeric:tabular-nums;font-size:13px;color:${p.paychex_id?'var(--accent2,#38bdf8)':'#f87171'}">${p.paychex_id?esc(String(p.paychex_id)):'no ID'}</span>
       </div>
@@ -17469,15 +17474,15 @@ function staffDupesHTML(){
       </div>
       ${onlyId?`<div style="font-size:11.5px;color:#fbbf24;margin-top:4px">This is the only one with a Paychex ID — keep this one.</div>`:''}
       <div style="display:flex;gap:6px;margin-top:7px">
-        <button onclick="staffRemove('${esc(p.key)}')" style="background:none;border:1px solid #7f1d1d;color:#f87171;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit">Delete this one</button>
-        ${staffRawRows?'':`<button onclick="staffMergeInto('${esc(p.key)}')" title="Keep this one as an ALIAS instead of deleting it — their old spelling still finds their hours on a timesheet. staffMergeInto exists but had never been wired to a button until now." style="background:none;border:1px solid var(--border);color:var(--text-dim);border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit">Merge into…</button>`}
+        <button data-k="${esc(p.key)}" onclick="staffRemove(this.dataset.k)" style="background:none;border:1px solid #7f1d1d;color:#f87171;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit">Delete this one</button>
+        ${staffRawRows?'':`<button data-k="${esc(p.key)}" onclick="staffMergeInto(this.dataset.k)" title="Keep this one as an ALIAS instead of deleting it — their old spelling still finds their hours on a timesheet. staffMergeInto exists but had never been wired to a button until now." style="background:none;border:1px solid var(--border);color:var(--text-dim);border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit">Merge into…</button>`}
       </div>
     </div>`;};
   const row=(pr)=>`<div style="border-top:1px solid var(--border);padding:10px 0">
       <div style="font-size:12px;color:${pr.strength>=3?'#fbbf24':'var(--text-muted)'};margin-bottom:6px">${pr.strength>=3?'⚠ ':''}${esc(pr.why)}</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">
         ${side(pr.a,pr.b)}${side(pr.b,pr.a)}
-        <button onclick="staffNotDupe('${esc(pr.a.key)}','${esc(pr.b.key)}')" title="Two different people — stop showing this pair"
+        <button data-a="${esc(pr.a.key)}" data-b="${esc(pr.b.key)}" onclick="staffNotDupe(this.dataset.a,this.dataset.b)" title="Two different people — stop showing this pair"
           style="align-self:center;background:none;border:1px solid var(--border);color:var(--text-dim);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap">Not a dupe</button>
       </div>
     </div>`;
@@ -17665,7 +17670,7 @@ function staffFillDeptHTML(){
   const needsPick=rows.filter(r=>!r.pick).length;
   const row=(r)=>`<div style="border-top:1px solid var(--border);padding:7px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <div style="flex:1;min-width:160px;font-size:13.5px">${esc(r.name)}${r.conflict?' <span style="font-size:11px;color:#fbbf24">multiple possible — you pick</span>':(!r.options.length?' <span style="font-size:11px;color:var(--text-muted)">no signal — you pick</span>':'')}</div>
-    <select onchange="staffFillDeptSetRow('${esc(r.key)}',this.value)" style="${posInput};width:auto;padding:5px 9px;font-size:13px">
+    <select data-k="${esc(r.key)}" onchange="staffFillDeptSetRow(this.dataset.k,this.value)" style="${posInput};width:auto;padding:5px 9px;font-size:13px">
       <option value="" ${!r.pick?'selected':''}>— skip —</option>
       ${STAFF_DEPARTMENTS.map(d=>`<option value="${d}" ${r.pick===d?'selected':''}>${STAFF_DEPARTMENT_LABELS[d]}${r.options.includes(d)?' ✓':''}</option>`).join('')}
     </select>
@@ -17905,7 +17910,7 @@ function staffPendingRowHTML(row){
   const via=STAFF_PENDING_VIA_LABELS[row.extra&&row.extra.via]||'';
   const when=staffPendingAgo(row.extra&&row.extra.signed_up_at);
   const addrLine=staffPendingAddrLine(row.address);
-  const btn=(bg,label,onclick,title)=>`<button onclick="${onclick}" ${title?`title="${esc(title)}"`:''} style="background:${bg};border:1px solid ${bg==='none'?'var(--border)':'transparent'};color:${bg==='none'?'var(--text-dim)':'#fff'};border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;font-weight:${bg==='none'?'400':'700'};white-space:nowrap">${label}</button>`;
+  const btn=(bg,label,onclick,title,data)=>`<button ${Object.entries(data||{}).map(([n,v])=>`data-${n}="${esc(v)}" `).join('')}onclick="${onclick}" ${title?`title="${esc(title)}"`:''} style="background:${bg};border:1px solid ${bg==='none'?'var(--border)':'transparent'};color:${bg==='none'?'var(--text-dim)':'#fff'};border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;font-weight:${bg==='none'?'400':'700'};white-space:nowrap">${label}</button>`;
   return `<div style="border-top:1px solid var(--border);padding:10px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">
     <div style="flex:1;min-width:220px">
       <div style="font-weight:700;font-size:13.5px">${esc(row.name||'(no name)')}</div>
@@ -17923,10 +17928,10 @@ function staffPendingRowHTML(row){
       ${matches.length?`<div style="margin-top:5px;font-size:12px;color:#fbbf24">possible match — same phone as ${matches.map(m=>esc(m.person.name)).join(', ')}</div>`:''}
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-      ${btn('#065f46','New person',`staffPendingNew('${esc(pid)}')`,'Nobody on Staff is this person yet — add them')}
-      ${matches.map(m=>btn('#3f3f46','Same as '+esc(m.person.name),`staffPendingLinkTo('${esc(pid)}','${esc(m.person.key)}')`,'Alias their sign-up spelling onto '+m.person.name)).join('')}
-      ${btn('none','Same as… (search)',`staffPendingLinkPrompt('${esc(pid)}')`)}
-      ${btn('#7f1d1d','Reject',`staffPendingReject('${esc(pid)}')`,'Not a real hire — remove the sign-up')}
+      ${btn('#065f46','New person','staffPendingNew(this.dataset.pid)','Nobody on Staff is this person yet — add them',{pid})}
+      ${matches.map(m=>btn('#3f3f46','Same as '+esc(m.person.name),'staffPendingLinkTo(this.dataset.pid,this.dataset.k)','Alias their sign-up spelling onto '+m.person.name,{pid,k:m.person.key})).join('')}
+      ${btn('none','Same as… (search)','staffPendingLinkPrompt(this.dataset.pid)','',{pid})}
+      ${btn('#7f1d1d','Reject','staffPendingReject(this.dataset.pid)','Not a real hire — remove the sign-up',{pid})}
     </div>
   </div>`;
 }
@@ -18345,8 +18350,8 @@ function staffDetail(p){
     <input value="${own>0?esc(String(own)):''}" inputmode="decimal"
       placeholder="${def>0?esc(String(def)):'—'}"
       title="${def>0?('Default for '+esc(job)+' is $'+esc(String(def))+' — type a number to override it for this person'):('No default set for '+esc(job)+' yet')}"
-      onchange="staffEdit('${esc(k)}','rate:${esc(job)}',this.value)" style="${inp}">
-    <button onclick="staffDelPersonJob('${esc(k)}','${esc(job)}')" title="Take this job off them"
+      data-k="${esc(k)}" data-job="${esc(job)}" onchange="staffEdit(this.dataset.k,'rate:'+this.dataset.job,this.value)" style="${inp}">
+    <button data-k="${esc(k)}" data-job="${esc(job)}" onclick="staffDelPersonJob(this.dataset.k,this.dataset.job)" title="Take this job off them"
       style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:14px;padding:0 2px;line-height:1">×</button>
   </div>`;
   };
@@ -18363,7 +18368,7 @@ function staffDetail(p){
           <option value="">add a job…</option>
           ${staffAllJobNames().filter(j=>!known.some(h=>staffJobKey(h)===staffJobKey(j))).map(j=>`<option>${esc(j)}</option>`).join('')}
         </select>
-        <button onclick="staffAddJob('${esc(k)}')" style="${posBtn('#3f3f46')};padding:3px 9px;font-size:12px">Add</button>
+        <button data-k="${esc(k)}" onclick="staffAddJob(this.dataset.k)" style="${posBtn('#3f3f46')};padding:3px 9px;font-size:12px">Add</button>
       </div>
     </div>
 
@@ -18382,9 +18387,9 @@ function staffDetail(p){
         <label for="staff-num-${kid}" style="font-size:12.5px;color:var(--text-dim)">Set</label>
         <input id="staff-num-${kid}" inputmode="numeric" maxlength="8" ${staffNoFill()}
           value="" placeholder="${reg.pin_set?'••••':'—'}"
-          onkeydown="if(event.key==='Enter')staffSaveNumber('${esc(k)}',document.getElementById('staff-num-${kid}'))"
+          data-k="${esc(k)}" onkeydown="if(event.key==='Enter')staffSaveNumber(this.dataset.k,document.getElementById('staff-num-${kid}'))"
           style="${inp};width:104px;letter-spacing:2px">
-        <button onclick="staffSaveNumber('${esc(k)}',document.getElementById('staff-num-${kid}'))"
+        <button data-k="${esc(k)}" onclick="staffSaveNumber(this.dataset.k,document.getElementById('staff-num-${kid}'))"
           style="${posBtn('#0ea5e9')};padding:3px 9px;font-size:12px">Save</button>
       </div>
       <!-- "Show number" asks the mini LIVE every time — never a locally stored value — and
@@ -18396,8 +18401,8 @@ function staffDetail(p){
         ${(()=>{const rv=staffS.reveal[k];
           if(rv&&rv.loading)return `<span style="font-size:12px;color:var(--text-dim)">Asking the register…</span>`;
           if(rv&&rv.code)return `<span style="font-family:ui-monospace,monospace;font-size:14px;letter-spacing:2px;color:#34d399">${esc(rv.code)}</span>`
-            +`<button onclick="staffHideNumber('${esc(k)}')" style="background:none;border:none;color:var(--text-dim);cursor:pointer;font-size:11.5px;text-decoration:underline">hide</button>`;
-          return `<button onclick="staffShowNumber('${esc(k)}')" ${reg.emp_id==null?'disabled title="No register id on file yet — set a number first"':''}
+            +`<button data-k="${esc(k)}" onclick="staffHideNumber(this.dataset.k)" style="background:none;border:none;color:var(--text-dim);cursor:pointer;font-size:11.5px;text-decoration:underline">hide</button>`;
+          return `<button data-k="${esc(k)}" onclick="staffShowNumber(this.dataset.k)" ${reg.emp_id==null?'disabled title="No register id on file yet — set a number first"':''}
             style="${posBtn('#3f3f46')};padding:3px 9px;font-size:12px;${reg.emp_id==null?'opacity:.5;cursor:default':''}">Show number</button>`;
         })()}
       </div>
@@ -18415,7 +18420,7 @@ function staffDetail(p){
              everywhere underneath (the mini's tri-state, staffEdit, the push) — there is
              simply no longer a control that sends it. -->
         <label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;margin-top:12px">
-          <input type="checkbox" ${drawer.on?'checked':''} onchange="staffEdit('${esc(k)}','drawer',this.checked)">
+          <input type="checkbox" ${drawer.on?'checked':''} data-k="${esc(k)}" onchange="staffEdit(this.dataset.k,'drawer',this.checked)">
           Can open the cash drawer
         </label>
         `
@@ -18426,14 +18431,14 @@ function staffDetail(p){
       <div style="${hd}">PAYROLL</div>
       <div style="display:flex;gap:6px;align-items:center">
         <span style="font-size:13px">Paychex</span>
-        <input value="${esc(p.paychex_id||'')}" ${staffNoFill()} onchange="staffEdit('${esc(k)}','paychex',this.value)" style="${inp}">
+        <input value="${esc(p.paychex_id||'')}" ${staffNoFill()} data-k="${esc(k)}" onchange="staffEdit(this.dataset.k,'paychex',this.value)" style="${inp}">
       </div>
       <!-- EMPLOYEE CLASS. Vinny's name for it, 10/28, and his placement: under the
            payroll id rather than in REGISTER. It decides what this person may DO
            (the Privileges grid), never what they clock in as — that is their job. -->
       <div style="margin-top:8px">
         <div style="font-size:13px;margin-bottom:3px">Employee class</div>
-        <select onchange="staffEdit('${esc(k)}','role',this.value)" style="${inp};width:auto">
+        <select data-k="${esc(k)}" onchange="staffEdit(this.dataset.k,'role',this.value)" style="${inp};width:auto">
           ${!reg.role?`<option value="" selected>— not set —</option>`:''}
           ${Object.entries(POS_ROLES).map(([rk,r])=>`<option value="${rk}" ${reg.role===rk?'selected':''}>${esc(r.label)}</option>`).join('')}
           ${(reg.role&&!POS_ROLES[reg.role])?`<option value="${esc(reg.role)}" selected>${esc(reg.role)} — set on the register</option>`:''}
@@ -18447,7 +18452,7 @@ function staffDetail(p){
            any other value STAFF_DEPARTMENTS doesn't recognize. -->
       <div style="margin-top:8px">
         <div style="font-size:13px;margin-bottom:3px">Department</div>
-        <select onchange="staffEdit('${esc(k)}','department',this.value)" style="${inp};width:auto">
+        <select data-k="${esc(k)}" onchange="staffEdit(this.dataset.k,'department',this.value)" style="${inp};width:auto">
           <option value="" ${!STAFF_DEPARTMENTS.includes(p.department)?'selected':''}>— not set —</option>
           ${STAFF_DEPARTMENTS.map(d=>`<option value="${d}" ${p.department===d?'selected':''}>${STAFF_DEPARTMENT_LABELS[d]}</option>`).join('')}
         </select>
@@ -18469,11 +18474,11 @@ function staffDetail(p){
       <div style="${hd}">CONTACT</div>
       <div style="display:flex;gap:6px;align-items:center">
         <span style="font-size:13px">Email</span>
-        <input type="email" value="${esc(p.email||'')}" placeholder="—" ${staffNoFill()} onchange="staffEdit('${esc(k)}','email',this.value)" style="${inp};width:150px">
+        <input type="email" value="${esc(p.email||'')}" placeholder="—" ${staffNoFill()} data-k="${esc(k)}" onchange="staffEdit(this.dataset.k,'email',this.value)" style="${inp};width:150px">
       </div>
       <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
         <span style="font-size:13px">Birthday</span>
-        <input type="date" value="${esc(p.birthday||'')}" onchange="staffEdit('${esc(k)}','birthday',this.value)" style="${inp};width:auto">
+        <input type="date" value="${esc(p.birthday||'')}" data-k="${esc(k)}" onchange="staffEdit(this.dataset.k,'birthday',this.value)" style="${inp};width:auto">
       </div>
       <div style="margin-top:8px">
         <div style="font-size:13px;margin-bottom:3px">Address</div>
@@ -18484,7 +18489,7 @@ function staffDetail(p){
             <input id="staff-addr-state-${kid}" placeholder="ST" maxlength="2" value="${esc((p.address&&p.address.state)||'')}" style="${inp};width:38px;text-transform:uppercase">
             <input id="staff-addr-zip-${kid}" placeholder="Zip" maxlength="5" inputmode="numeric" value="${esc((p.address&&p.address.zip)||'')}" style="${inp};width:56px">
           </div>
-          <button onclick="staffSaveAddress('${esc(k)}')" style="${posBtn('#0ea5e9')};padding:3px 9px;font-size:12px;align-self:flex-start;margin-top:2px">Save address</button>
+          <button data-k="${esc(k)}" onclick="staffSaveAddress(this.dataset.k)" style="${posBtn('#0ea5e9')};padding:3px 9px;font-size:12px;align-self:flex-start;margin-top:2px">Save address</button>
         </div>
       </div>
     </div>
@@ -18502,15 +18507,15 @@ function staffDetail(p){
       <!-- A real input, not window.prompt() — iPad Safari silently drops a paste into
            prompt(), caught by Jarvis's review before this shipped. -->
       <div style="display:flex;gap:5px;align-items:center;margin-top:6px">
-        <input id="staff-addspell-${kid}" placeholder="Type exactly as it appears elsewhere" onkeydown="if(event.key==='Enter')staffAddSpelling('${esc(k)}')" style="${inp};width:168px">
-        <button onclick="staffAddSpelling('${esc(k)}')" style="${posBtn('#3f3f46')};padding:3px 9px;font-size:12px">Add</button>
+        <input id="staff-addspell-${kid}" placeholder="Type exactly as it appears elsewhere" data-k="${esc(k)}" onkeydown="if(event.key==='Enter')staffAddSpelling(this.dataset.k)" style="${inp};width:168px">
+        <button data-k="${esc(k)}" onclick="staffAddSpelling(this.dataset.k)" style="${posBtn('#3f3f46')};padding:3px 9px;font-size:12px">Add</button>
       </div>
     </div>
 
-    <button onclick="staffRename('${esc(k)}')" title="Fix or change this person's name"
+    <button data-k="${esc(k)}" onclick="staffRename(this.dataset.k)" title="Fix or change this person's name"
       style="margin-left:auto;background:none;border:1px solid var(--border);color:var(--text-dim);border-radius:6px;
              padding:3px 9px;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap">Rename</button>
-    <button onclick="staffRemove('${esc(k)}')" title="Take them off the list, and off the register"
+    <button data-k="${esc(k)}" onclick="staffRemove(this.dataset.k)" title="Take them off the list, and off the register"
       style="background:none;border:1px solid #7f1d1d;color:#f87171;border-radius:6px;
              padding:3px 9px;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap">Remove</button>
   </div>`;
@@ -18796,9 +18801,9 @@ function posJobRatesBody(){
       <span style="flex:1;min-width:120px;font-weight:600;font-size:14px">${esc(job)}</span>
       <span style="color:var(--text-muted);font-size:13px">$</span>
       <input value="${r||''}" inputmode="decimal" placeholder="—"
-        onchange="staffSetJobRate('${esc(job)}',this.value)" style="${inp}">
+        data-job="${esc(job)}" onchange="staffSetJobRate(this.dataset.job,this.value)" style="${inp}">
       <span style="color:var(--text-muted);font-size:12px;width:26px">/hr</span>
-      <button onclick="staffDelJobRow('${esc(job)}')" title="Remove this job"
+      <button data-job="${esc(job)}" onclick="staffDelJobRow(this.dataset.job)" title="Remove this job"
         style="background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;padding:0 4px">×</button>
     </div>`;
   }).join('');
@@ -19117,7 +19122,7 @@ function posStaffHTML(){
       ${rm.map(p=>`<div style="display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border);font-size:13px;opacity:.7">
         <span style="flex:1">${esc(p.name)}</span>
         <span style="color:var(--text-muted);font-size:12px">${esc(new Date(p.removed.at).toLocaleDateString())}</span>
-        <button onclick="staffRestore('${esc(p.key)}')" style="${posBtn('#3f3f46')};padding:4px 10px;font-size:12px">Put back</button>
+        <button data-k="${esc(p.key)}" onclick="staffRestore(this.dataset.k)" style="${posBtn('#3f3f46')};padding:4px 10px;font-size:12px">Put back</button>
       </div>`).join('')}
     </div>`})()}
   <div style="${posCardCss};max-width:720px">

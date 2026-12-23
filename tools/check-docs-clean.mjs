@@ -43,8 +43,50 @@ ok('⛔ …and never in this page: no createElement, no innerHTML written', !/cr
 ok('a link’s address goes through docsSafeUrl, and a kept link opens apart from this page (noopener)', /const href=el\.tagName==='A'\?docsSafeUrl\('href',el\.getAttribute\('href'\)\):null;/.test(CLEAN)
   && /el\.setAttribute\('rel','noopener noreferrer'\)/.test(CLEAN));
 ok('a picture’s address goes through docsSafeUrl', /const src=el\.tagName==='IMG'\?docsSafeUrl\('src',el\.getAttribute\('src'\)\):null;/.test(CLEAN));
-ok('every kept tag still loses all its attributes first (only align, size, the safe address, an image’s class come back)', /\[\.\.\.el\.attributes\]\.forEach\(a=>el\.removeAttribute\(a\.name\)\);/.test(CLEAN));
+ok('every kept tag still loses all its attributes first (only align, size, the safe address, and a dragged picture’s class and place come back)', /\[\.\.\.el\.attributes\]\.forEach\(a=>el\.removeAttribute\(a\.name\)\);/.test(CLEAN));
 ok('paste still goes through it', /document\.execCommand\('insertHTML',false,docsCleanHTML\(html\)\)/.test(src));
+
+// ═══ 4. a picture keeps one class and only its place (WT XSS review 12/23, item 5) ═══
+// The old rule handed a pasted picture its WHOLE style back when the style said position:absolute and it had a class: a
+// page overlay, an outside url() fetch. And it never matched the editor's own dragged picture (doc-float gets its position
+// from the class), so a dragged picture lost its place every time the doc was drawn again. Run old against new in a real
+// browser for the commit; here, the shape, and the px rule itself, run.
+console.log('\n4. a picture keeps one class, doc-float, and only the place it was dragged to');
+ok('⛔ a class comes back only when it is exactly doc-float (any other could borrow a page style: a fixed overlay)',
+  /const float=el\.tagName==='IMG'&&el\.getAttribute\('class'\)==='doc-float';/.test(CLEAN) && /if\(float\)\{el\.setAttribute\('class','doc-float'\);/.test(CLEAN) && !/setAttribute\('class',cls\)/.test(CLEAN),
+  CLEAN.match(/.{0,50}'class'.{0,50}/g));
+ok('⛔ no pasted style comes back whole: nothing reads or writes the style attribute', !/setAttribute\('style'/.test(CLEAN) && !/getAttribute\('style'\)/.test(CLEAN), CLEAN.match(/.{0,40}'style'.{0,40}/g));
+{ const atRead = CLEAN.indexOf('const at=float?[el.style.left,el.style.top]:null;'), wipe = CLEAN.indexOf('[...el.attributes].forEach(a=>el.removeAttribute(a.name));');
+  ok('a dragged picture’s left and top are read BEFORE its attributes go', atRead > 0 && wipe > atRead, { atRead, wipe }); }
+{ const m = /\['left','top'\]\.forEach\(\(side,i\)=>\{if\((.+?)\.test\(at\[i\]\|\|''\)\)el\.style\[side\]=at\[i\]\}\)/.exec(CLEAN);
+  let PX = null; try { PX = m && new Function('return ' + m[1])(); } catch (e) {}
+  ok('only left and top come back, each through one rule (the rule below is the one in index.html)', PX instanceof RegExp && /if\(float\)/.test(CLEAN.slice(CLEAN.indexOf('if(src)'))), m && m[1]);
+  for (const v of ['120px', '0px', '12.5px', '99999px']) ok('kept: ' + v, !!PX && PX.test(v));
+  for (const v of ['calc(100vw - 1px)', '-50px', '120', '1e3px', '120px;position:fixed', '100vw', '999999px', '', 'url(https://example.test/t)'])
+    ok('⛔ dropped: ' + JSON.stringify(v), !!PX && !PX.test(v)); }
+
+// ═══ 5. a saved Doc is drawn through the cleaner (WT XSS review 12/23, item 4) ═══
+// docsHTML scrubs every saved Doc as it draws it (so a Doc saved before a fix heals). A mutant that dropped that call
+// passed all 110 checks. Now docsHTML RUNS, with a marked cleaner, and the editor must hold the cleaner's output.
+console.log('\n5. a saved Doc reaches the editor only through docsCleanHTML');
+{ const DOCS_HTML = brace('function docsHTML(){'), ESC = brace('function esc(s){');
+  ok('(docsHTML and esc are where this check expects them)', !!DOCS_HTML && !!ESC);
+  const RAW = '<img src=x onerror="window.__fired++">Seating plan';
+  let drawn = '', err = null;
+  try {
+    drawn = new Function('window', ESC + `
+      const docsState={current:'d1'};
+      const DOCS=[{id:'d1',title:'Plan',html:${JSON.stringify(RAW)},updated:Date.parse('2026-12-21T12:00:00Z')}];
+      function loadDocsData(){return DOCS}
+      function curDoc(){return DOCS[0]}
+      function docTime(){return '12/21'}
+      function docsCleanHTML(h){return '⟦cleaned:'+String(h).length+'⟧'}
+      ${DOCS_HTML}
+      return docsHTML();`)({ docsQ: '' });
+  } catch (e) { err = e.message; }
+  ok('(docsHTML draws)', !err && drawn.length > 200, err);
+  ok('⭐ the editor holds the CLEANED Doc: the saved HTML went through docsCleanHTML, and its onerror never lands raw',
+    new RegExp('<div id="docs-editor"[^>]*>⟦cleaned:' + RAW.length + '⟧</div>').test(drawn) && !drawn.includes('onerror') && !drawn.includes(RAW), (drawn.match(/<div id="docs-editor"[^>]*>.{0,90}/) || [drawn.slice(0, 200)])[0]); }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

@@ -33,7 +33,8 @@ ok('an unreachable register says the id is NOT on it', /that Paychex id is NOT o
 ok('and any other refusal is surfaced', /would not take that Paychex id/.test(fn));
 
 // It fires on change, not on every keystroke — a half-typed id is not an id.
-ok('the field pushes on change, not on input', /onchange="staffEdit\('\$\{esc\(k\)\}','paychex'/.test(src));
+// re-spelled 12/23 (WT XSS review, HIGH-1 follow-up): the key rides in data-k, the handler reads this.dataset.k
+ok('the field pushes on change, not on input', /data-k="\$\{esc\(k\)\}" onchange="staffEdit\(this\.dataset\.k,'paychex'/.test(src));
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

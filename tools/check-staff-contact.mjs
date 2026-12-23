@@ -116,9 +116,10 @@ function addrWorld({ people = {} } = {}) {
 // ── staffDetail: the CONTACT column exists, is wired, and is never in the list row ──
 const detailFn = grab('staffDetail');
 ok('a CONTACT column renders Email, Birthday and Address', /CONTACT/.test(detailFn) && /Email/.test(detailFn) && /Birthday/.test(detailFn) && /Address/.test(detailFn));
-ok("email wires to staffEdit('…','email',…)", /staffEdit\('\$\{esc\(k\)\}','email'/.test(detailFn));
-ok("birthday wires to staffEdit('…','birthday',…), as a date input", /type="date"/.test(detailFn) && /staffEdit\('\$\{esc\(k\)\}','birthday'/.test(detailFn));
-ok('address has its own Save button, calling staffSaveAddress — not staffEdit per keystroke', /staffSaveAddress\('\$\{esc\(k\)\}'\)/.test(detailFn));
+// re-spelled 12/23 (WT XSS review, HIGH-1 follow-up): the key rides in data-k, the handler reads this.dataset.k
+ok("email wires to staffEdit(key,'email',…)", /data-k="\$\{esc\(k\)\}" onchange="staffEdit\(this\.dataset\.k,'email'/.test(detailFn));
+ok("birthday wires to staffEdit(key,'birthday',…), as a date input", /type="date"/.test(detailFn) && /data-k="\$\{esc\(k\)\}" onchange="staffEdit\(this\.dataset\.k,'birthday'/.test(detailFn));
+ok('address has its own Save button, calling staffSaveAddress — not staffEdit per keystroke', /data-k="\$\{esc\(k\)\}" onclick="staffSaveAddress\(this\.dataset\.k\)"/.test(detailFn));
 const bodyFn = grab('staffBodyHTML');
 ok('⛔ the list row never reads email/birthday/address — contact fields exist only in the expanded detail', !/p\.email|p\.birthday|p\.address/.test(bodyFn.replace(/staffDetail\(p\)/, '')));
 

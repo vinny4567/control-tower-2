@@ -152,10 +152,11 @@ const person = (name, extra = {}) => ({ key: '', name, sources: {}, at: 0, ...ex
 
 // ── THE DUPLICATES PANEL: a real "Merge" button, wired, and gated correctly ───────
 const dupesHTML = grab('staffDupesHTML');
-ok('⛔ a "Merge into…" button exists in the duplicates panel, wired to staffMergeInto', /onclick="staffMergeInto\('\$\{esc\(p\.key\)\}'\)"/.test(dupesHTML));
-ok('⛔ the Delete button is still there too — merge did not replace it', /onclick="staffRemove\('\$\{esc\(p\.key\)\}'\)"/.test(dupesHTML));
+// re-spelled 12/23 (WT XSS review, HIGH-1 follow-up): the key rides in data-k, the handler reads this.dataset.k
+ok('⛔ a "Merge into…" button exists in the duplicates panel, wired to staffMergeInto', /data-k="\$\{esc\(p\.key\)\}" onclick="staffMergeInto\(this\.dataset\.k\)"/.test(dupesHTML));
+ok('⛔ the Delete button is still there too — merge did not replace it', /data-k="\$\{esc\(p\.key\)\}" onclick="staffRemove\(this\.dataset\.k\)"/.test(dupesHTML));
 ok('⛔ the Merge button is suppressed when scanning the raw schedule app (staffMergeInto only knows staffS.people, not unmerged raw rows)',
-   /\$\{staffRawRows\?'':`<button onclick="staffMergeInto/.test(dupesHTML));
+   /\$\{staffRawRows\?'':`<button data-k="\$\{esc\(p\.key\)\}" onclick="staffMergeInto/.test(dupesHTML));
 
 // ── THE ACTUAL PERSISTENCE IS ONE merge OP, NOT LOCAL GAP-FILL/ALIAS/DELETE ANY MORE ──
 const mergeFn = grab('staffMergeInto');

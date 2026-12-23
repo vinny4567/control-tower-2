@@ -23,8 +23,8 @@ const safe = (f) => { try { return { v: f() }; } catch (e) { return { err: Strin
 // ── the browser's side: attribute values are decoded, data-* become this.dataset, a handler's text is a function body ──
 const decode = (v) => v.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-function elements(html) {
-  return [...html.matchAll(/<(button|input|select|td)\b((?:[^>"]|"[^"]*")*)>/g)].map((m) => {
+function elements(html, tags = 'button|input|select|td') {
+  return [...html.matchAll(new RegExp('<(' + tags + ')\\b((?:[^>"]|"[^"]*")*)>', 'g'))].map((m) => {
     const attrs = {};
     for (const a of m[2].matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:="([^"]*)")?/g)) attrs[a[1].toLowerCase()] = a[2] === undefined ? '' : decode(a[2]);
     const dataset = {};
@@ -34,23 +34,28 @@ function elements(html) {
 }
 const STUBS = ['tipOpenInStaff', 'tipHoursInput', 'tipHoursInputHand', 'tipHoursRenamePos', 'tipHoursAddRow', 'tipHoursDelPos', 'tipHoursDelPerson',
   'tipHoursDelGroup', 'tipHoursResync', 'tipHoursUndoOut', 'tipCellEditGroup', 'tipSetDept', 'staffFlagOpen', 'liqCopyOrder', 'calcSet',
-  'liqSetCover', 'liqPrintOrder'];
-function fire(el, attr) {
-  const ctx = { calls: [], event: { stopPropagation() {}, preventDefault() {} } };
+  'liqSetCover', 'liqPrintOrder',
+  // the Staff handlers (section K)
+  'staffOpen', 'staffRemove', 'staffMergeInto', 'staffNotDupe', 'staffRedraw', 'staffScanSource', 'staffFillDeptSetRow', 'staffFillDeptBuild',
+  'staffFillDeptApply', 'staffEdit', 'staffDelPersonJob', 'staffAddJob', 'staffSaveNumber', 'staffHideNumber', 'staffShowNumber', 'staffSaveAddress',
+  'staffAddSpelling', 'staffRename', 'staffSetJobRate', 'staffDelJobRow', 'staffRestore', 'staffFlagAlias', 'staffFlagRestore', 'staffFlagClose',
+  'staffFlagSearch', 'staffFlagCreate', 'staffFlagIgnore', 'staffPendingNew', 'staffPendingLinkTo', 'staffPendingLinkPrompt', 'staffPendingReject'];
+function fire(el, attr, extra = {}) {
+  const ctx = { calls: [], event: { stopPropagation() {}, preventDefault() {} }, ...extra };
   for (const f of STUBS) ctx[f] = (...a) => { ctx.calls.push([f, ...a.map((x) => (x && typeof x === 'object' ? '<this>' : x))]); };
   ctx.window = ctx;
-  ctx.__el = { tagName: el.tag.toUpperCase(), dataset: { ...el.dataset }, value: '7', checked: false, getAttribute: (k) => el.attrs[k] };
+  ctx.__el = { tagName: el.tag.toUpperCase(), dataset: { ...el.dataset }, value: '7', checked: false, getAttribute: (k) => el.attrs[k], removeAttribute: () => {} };
   vm.createContext(ctx);
   let err = null;
   try { vm.runInContext('(function(event){' + el.attrs[attr] + '\n}).call(__el, event)', ctx); } catch (e) { err = e.message; }
   return { calls: ctx.calls, pwned: ctx.__pwned, err };
 }
 // Every handler in `html` runs, and makes exactly the calls `want` lists (in order), and nothing else runs.
-function check(label, html, want) {
-  const els = elements(html);
+function check(label, html, want, opts = {}) {
+  const els = elements(html, opts.tags);
   const got = [], errs = [], pwned = [];
   for (const el of els) for (const k of Object.keys(el.attrs).filter((a) => /^on[a-z]+$/.test(a))) {
-    const r = fire(el, k); got.push(...r.calls); if (r.err) errs.push(r.err); if (r.pwned !== undefined) pwned.push(r.pwned);
+    const r = fire(el, k, opts.extra); got.push(...r.calls); if (r.err) errs.push(r.err); if (r.pwned !== undefined) pwned.push(r.pwned);
   }
   const J = JSON.stringify;
   ok(label, els.length > 0 && !errs.length && !pwned.length && J(got) === J(want), { handlers: els.length, errs, pwned, got, want });
@@ -161,6 +166,128 @@ ok('every handler site was run with every name (' + sites.size + ' builders)', s
 const code = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
 ok('⛔ no handler builds a JS string out of a name any more (esc(…).replace(/\'/g,"\\\\\'") is gone)', !code.includes(`.replace(/'/g,"\\\\'")`), (code.match(/.{60}replace\(\/'\/g,"\\\\\\\\'"\).{20}/g) || []).slice(0, 3));
 ok("⛔ …nor a '${en}' / '${es}' string built from one", !/'\$\{e[ns]\}'/.test(code));
+
+
+// ═══ K. KEYS, PERSON IDS, JOB NAMES (WT XSS review 12/23 — the HIGH-1 follow-up) ═══
+// A Staff key is a name run through staffKeyOf: lowercase, quotes and dots out, one-letter words dropped — and a
+// backslash KEPT. The Staff buttons put keys inside quotes: onclick="staffNotDupe('${esc(a.key)}','${esc(b.key)}')". A
+// first key ending in \ swallowed its closing quote and the second key RAN, in the owner's session: two sign-ups with the
+// scheduler PIN (same surname, same first letter) show up as a possible duplicate, and the owner clicks "Not a dupe". A
+// single key ending in \ broke that person's buttons. Now every Staff handler carries its keys — and person ids and job
+// names — in data-* attributes. RUNS each Staff builder out of index.html and fires every handler it drew.
+console.log('\nK. a Staff key, person id or job name is never code either');
+const KB = {
+  keyOf: brace('function staffKeyOf(name){'), noFill: brace('function staffNoFill(){'),
+  posBtn: line('function posBtn(c){'), posInput: line("const posInput='"), posCardCss: line("const posCardCss='"),
+  depts: line('const STAFF_DEPARTMENTS=['), labels: line('const STAFF_DEPARTMENT_LABELS={'), via: line('const STAFF_PENDING_VIA_LABELS={'),
+  dupes: brace('function staffDupesHTML(){'), body: brace('function staffBodyHTML(){'), detail: brace('function staffDetail(p){'),
+  fill: brace('function staffFillDeptHTML(){'), pending: brace('function staffPendingRowHTML(row){'),
+  flagRes: brace('function staffFlagResultsHTML(){'), flag: brace('function staffFlagHTML(){'), jobs: brace('function posJobRatesBody(){'),
+  removed: brace('function(){const rm=Object.values(staffS.people).filter(p=>p.removed)'),
+};
+ok('(every Staff builder is where this check expects it: ' + Object.keys(KB).length + ')', Object.values(KB).every(Boolean), Object.keys(KB).filter((k) => !KB[k]));
+const staffSrc = ESC + `
+  ${KB.keyOf}
+  ${KB.posBtn}
+  ${KB.posInput}
+  ${KB.posCardCss}
+  ${KB.depts}
+  ${KB.labels}
+  ${KB.via}
+  ${KB.noFill}
+  const POS_ROLES={server:{label:'Server'},clockonly:{label:'Clock in only'}};
+  let staffRawRows=null, staffNoFillN=0;
+  const staffS=W.staffS, staffFlagS=W.staffFlagS;
+  function staffDupePairs(){return W.pairs}
+  function staffRows(){return W.rows}
+  function staffJobKey(n){return String(n).toLowerCase()}
+  function staffJobRate(){return 15}
+  function staffAllJobNames(){return W.jobs}
+  function staffDrawer(){return {on:false}}
+  function staffCanSignIn(){return true}
+  function staffAliasesFor(){return []}
+  function staffPendingMatches(){return W.matches}
+  function staffPendingAgo(){return '2 days ago'}
+  function staffPendingAddrLine(){return ''}
+  function staffByFirst(){return 0}
+  ${KB.dupes}
+  ${KB.detail}
+  ${KB.body}
+  ${KB.fill}
+  ${KB.pending}
+  ${KB.flagRes}
+  ${KB.flag}
+  ${KB.jobs}
+  const staffRemovedHTML=${KB.removed};
+  return {staffKeyOf, staffDupesHTML, staffBodyHTML, staffFillDeptHTML, staffPendingRowHTML, staffFlagHTML, posJobRatesBody, staffRemovedHTML};`;
+// Built fresh per case (each case has its own Staff state). A builder that throws is a FAIL here, never a crash.
+const SB = (w = {}) => {
+  const b = new Function('W', staffSrc)({ staffS: { people: {}, reveal: {}, q: '', filter: 'all' }, staffFlagS: {}, pairs: [], rows: [], jobs: [], matches: [], ...w });
+  return Object.fromEntries(Object.entries(b).map(([n, f]) => [n, n === 'staffKeyOf' ? f : (...a) => { try { return f(...a); } catch (e) { ok('(' + n + ' draws)', false, e.message); return ''; } }]));
+};
+const SL = safe(() => SB());
+ok('(the Staff builders load)', !SL.err, SL.err);
+if (!SL.err) {
+  // what a browser has when a Staff handler runs: the page's staffS (the ✕ buttons write to it), the document (Save number
+  // reads the box), and the key that was pressed (Enter, for the boxes that save on Enter)
+  const SO = { tags: 'button|input|select|td|div', extra: { staffS: {}, document: { getElementById: (id) => ({ id }) }, event: { key: 'Enter', stopPropagation() {}, preventDefault() {} } } };
+  const keyOf = SL.v.staffKeyOf;
+  const BS = keyOf('Sam Smith\\'), PAYLOAD = keyOf('+(__pwned=1))//');
+  ok('(both are keys staffKeyOf really makes: one ends in a backslash, one is code that ran after it)', BS === 'sam smith\\' && PAYLOAD === '+(__pwned=1))//', [BS, PAYLOAD]);
+  const KEYS = { 'a key ending in \\': BS, 'a key with quotes, markup and &': keyOf('Ana "Ann" <b>Ríos&co'), 'a plain key': keyOf('Sam Lee') };
+  const PIDS = { 'a sign-up id ending in \\': 'p-1\\', 'a sign-up id with a quote': "p');__pwned=1;//", 'a plain sign-up id': 'p-123' };
+  const JOBS = { 'a job name with a quote and a backslash': 'Chef\'s "Special" \\', 'a plain job name': 'Server' };
+  const ksites = new Set();
+
+  // ⭐ the attack itself, clicked
+  { const A = { key: BS, name: 'Sam Smith', paychex_id: '' }, B = { key: PAYLOAD, name: 'Sam Smyth', paychex_id: '123' };
+    check('⭐ "Not a dupe" CLICKED on the pair (a first key ending in \\, a second key that is code): staffNotDupe(first, second) exactly, and nothing runs',
+      SB({ staffS: { showDupes: true, people: {}, reveal: {} }, pairs: [{ a: A, b: B, strength: 3, why: 'same surname and first initial' }] }).staffDupesHTML(),
+      [['staffRedraw'], ['staffScanSource'], ['staffRemove', BS], ['staffMergeInto', BS], ['staffRemove', PAYLOAD], ['staffMergeInto', PAYLOAD], ['staffNotDupe', BS, PAYLOAD]], SO); ksites.add('dupes'); }
+
+  for (const [label, k] of Object.entries(KEYS)) {
+    console.log('  — ' + label + ': ' + JSON.stringify(k));
+    const other = keyOf('Sam Smythe');
+    check('Possible duplicates → Delete / Keep as alias each hand over their own key; "Not a dupe" both, in order', SB({ staffS: { showDupes: true, people: {}, reveal: {} },
+      pairs: [{ a: { key: k, name: 'Sam Smith', paychex_id: '' }, b: { key: other, name: 'Sam Smythe', paychex_id: '' }, strength: 2, why: 'same surname' }] }).staffDupesHTML(),
+      [['staffRedraw'], ['staffScanSource'], ['staffRemove', k], ['staffMergeInto', k], ['staffRemove', other], ['staffMergeInto', other], ['staffNotDupe', k, other]], SO);
+    const P = { key: k, name: 'Sam Smith', paychex_id: '', positions: ['Server', JOBS['a job name with a quote and a backslash']], rates: {},
+      register: { emp_id: 5, role: 'server', access: true }, email: '', birthday: '', address: {}, department: 'server' };
+    const J2 = JOBS['a job name with a quote and a backslash'];
+    const detail = [['staffOpen', k],
+      ['staffEdit', k, 'rate:Server', '7'], ['staffDelPersonJob', k, 'Server'], ['staffEdit', k, 'rate:' + J2, '7'], ['staffDelPersonJob', k, J2], ['staffAddJob', k],
+      ['staffSaveNumber', k, '<this>'], ['staffSaveNumber', k, '<this>'], ['staffShowNumber', k], ['staffEdit', k, 'drawer', false],
+      ['staffEdit', k, 'paychex', '7'], ['staffEdit', k, 'role', '7'], ['staffEdit', k, 'department', '7'], ['staffEdit', k, 'email', '7'], ['staffEdit', k, 'birthday', '7'],
+      ['staffSaveAddress', k], ['staffAddSpelling', k], ['staffAddSpelling', k], ['staffRename', k], ['staffRemove', k]];
+    check('the Staff row and its open panel → every button and box hands over the key exactly (and a job name, where it takes one)',
+      SB({ staffS: { open: k, q: '', filter: 'all', people: {}, reveal: {} }, rows: [P] }).staffBodyHTML(), detail, SO);
+    check('…with the number showing, "hide" → staffHideNumber(key)', SB({ staffS: { open: k, q: '', filter: 'all', people: {}, reveal: { [k]: { code: '1234' } } }, rows: [P] }).staffBodyHTML(),
+      detail.map((c) => (c[0] === 'staffShowNumber' ? ['staffHideNumber', k] : c)), SO);
+    check('Fill departments → the pick hands over the key: staffFillDeptSetRow(key, choice)', SB({ staffS: { showFillDept: true, people: {}, reveal: {},
+      fillDept: { rows: [{ key: k, name: 'Sam Smith', pick: '', options: ['server'], conflict: false }], applying: false } } }).staffFillDeptHTML(),
+      [['staffRedraw'], ['staffFillDeptSetRow', k, '7'], ['staffFillDeptApply']], SO);
+    check('Removed → Put back hands over the key: staffRestore(key)', SB({ staffS: { people: { x: { key: k, name: 'Sam Smith', removed: { at: '2026-12-20T12:00:00Z' } } }, reveal: {} } }).staffRemovedHTML(),
+      [['staffRestore', k]], SO);
+    for (const [plabel, pid] of Object.entries(PIDS))
+      check('a sign-up (' + plabel + ') → New person / Same as (with the key) / Same as… / Reject hand over exactly what they were given',
+        SB({ matches: [{ person: { name: 'Sam Smith', key: k } }] }).staffPendingRowHTML({ pid, name: 'Sam Smith', department: 'server', extra: { via: 'qr', signed_up_at: '2026-12-21T12:00:00Z' }, address: null }),
+        [['staffPendingNew', pid], ['staffPendingLinkTo', pid, k], ['staffPendingLinkPrompt', pid], ['staffPendingReject', pid]], SO);
+    ksites.add('dupes'); ksites.add('body'); ksites.add('detail'); ksites.add('fill'); ksites.add('removed'); ksites.add('pending');
+  }
+  for (const [plabel, pid] of Object.entries(PIDS))
+    check('⚑ on a name not on Staff (' + plabel + ') → Restore and "Same as" hand over the person id; the rest as before',
+      SB({ staffFlagS: { name: 'Sam Smith', removedPerson: { pid, name: 'Sam Smith' }, q: 'sam', results: [{ pid, name: 'Sam Smith' }], busy: false, err: null } }).staffFlagHTML(),
+      [['staffFlagClose'], ['staffFlagClose'], ['staffFlagRestore', pid], ['staffFlagSearch', '7'], ['staffFlagAlias', pid], ['staffFlagCreate'], ['staffFlagIgnore']], SO);
+  ksites.add('flag'); ksites.add('flagResults');   // the results list draws inside the ⚑ panel: its staffFlagAlias call above is from it
+  for (const [jlabel, job] of Object.entries(JOBS))
+    check('Job rates (' + jlabel + ') → the rate box and × hand over the job name: staffSetJobRate(job, typed), staffDelJobRow(job)', SB({ jobs: [job] }).posJobRatesBody(),
+      [['staffSetJobRate', job, '7'], ['staffDelJobRow', job]], SO);
+  ksites.add('jobs');
+  ok('every Staff builder was run (' + ksites.size + ')', ksites.size === 9, [...ksites]);
+}
+{ const code = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  const left = code.match(/staff[A-Za-z]*\('\$\{[^}]*\}'/g) || [];
+  ok('⛔ no Staff handler puts a value inside quotes any more (staffX(\'${…}\') is gone from the page)', left.length === 0, left.slice(0, 6)); }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

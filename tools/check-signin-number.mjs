@@ -82,8 +82,9 @@ ok('the lookup goes through posSrv (the mini, with the back-office auth attached
 // ---- the box is labelled as a SET box now, not a display of the stored value --
 ok('the Set box is labelled "Set", not "Sign in" (it no longer shows what is stored, because nothing is)',
    /<label for="staff-num-\$\{kid\}"[^>]*>Set<\/label>/.test(src));
-ok('a Show-number control exists next to it', /staffShowNumber\('/.test(src));
-ok('…and a Hide control appears once a number is revealed', /staffHideNumber\('/.test(src));
+// re-spelled 12/23 (WT XSS review, HIGH-1 follow-up): the key rides in data-k, the handler reads this.dataset.k
+ok('a Show-number control exists next to it', /data-k="\$\{esc\(k\)\}" onclick="staffShowNumber\(this\.dataset\.k\)"/.test(src));
+ok('…and a Hide control appears once a number is revealed', /data-k="\$\{esc\(k\)\}" onclick="staffHideNumber\(this\.dataset\.k\)"/.test(src));
 
 // ---- the rule is the mini's rule ---------------------------------------------
 // Two entry points now (the box and the prompt), so the shape check has to be the same
