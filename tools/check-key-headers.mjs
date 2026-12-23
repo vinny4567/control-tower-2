@@ -94,6 +94,42 @@ console.log('\nA2. a saved key that can\'t go in a header reads as NO key: the t
     const h = card('ctmail-Ab3_x-9.Q', null);
     ok('…a real key while the inboxes load: the loading line, as before', /Connecting to your inboxes/.test(h) && !/can’t be sent/.test(h), h.slice(0, 200));
     put('ctmail-Ab3…'); }   // what the checks below were given
+  // (Jarvis 12/23) the same for the orders key: Online Orders says WHY when the saved key can't be sent, instead of "Not
+  // connected" as if none were saved; it never shows the key. Each key is saved on its own, the other one opposite, so a
+  // helper that read the wrong key can't pass (0f1db85's Email-card check saved both as one value, so it couldn't tell).
+  { const LH = brace('function liveOrdersHTML(){'), OR = line('function ordersKeyRefused(){'), MR = line('function mailKeyRefused(){'), MH = brace('function mailHTML(){');
+    ok('(the Online Orders card and ordersKeyRefused are where this check expects them)', !!LH && !!OR && !!MR && !!MH);
+    const keys = (mail, orders) => { for (const [k, v] of [['ct_mail_key', mail], ['ct_orders_key', orders]]) { if (v === null) delete store[k]; else store[k] = v; } };
+    const ocard = (state) => { try { return new Function('localStorage', 'liveOrders', AK + '\n' + OK + '\n' + OR + '\n' + LH + '\nreturn liveOrdersHTML();')(ls, state); } catch (e) { return 'THREW ' + e.message; } };
+    for (const [label, v] of [['iOS "…"', 'ctord-Ab3…'], ['a Latin-1 letter', 'ctord-Ab3\u00e9'], ['a space inside', 'ctord-Ab 3'], ['a newline', 'ctord-Ab3\n']]) {
+      keys('ctmail-Ab3_x-9.Q', v); const h = ocard('nokey');
+      ok('⭐ a saved orders key with ' + label + ': Online Orders says the saved key can’t be sent and offers "re-enter key", not "Not connected" — and never shows the key',
+        /The orders key saved on this device has a character that can’t be sent/.test(h) && /<a href="#" onclick="setOrdersKey\(\);return false"[^>]*>re-enter key<\/a>/.test(h) && !/Not connected/.test(h) && !h.includes(v) && !h.includes('Ab3'), h.slice(0, 300));
+    }
+    for (const [label, v] of [['nothing saved', null], ['an empty string', ''], ['a real key saved after the card was drawn', 'ctord-Ab3_x-9.Q']]) {
+      keys('ctmail-Ab3…', v); const h = ocard('nokey');
+      ok('…' + label + ' (with the Email key refused): "Not connected — connect the orders feed", as before', /Not connected — <a href="#" onclick="setOrdersKey\(\);return false"[^>]*>connect the orders feed<\/a>/.test(h) && !/can’t be sent/.test(h), h.slice(0, 200));
+    }
+    keys('ctmail-Ab3_x-9.Q', 'ctord-Ab3_x-9.Q');
+    const bk = ocard('badkey'), ld = ocard(null);
+    ok('…a real key the server refused: "Access key rejected — re-enter key", as before', /Access key rejected — <a[^>]*>re-enter key<\/a>/.test(bk) && !/can’t be sent/.test(bk), bk.slice(0, 200));
+    ok('…a real key while orders load: the loading line, as before', /Loading orders…/.test(ld) && !/can’t be sent/.test(ld), ld.slice(0, 200));
+    // the Email card reads ITS key, not this one
+    const mcard = () => { try { return new Function('localStorage', 'mailx', 'esc', AK + '\n' + MK + '\n' + MR + '\n' + MH + '\nreturn mailHTML();')(ls, { accts: 'nokey' }, (x) => String(x)); } catch (e) { return 'THREW ' + e.message; } };
+    keys('ctmail-Ab3…', 'ctord-Ab3_x-9.Q'); const m1 = mcard();
+    ok('the Email key refused, the orders key fine: the Email card says ITS key can’t be sent', /The saved Email key can’t be sent/.test(m1), m1.slice(0, 200));
+    keys(null, 'ctord-Ab3…'); const m2 = mcard();
+    ok('no Email key, the orders key refused: the Email card says "Connect your inboxes", as before', /Connect your inboxes/.test(m2) && !/can’t be sent/.test(m2), m2.slice(0, 200));
+    // end to end: the real loader draws the real card
+    keys('ctmail-Ab3_x-9.Q', 'ctord-Ab3…');
+    const el = { innerHTML: '' }, R4 = recorder(), logged4 = [];
+    const E = new Function('ORDERS_API', 'localStorage', 'fetch', 'console', 'document',
+      "let liveOrders=null, liveOrdersAt=null, ordersSnapshot=null; const saveOrdersSnapshot=()=>{}, snapshotFresh=()=>false;\n" +
+      AK + '\n' + OK + '\n' + OR + '\n' + LH + '\n' + LL + '\nreturn loadLiveOrders;')(BASE + '/orders', ls, R4.f, { error: (...a) => logged4.push(a.map(String).join(' ')) }, { getElementById: (id) => (id === 'live-orders-list' ? el : null) });
+    const r4 = await run(() => E());
+    ok('⭐ end to end: a "…" orders key saved → the real loader draws the can’t-be-sent card; nothing sent, nothing logged', !r4.err && R4.rec.length === 0 && !logged4.length && /can’t be sent/.test(el.innerHTML) && !el.innerHTML.includes('Ab3'),
+      { err: r4.err, sent: R4.rec.length, logged4, html: el.innerHTML.slice(0, 160) });
+    put('ctmail-Ab3…'); }   // what the checks below were given
   const R2 = recorder(), logged = [];
   const L = new Function('ORDERS_API', 'localStorage', 'fetch', 'console',
     "let liveOrders=null, liveOrdersAt=null, ordersSnapshot=null; const saveOrdersSnapshot=()=>{}, snapshotFresh=()=>false, liveOrdersHTML=()=>'', document={getElementById:()=>null};\n" +
