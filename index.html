@@ -1971,7 +1971,9 @@ async function schedFetch(url,opts){
   if(!u||u.origin!=='https://restaurant-scheduler-hh5e.onrender.com'||u.searchParams.has('key'))throw new Error('bad url');
   const k=ctAsciiKey(localStorage.getItem('ct_sched_key'));
   const h=new Headers((opts&&opts.headers)||{});if(k)h.set('x-api-key',k);
-  const o={...(opts||{}),headers:h};
+  // no-store unless the caller says otherwise (Jarvis, H7 LOW): the address is the same whatever the key, so nothing
+  // the browser kept for one key may answer for another (a 401 once replayed in Safari).
+  const o={cache:'no-store',...(opts||{}),headers:h};
   const isGet=!o.method||String(o.method).toUpperCase()==='GET';
   let r=null,err=null;
   try{r=await fetch(url,o)}catch(e){err=e}
