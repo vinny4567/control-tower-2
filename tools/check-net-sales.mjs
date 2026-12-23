@@ -8,6 +8,8 @@
 // order types and the parties; up to 366 nights since fd7273b) and /api/reports/labor (a shift still open is counted up
 // to now, so tonight's figure runs). tools/fixture-sales-detail.json = the accountant fixture (the mini's real v2 shape,
 // made-up numbers) with f621a39's four new sections and its drop list applied. Made-up names only.
+// tools/fixture-sales-detail-real.json = ONE REAL answer from the live mini code (POS-UI 12/22), its two invented party names
+// renamed "Test …" — section 5 holds the screen to the mini's own null reasons and shape.
 //
 //     node tools/check-net-sales.mjs
 //
@@ -247,6 +249,44 @@ ok('(kept layout) the rest of the accountant’s layout is all there: Order type
   ok('⛔ a cell a spreadsheet would run as a formula (a server named “=HYPERLINK(…)”) is made text', ls.some((l) => l.startsWith(`"'=HYPERLINK(""http://x"",""Test Server A"")"`)), ls.filter((l) => /HYPERLINK/.test(l))); }
 { const f = clone(SALES); f.by_server[0].server = 'Test, "Server"\nA'; const r = await run(FIX, { sales: f }); r.w.csv(); const text = r.files.at(-1)?.text || '';
   ok('CSV quoting: a comma, a quote and a line break inside a cell stay in that cell (a server’s name)', text.includes('"Test, ""Server"" A"'), text.split('\r\n').filter((l) => /Test, /.test(l))); }
+
+// ── 5. the mini's OWN answer ───────────────────────────────────────────────────────────────────────────────────────
+// tools/fixture-sales-detail-real.json is one real GET /api/reports/sales-detail answer, made by the live mini code (POS-UI
+// 12/22: a05e989 serving over HTTP, on sales-detail-check's made-up two nights, 11/17–11/18/2026; sha256 52a2ed73… as sent),
+// byte for byte except its two invented party names, renamed "Test …" for this public repo. It carries the mini's REAL null
+// reasons and the real arrangement of its nulls, so the screen is held to what the mini actually sends, not only to the
+// fixture above (whose numbers the detailed pins use).
+const REAL = JSON.parse(readFileSync(new URL('./fixture-sales-detail-real.json', import.meta.url), 'utf8'));
+{ const J = JSON.stringify, RD = REAL.order_types_detail, RT = REAL.order_types_detail_total, N = REAL.nulls;
+  const r = await run(clone(REAL), { range: { from: '2026-11-17', to: '2026-11-18', days: null, label: 'Nov 17–18' } }), bt = tableRows(r.html, 'By order type');
+  ok('(real answer) the mini’s own: report "sales-detail", its five types, and the 25 null reasons it wrote', REAL.report === 'sales-detail' && J(RD.map((t) => t.type)) === J(['Dine-in', 'To-go', 'Catering', 'Private parties', 'Online']) && Object.keys(N).length === 25, Object.keys(N).length);
+  ok('(real answer) the nightly view draws it: By order type, every row and both totals, no error', !r.w.posS.repErr
+    && J(bt.map((x) => x[0])) === J(['Order Type', 'Dine-in', 'To-go', 'Catering', '· on the register', '· website orders', 'Private parties 4 parties', 'Online (Otter)', 'Total — what the register rang', 'Total — everything sold']), bt.map((x) => x[0]));
+  ok('(real answer) Dine-in, To-go and Private parties carry the mini’s seven figures; Catering on the register, the register part’s',
+    J((bt[1] || []).slice(1)) === J(fig(RD[0])) && J((bt[2] || []).slice(1)) === J(fig(RD[1])) && J((bt[6] || []).slice(1)) === J(fig(RD[3])) && J((bt[4] || []).slice(1)) === J(fig(RD[2].register)), [bt[1], bt[2], bt[4], bt[6]]);
+  ok('⛔ (real answer) where the mini has no figure the screen gives the mini’s own reason, word for word — never $0.00',
+    (bt[3] || [])[1] === 'unavailable — ' + N['order_types_detail.2.net_sales_cents'] && (bt[5] || [])[1] === 'unavailable — ' + RD[2].website.reason
+    && (bt[7] || [])[1] === 'unavailable — ' + N['order_types_detail.4.net_sales_cents'] && String((bt[9] || [])[1]).replace(/^— ?/, '') === N['order_types_detail_total.all.net_sales_cents']
+    && ![bt[3], bt[5], bt[7], bt[9]].some((x) => (x || []).some((c) => /\$|^0\.00$/.test(c))), [bt[3], bt[5], bt[7], bt[9]]);
+  ok('(real answer) the register’s total is the mini’s, and the tips not on one of these sales are said',
+    J((bt[8] || []).slice(1, 6)) === J([m(RT.register.net_sales_cents), m(RT.register.tax_cents), m(RT.register.tips_cents), m(RT.register.service_charge_cents), String(RT.register.checks)])
+    && RT.tips_not_on_a_counted_check_cents > 0 && r.text.includes('Tips not on one of these sales: ' + m(RT.tips_not_on_a_counted_check_cents)), bt[8]);
+  ok('(real answer) no “undefined” or “NaN” anywhere on the screen', !/undefined|NaN/.test(r.text), (r.text.match(/.{0,40}(undefined|NaN).{0,40}/) || [])[0]);
+  r.w.csv(); const text = r.files.at(-1)?.text || '', money = [...new Set(r.text.match(/\d{1,3}(?:,\d{3})*\.\d{2}/g) || [])], miss = money.filter((x) => !text.includes(x));
+  ok('(real answer) every amount on the screen is in the CSV (' + money.length + '), and “unavailable” arrives as the mini’s words', money.length >= 20 && !miss.length && text.includes('Online (Otter),unavailable — ' + N['order_types_detail.4.net_sales_cents']), { n: money.length, miss });
+  // the per-party list (kept for the Accountant report) and the accountant's layout, on the same real answer
+  const ph = r.w.parties(clone(REAL)), pr = tableRows(ph, 'Private parties'), pt = textOf(ph);
+  ok('(real answer, kept party list) its four bills: a nameless one “—” with the mini’s reason; a nameless, written-off one says both',
+    /Private parties — 4/.test(pt) && pr.length === 5 && String((pr[1] || [])[1]).replace(/^— ?/, '') === N['parties.rows.0.name']
+    && String((pr[4] || [])[1]).includes(N['parties.rows.3.name']) && /written off \(owner-closed, unpaid\)$/.test((pr[4] || [])[1]), pr.map((x) => x[1]));
+  ok('⛔ (real answer, kept party list) made is each bill’s own total, its deposit shown inside it, never added on — $383.25 with $100.00 of it a deposit; $43.10 paid wholly by deposit',
+    (pr[2] || [])[1] === 'Test Party R' && (pr[2] || [])[5] === '383.25' && (pr[2] || [])[6] === '100.00' && (pr[3] || [])[1] === 'Test Shower S' && (pr[3] || [])[5] === '43.10' && (pr[3] || [])[6] === '43.10'
+    && !pt.includes('483.25') && !pt.includes('86.20'), [pr[2], pr[3]]);
+  ok('(real answer, kept party list) the mini’s rule and its two “not tied to a register bill yet” notes are said as sent',
+    pt.includes(REAL.parties.rule) && pt.includes('Deposits paid online: ' + REAL.parties.online_deposit) && pt.includes('Bookings: ' + REAL.parties.booking_ref), pt.slice(-400));
+  const at = textOf(r.w.acct(clone(REAL))), an = textOf(r.w.acct(clone(REAL), { netSales: true }));
+  ok('(real answer) the accountant’s layout draws it too — no “undefined” or “NaN”, its Net Sales the mini’s', !/undefined|NaN/.test(at + an) && an.includes('Net Sales ' + m(REAL.sales.net_sales_cents)) && at.length > 500,
+    (at + an).match(/.{0,40}(undefined|NaN).{0,40}/)?.[0]); }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall net-sales checks passed');
 process.exit(bad ? 1 : 0);
