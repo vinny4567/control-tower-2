@@ -3,7 +3,8 @@
 // Online Orders and no Busy buttons: both came off the owner's Dashboard on 7/8 (44527e5, 626b172) while the CT stayed
 // on the iPads. They come back IN HOST MODE ONLY, as the CT draws them; the owner's Dashboard stays as he trimmed it.
 // Jarvis's conditions on the orders key: in a header only, never ?key= in any address; kept nowhere new (only the
-// existing prompt's ct_orders_key); host mode keeps dropping the Email and back-office keys; nothing prompts by itself.
+// existing ct_orders_key, now stored only by the key form's saveOrdersKey); host mode keeps dropping the Email and
+// back-office keys; nothing asks for the key by itself.
 //
 //     node tools/check-host-online.mjs
 //
@@ -79,7 +80,8 @@ ok('the Busy button carries the ring when the level is Busy, and the other two d
 const dropped = (() => { try { return eval(P.drop.replace('const HOST_DROP_KEYS=', '').replace(/;\s*$/, '')); } catch (e) { return null; } })();
 ok('⛔ host mode still drops the Email and back-office keys (and their cached inbox lists), and only those',
   JSON.stringify(dropped) === JSON.stringify(['ct_mail_key', 'ct_office_key', 'ct_mail_snap', 'ct_mail_labels']), dropped);
-ok('⛔ the orders key is kept nowhere new: setOrdersKey\'s prompt is the only place that stores ct_orders_key', (src.match(/setItem\(\s*'ct_orders_key'/g) || []).length === 1 && /function setOrdersKey\(\)\{const k=prompt\('[^']*'\);if\(k&&k\.trim\(\)\)\{localStorage\.setItem\('ct_orders_key',k\.trim\(\)\)/.test(src));
+ok('⛔ the orders key is kept nowhere new: one setItem(\'ct_orders_key\') in the page, in saveOrdersKey, only after /orders said yes',
+  (src.match(/setItem\(\s*'ct_orders_key'/g) || []).length === 1 && /const res=await checkOrdersKey\(v\);\s*if\(res!=='connected'\)return res;\s*try\{localStorage\.setItem\('ct_orders_key',v\)\}/.test(brace('async function saveOrdersKey(raw){')));
 // the real Busy block (busyRing, renderBusy, busyNote, busyNotSent, setBusy) on a device with a made-up key or none
 const BUSY_AT = src.indexOf("let busyLevel = localStorage.getItem('ct_busy')||'normal';");
 const SB_AT = src.indexOf('function setBusy(level){');
@@ -163,6 +165,56 @@ for (const [what, answer] of [['a 401 (a wrong key)', () => ({ ok: false, status
   ok('⛔ a 2xx answer: the ring moves to Really Busy and ct_busy is saved, only after the answer (at the send it was still Normal and unsaved)',
     r === true && D.level() === 'really' && D.store.ct_busy === 'really' && JSON.stringify(D.ring()) === '["really"]' && D.sent[1].levelThen === 'normal' && D.sent[1].savedThen === undefined, { ...looks(D), atSend: D.sent[1] });
   ok('…and the "' + NOTE + '" from the tap before goes away at once', JSON.stringify(D.mins()) === BACK, D.mins());
+}
+
+// ── 8. the orders key goes in through a real box (Jarvis 12/24): iPad Safari silently drops a paste into prompt() ──
+// Nothing about the key is shown (no length, none of its characters); Save asks /orders once and keeps the key only on yes.
+const SK = { check: brace('async function checkOrdersKey(k){'), save: brace('async function saveOrdersKey(raw){'), form: brace('function ordersKeyFormHTML(){'),
+  set: brace('function setOrdersKey(){'), norm: brace('function ctNormKey(k){'), say: brace('const ORDERS_KEY_SAY={') };
+ok('(checkOrdersKey, saveOrdersKey, ORDERS_KEY_SAY, ordersKeyFormHTML, setOrdersKey and ctNormKey are where this check expects them)', Object.values(SK).every(Boolean), Object.keys(SK).filter((k) => !SK[k]));
+ok('⛔ setOrdersKey opens a real box (#orders-key-in): no prompt() in it', !!SK.set && !/prompt\(/.test(SK.set) && /getElementById\('orders-key-in'\)/.test(SK.set) && /id="orders-key-in"/.test(SK.form));
+const OLD = 'old-Made-Up-Orders-Key', NEW = 'Made-Up_Orders.Key-31';
+function keyDevice({ store = {}, answer = () => ({ ok: true, status: 200 }) } = {}) {
+  const sent = []; let loads = 0;
+  const fetch = (url, opts = {}) => { const h = new Headers(opts.headers || {}); sent.push({ url: String(url), tok: h.get('x-orders-token') }); const a = answer(h.get('x-orders-token')); return a instanceof Error ? Promise.reject(a) : Promise.resolve(a); };
+  const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const api = new Function('fetch', 'localStorage', 'Headers', 'loaded',
+    P.ordersApi + "\nlet liveOrders='nokey';function loadLiveOrders(){loaded()}\n" + SK.say + ';\n' + [P.esc, P.ascii, P.okey, P.refused, SK.norm, SK.check, SK.save, SK.form].join('\n') +
+    '\nreturn { saveOrdersKey, ordersKeyFormHTML, SAY: ORDERS_KEY_SAY, live: () => liveOrders };')(fetch, ls, Headers, () => { loads++; });
+  return { ...api, sent, store, loads: () => loads };
+}
+{
+  const D = keyDevice({ store: {} });
+  const r = await D.saveOrdersKey('  ' + NEW.replace('-', '–') + '\n');   // pasted with spaces, a newline and an iPhone en dash
+  ok('⛔ a key that works: "Connected"; one /orders call, the key in its header (cleaned of spaces and the iPhone dash), none in the address',
+    r === 'connected' && D.sent.length === 1 && D.sent[0].tok === NEW && /\/orders$/.test(D.sent[0].url) && !D.sent[0].url.includes(NEW), { r, sent: D.sent });
+  ok('…and only then it is saved, cleaned, and the orders card loads with it', D.store.ct_orders_key === NEW && D.live() === null && D.loads() === 1, { saved: D.store.ct_orders_key === NEW, live: D.live(), loads: D.loads() });
+}
+for (const [what, answer, code] of [['a 401', () => ({ ok: false, status: 401 }), 'refused'], ['no network', () => new TypeError('Failed to fetch'), 'unreachable'], ['the server down (503)', () => ({ ok: false, status: 503 }), 'unreachable']]) {
+  const D = keyDevice({ store: { ct_orders_key: OLD }, answer });
+  const r = await D.saveOrdersKey(NEW);
+  ok('⛔ ' + what + ': "' + (code === 'refused' ? 'Key refused' : 'Couldn’t reach') + '", and the key already saved here stays', r === code && D.sent.length === 1 && D.sent[0].tok === NEW && D.store.ct_orders_key === OLD && D.loads() === 0, { r, sent: D.sent.length, checked: D.sent[0] && D.sent[0].tok === NEW, kept: D.store.ct_orders_key === OLD });
+}
+{
+  // the server takes only the key already saved here: a mistyped new one must be checked itself, refused, and not saved
+  const D = keyDevice({ store: { ct_orders_key: OLD }, answer: (tok) => (tok === OLD ? { ok: true, status: 200 } : { ok: false, status: 401 }) });
+  const r = await D.saveOrdersKey('Made-Up-Typo');
+  ok('⛔ the PASTED key is the one checked: with a working key saved, a wrong new one is "Key refused" and never replaces it', r === 'refused' && D.sent.length === 1 && D.sent[0].tok === 'Made-Up-Typo' && D.store.ct_orders_key === OLD, { r, checked: D.sent.map((x) => x.tok === 'Made-Up-Typo'), kept: D.store.ct_orders_key === OLD });
+}
+for (const [what, raw, code] of [['an empty box', '   \n', 'empty'], ['a character a header cannot carry (an iPhone “…”)', 'Made…Up-Key', 'badchar']]) {
+  const D = keyDevice({ store: { ct_orders_key: OLD } });
+  const r = await D.saveOrdersKey(raw);
+  ok('⛔ ' + what + ': nothing is sent and nothing changes (' + code + ')', r === code && D.sent.length === 0 && D.store.ct_orders_key === OLD, { r, sent: D.sent.length });
+}
+{
+  const D = keyDevice({ store: { ct_orders_key: NEW } });
+  const html = D.ordersKeyFormHTML();
+  ok('⛔ the box is masked and never filled with the saved key; it says only that a key is saved', /id="orders-key-in" type="text"[^>]*autocomplete="off"[^>]*-webkit-text-security:disc/.test(html) && !/value=/.test(html) && !html.includes(NEW) && /A key is saved here already/.test(html), html.slice(0, 200));
+  const E = keyDevice({ store: {} });
+  ok('…and with none saved, says so', /No key is saved here yet/.test(E.ordersKeyFormHTML()));
+  const said = Object.values(D.SAY).map((x) => x[1]);
+  ok('⛔ no message gives the key, its length or any number (Connected / Key refused / Couldn’t reach / …)', said.length === 6 && said.every((t) => !/\d/.test(t) && !t.includes(NEW)) &&
+    /^Connected/.test(D.SAY.connected[1]) && /^Key refused/.test(D.SAY.refused[1]), said);
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');

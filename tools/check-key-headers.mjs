@@ -275,6 +275,14 @@ console.log('\nE. the Watch Tower token goes as x-orders-token: Online tab comma
     const g = R.rec[0] || {};
     ok('live orders: exactly /orders, token as x-orders-token, and the answer read without a hitch', !r.err && !logged.length && g.u === BASE + '/orders' && hdr(g.o, 'x-orders-token') === 'K-orders', { err: r.err, logged, url: g.u });
   }
+  const CK = brace('async function checkOrdersKey(k){');
+  ok('(checkOrdersKey is where this check expects it)', !!CK);
+  if (CK) {
+    const R = recorder();
+    const r = await run(() => new Function('ORDERS_API', 'fetch', CK + '\nreturn checkOrdersKey;')(BASE + '/orders', R.f)('K-new'));
+    const g = R.rec[0] || {};
+    ok('the orders-key check: exactly /orders, the pasted key as x-orders-token', !r.err && r.v === 'connected' && g.u === BASE + '/orders' && hdr(g.o, 'x-orders-token') === 'K-new', { err: r.err, v: r.v, url: g.u });
+  }
   if (SB) {
     const R = recorder();
     const r = await run(() => new Function('ordersKey', 'BUSY_API', 'fetch', 'localStorage', 'renderBusy', 'busyNote', 'busyNotSent', 'clearTimeout', 'let busyLevel=0, busyNoteTimer=null;\n' + SB + '\nreturn setBusy;')(key, BASE + '/busy/set', R.f, { setItem() {} }, () => {}, () => {}, () => { throw new Error('the level was not taken'); }, () => {})(2));
@@ -301,7 +309,7 @@ console.log('\nF. nowhere on the page does an address to our backend carry a key
   const at = (name) => [...code.matchAll(new RegExp("'" + name + "'", 'g'))].map((m) => fnOf(m.index));
   const mailAt = at('x-mail-token'), ordAt = at('x-orders-token');
   ok('x-mail-token is attached in exactly two places: mailFetch and the floor-plan reader', mailAt.length === 2 && mailAt.includes('mailFetch') && mailAt.includes('wedPdfVision'), mailAt);
-  ok('x-orders-token in exactly four: the Online tab commands, its list, live orders and the busy level', ordAt.length === 4 && ['pushCmd', 'refreshCmdConsole', 'loadLiveOrders', 'setBusy'].every((f) => ordAt.includes(f)), ordAt);
+  ok('x-orders-token in exactly five: the Online tab commands, its list, live orders, the busy level and the orders-key check (12/24)', ordAt.length === 5 && ['pushCmd', 'refreshCmdConsole', 'loadLiveOrders', 'setBusy', 'checkOrdersKey'].every((f) => ordAt.includes(f)), ordAt);
   const schedWithToken = [...code.matchAll(/\b(GMAIL_TOKEN_ENDPOINT|WED_FEED|WED_TS_FEED|TIPS_LOG_URL|EVENTS_TIPS_URL|EVENTS_HOURS_URL)\b[^;\n]*/g)].map((m) => m[0]).filter((u) => /x-(mail|orders)-token/.test(u));
   ok('⛔ no request to the scheduler carries our backend\'s tokens', schedWithToken.length === 0, schedWithToken.map((u) => u.slice(0, 120)));
 }

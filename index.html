@@ -22308,7 +22308,72 @@ let liveOrdersAt=null;
 let ordersSnapshot=(()=>{try{return JSON.parse(localStorage.getItem('ct_orders_snapshot')||'null')}catch(e){return null}})();
 function ordersKey(){return ctAsciiKey(localStorage.getItem('ct_orders_key'))}   // printable ASCII or no key (see mailKey)
 function ordersKeyRefused(){const raw=localStorage.getItem('ct_orders_key')||'';return !!raw&&!ctAsciiKey(raw)}   // a key IS saved but can't go in a header: Online Orders says so (see mailKeyRefused)
-function setOrdersKey(){const k=prompt('Paste the Orders access key (same value as ORDERS_TOKEN in Render):');if(k&&k.trim()){localStorage.setItem('ct_orders_key',k.trim());liveOrders=null;loadLiveOrders();}}
+// The orders key goes in through a real box, never prompt(): iPad Safari silently drops a paste into prompt() and hands
+// back what was there (brain feedback_ios_prompt_paste; the 10/22 key rotation; control-tower a697361). Nothing about the
+// key is ever shown (Jarvis 12/24): the box is masked and never filled with the saved key, and no message gives its
+// length or any of its characters. Save asks /orders once with the pasted key and keeps it only if the answer is yes
+// ("Connected"). A 401 is "Key refused" and no answer is "Couldn't reach"; either way a key already saved here stays.
+// saveOrdersKey is the only place that stores ct_orders_key.
+async function checkOrdersKey(k){
+  try{
+    const r=await fetch(ORDERS_API,{headers:{'x-orders-token':k}});   // the token in its header (see mailFetch)
+    return r.ok?'connected':r.status===401?'refused':'unreachable';
+  }catch(e){return 'unreachable'}
+}
+async function saveOrdersKey(raw){
+  const v=ctNormKey(raw);
+  if(!v)return 'empty';
+  if(!ctAsciiKey(v))return 'badchar';
+  const res=await checkOrdersKey(v);
+  if(res!=='connected')return res;
+  try{localStorage.setItem('ct_orders_key',v)}catch(e){return 'nostore'}
+  liveOrders=null;loadLiveOrders();
+  return 'connected';
+}
+const ORDERS_KEY_SAY={
+  connected:['#22c55e','Connected. Online orders will show here.'],
+  refused:['#ef4444','Key refused: that is not the orders key. Nothing was changed.'],
+  unreachable:['#f59e0b','Couldn’t reach the orders server, so nothing was saved. Try again in a minute.'],
+  empty:['#f59e0b','Paste the key first.'],
+  badchar:['#ef4444','That key has a character that can’t be sent (like an iPhone “…” or an accented letter). Copy it again and paste it.'],
+  nostore:['#ef4444','This device would not keep it (private browsing?). Nothing was changed.'],
+};
+function ordersKeyFormHTML(){
+  const saved=!!(ordersKey()||ordersKeyRefused());
+  const btn='padding:9px 18px;border-radius:8px;font-size:14px;cursor:pointer;font-family:inherit;';
+  return '<div role="dialog" aria-modal="true" aria-labelledby="orders-key-title" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;max-width:460px;width:100%;padding:20px;margin:auto">'
+    +'<div id="orders-key-title" style="font-size:17px;font-weight:800;margin-bottom:4px">Online orders key</div>'
+    +'<div style="font-size:12px;color:var(--text-muted);line-height:1.45;margin-bottom:12px">Paste the orders key (ORDERS_TOKEN in Render, jarvis-voice). It stays on this device. '
+    +(saved?'A key is saved here already; a new one replaces it only if it works.':'No key is saved here yet.')+'</div>'
+    +'<input id="orders-key-in" type="text" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Orders key" placeholder="paste the key" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:14px/1.3 ui-monospace,Menlo,monospace;-webkit-text-security:disc">'
+    +'<div id="orders-key-say" role="status" aria-live="polite" style="font-size:13px;font-weight:700;min-height:1.3em;margin:8px 0 2px"></div>'
+    +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">'
+    +'<button data-a="no" style="'+btn+'border:1px solid var(--border);background:var(--surface2);color:var(--text);font-weight:600">Close</button>'
+    +'<button data-a="yes" style="'+btn+'border:1px solid var(--accent);background:var(--accent);color:#fff;font-weight:700">Save</button>'
+    +'</div></div>';
+}
+function setOrdersKey(){
+  if(document.getElementById('orders-key-form'))return;
+  const wrap=document.createElement('div');wrap.id='orders-key-form';
+  wrap.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.5);display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow:auto';
+  wrap.innerHTML=ordersKeyFormHTML();
+  document.body.appendChild(wrap);
+  const inp=document.getElementById('orders-key-in'),say=document.getElementById('orders-key-say'),save=wrap.querySelector('button[data-a="yes"]');
+  const onKey=(e)=>{if(e.key==='Escape')close()};
+  const close=()=>{wrap.remove();document.removeEventListener('keydown',onKey)};
+  document.addEventListener('keydown',onKey);
+  const go=async()=>{
+    if(save.disabled)return;
+    save.disabled=true;say.style.color='var(--text-muted)';say.textContent='Checking…';
+    const res=await saveOrdersKey(inp.value);
+    const [c,t]=ORDERS_KEY_SAY[res]||ORDERS_KEY_SAY.unreachable;
+    say.style.color=c;say.textContent=t;save.disabled=false;
+    if(res==='connected'){inp.value='';setTimeout(close,1500)}
+  };
+  wrap.addEventListener('click',(e)=>{const b=e.target.closest('button[data-a]');if(!b){if(e.target===wrap)close();return}if(b.dataset.a==='yes')go();else close()});
+  inp.addEventListener('keydown',(e)=>{if(e.key==='Enter')go()});
+  inp.focus();
+}
 function saveOrdersSnapshot(orders){ordersSnapshot={orders,savedAt:Date.now()};try{localStorage.setItem('ct_orders_snapshot',JSON.stringify(ordersSnapshot))}catch(e){}}
 function snapshotFresh(){return ordersSnapshot&&Array.isArray(ordersSnapshot.orders)&&ordersSnapshot.orders.length&&(Date.now()-ordersSnapshot.savedAt)<ORDERS_HOLD_MS;}
 async function loadLiveOrders(){
