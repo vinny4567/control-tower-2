@@ -23273,7 +23273,9 @@ let draft=[];
 // between "the Watch Tower is broken" and "this iPad hasn't been set up yet" — say which.
 // The event-tool iframes are on order.angeliscatering.com, a different origin with its
 // own localStorage, so they can't see the key this device already has. Hand it over.
-function ctNotesKey(f){try{f.contentWindow.postMessage({ctKvKey:localStorage.getItem('ct_kv_key')||''},'https://order.angeliscatering.com')}catch(e){}}
+// A3 (host-key design, Jarvis 12/23): a signed-in person with no sync key hands over THEIR OWN token (ctUserToken), as
+// the order pages' hand-off does; the server lets it open the notepads when the Weddings tab is ticked for them.
+function ctNotesKey(f){let k='',u='';try{k=localStorage.getItem('ct_kv_key')||''}catch(e){}if(!k)u=wtUserTok();try{f.contentWindow.postMessage({ctKvKey:k,ctUserToken:u},'https://order.angeliscatering.com')}catch(e){}}
 // A missing sync key used to be visible only inside Settings, so a device could sit there
 // for weeks saving to itself while everyone assumed it was syncing. Say it on every screen.
 function ctSyncBadge(){const b=document.getElementById('ct-nosync');

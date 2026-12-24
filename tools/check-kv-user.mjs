@@ -109,5 +109,23 @@ ok('the Xmas tab does not say "needs the sync key" to a person', /if\(!xmKey\(\)
   ok('⛔ …without the orders power, nothing', run({ wt_role: 'user', wt_user_token: 'user-token-test' }, { perms: ['schedule'] }).ctUserToken === '');
   ok('the sync key still goes as before (and no token beside it)', JSON.stringify(run({ ct_kv_key: 'sync-key-test' }, null)) === '{"ctKvKey":"sync-key-test","ctUserToken":""}');
 }
+// the notepads' hand-off (A3, host-key design 12/23), run: ctNotesKey posts the sync key, or a signed-in person's own token
+{
+  const line = (SRC.match(/^function ctNotesKey\(f\)\{.*$/m) || [''])[0];
+  ok('ctNotesKey is where this test cuts it', line.length > 40);
+  const run = (ls) => {
+    const sent = [];
+    const f = { contentWindow: { postMessage: (m, o) => sent.push([m, o]) } };
+    const localStorage = { getItem: (k) => (k in ls ? ls[k] : null) };
+    try { new Function('localStorage', 'wtUserTok', line + '\nreturn ctNotesKey;')(localStorage, () => (ls.wt_role === 'user' ? ls.wt_user_token || '' : ''))(f); } catch (e) { return [[{ threw: e.message }]]; }
+    return sent;
+  };
+  let s = run({ wt_role: 'user', wt_user_token: 'user-token-test' });
+  ok('A3: a signed-in person with no sync key hands the notepad THEIR OWN token, only to the order site', s.length === 1 && JSON.stringify(s[0][0]) === '{"ctKvKey":"","ctUserToken":"user-token-test"}' && s[0][1] === 'https://order.angeliscatering.com', s);
+  s = run({ ct_kv_key: 'sync-key-test', wt_role: 'user', wt_user_token: 'user-token-test' });
+  ok('…a device that holds the sync key hands that, and no token beside it', s.length === 1 && JSON.stringify(s[0][0]) === '{"ctKvKey":"sync-key-test","ctUserToken":""}', s);
+  s = run({ wt_role: 'owner', wt_user_token: 'user-token-test' });
+  ok('⛔ not signed in as a person (an owner or host device) → no token', s.length === 1 && s[0][0].ctUserToken === '', s);
+}
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);
