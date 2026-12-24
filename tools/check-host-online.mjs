@@ -36,6 +36,8 @@ function dashboard({ host, orders = 'nokey', level = 'normal', store = {} }) {
     "const cfg={panels:[{id:4,url:'https://order.example.test/catering-internal.html'}]};let liveOrders=null;let busyLevel='normal';" +
     "function startDashboardClock(){}function agendaEnsure(){}function setOrdersKey(){prompt('x')}" +
     "function readyCardHTML(){return '<div id=\"rq-card\">RQ</div>'}function agendaCardHTML(){return '<div id=\"ag-card\">AG</div>'}\n" +
+    // the feed counts as running here: what the card says when it isn't is tools/check-orders-stale.mjs
+    "function ordersStale(){return false}function ordersStaleHTML(){return ''}\n" +
     [P.esc, P.ascii, P.okey, P.refused, P.ring, P.list, P.dashCard, P.host, P.dash].join('\n') +
     '\nreturn (o,l)=>{liveOrders=o;busyLevel=l;return dashboardHTML()};');
   const run = f(host, ls, () => { prompts++; return null; }, () => 0, { error() {} });
@@ -117,7 +119,7 @@ const store = { ct_orders_key: KEY };
 const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
 const K = new Function('fetch', 'localStorage', 'document', 'console', 'Headers',
   P.ordersApi + "\nconst ORDERS_HOLD_MS=180000;let liveOrders=null,liveOrdersAt=null,ordersSnapshot=null;" +
-  'function snapshotFresh(){return false}function saveOrdersSnapshot(){}\n' + [P.esc, P.ascii, P.okey, P.refused, P.list, P.load].join('\n') +
+  'function snapshotFresh(){return false}function saveOrdersSnapshot(){}function noteOrdersFeed(){}function ordersUnreached(){}function ordersBadge(){return \'\'}\n' + [P.esc, P.ascii, P.okey, P.refused, P.list, P.load].join('\n') +
   '\nreturn {loadLiveOrders};')(fake, ls, { getElementById: () => null }, { error() {} }, Headers);
 const D1 = busyDevice({ store: { ct_orders_key: KEY } });
 await D1.setBusy('really');

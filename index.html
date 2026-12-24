@@ -22392,6 +22392,67 @@ function setOrdersKey(){
 }
 function saveOrdersSnapshot(orders){ordersSnapshot={orders,savedAt:Date.now()};try{localStorage.setItem('ct_orders_snapshot',JSON.stringify(ordersSnapshot))}catch(e){}}
 function snapshotFresh(){return ordersSnapshot&&Array.isArray(ordersSnapshot.orders)&&ordersSnapshot.orders.length&&(Date.now()-ordersSnapshot.savedAt)<ORDERS_HOLD_MS;}
+// ---- Is the orders feed running? (Jarvis 12/24) ----
+// The reader on the Otter Order Manager tab pushes every 15 s, empty or not, and every push stamps updatedAt. So no push
+// for 2 minutes means the reader isn't running, and "No active orders right now" reads as a quiet night: for 28 h on
+// 12/23–24 the feed was dead and both Online Orders cards said exactly that. Now the card says the feed is down.
+// - ordersFeedAt: the newest push this device has seen (the server's updatedAt), kept on the device, so a backend restart
+//   (updatedAt null until the reader re-pushes, ~15 s) raises no false alarm and a reload remembers it.
+// - Never seen a push and updatedAt null (every host iPad on 12/24): down at once, "since this device started watching"
+//   (ordersWatchSince, kept too). Never "No active orders", never a blank time.
+// - The server can't be reached (no answer, or a 5xx): the same 2 minutes, then "Can't reach the online orders server".
+// - Orders still on the card while stale (the snapshot held across a blip, or the server's last list) are labelled "Last
+//   known orders, from 4:12 PM", so they never look current.
+// - Back from sleep, the card is judged by the clock as it stood when the device went to sleep, until its first check
+//   after waking comes back (ordersClockStop, for at most 20 s): no flash of "down, 30 min ago" before that check returns.
+// - Clock-proof without the response's Date header (it can't be read across origins): a push counts only when its updatedAt
+//   is later than any this device has seen (ordersFeedStamp, kept too; ISO times in UTC sort as text), and it is dated by the server's stamp held between the last
+//   check that reached the server and now. A server clock running ahead can't keep the card quiet (a repeated stamp is no
+//   push), and a clock behind, or a wrong clock on the iPad, can't keep it alarmed past the next push.
+// updatedAt is only ever turned into a number here: nothing the server sends reaches the page through this.
+const ORDERS_STALE_MS=120000;
+const ordersStored=k=>{try{return Number(localStorage.getItem(k))||null}catch(e){return null}};
+let ordersFeedAt=ordersStored('ct_orders_feed_at'),ordersFeedStamp=(()=>{try{return localStorage.getItem('ct_orders_feed_stamp')||''}catch(e){return ''}})(),ordersOkAt=0,
+  ordersWatchSince=ordersStored('ct_orders_watch_since'),ordersReachOk=true,ordersClockStop=null,ordersWokeAt=0;
+try{document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!ordersClockStop)ordersClockStop=Date.now()}else ordersWokeAt=Date.now()})}catch(e){}
+function ordersNow(){return ordersClockStop&&Date.now()-ordersWokeAt<20000?ordersClockStop:Date.now()}
+// a check came back: reached the server or not, and the push time it reports (an ISO string from jarvis-voice, else none)
+function noteOrdersFeed(reached,updatedAt){
+  const now=Date.now();
+  ordersReachOk=reached;
+  if(!document.hidden)ordersClockStop=null;
+  if(reached&&typeof updatedAt==='string'&&/^\d{4}-\d\d-\d\dT/.test(updatedAt)&&updatedAt>ordersFeedStamp){
+    // a push later than any this device has seen (an older stamp is another copy of the server, mid-deploy, not a push):
+    // made after the last check that reached the server (if any), and by now
+    const t=Math.min(now,Math.max(Date.parse(updatedAt)||0,ordersOkAt));
+    ordersFeedStamp=updatedAt;try{localStorage.setItem('ct_orders_feed_stamp',updatedAt)}catch(e){}
+    if(t>0&&!(ordersFeedAt>=t)){ordersFeedAt=t;try{localStorage.setItem('ct_orders_feed_at',String(t))}catch(e){}}
+  }
+  if(reached)ordersOkAt=now;
+  if(!ordersFeedAt&&!ordersWatchSince){ordersWatchSince=Date.now();try{localStorage.setItem('ct_orders_watch_since',String(ordersWatchSince))}catch(e){}}
+}
+// no answer (or a 5xx): if nothing is showing, the last-known orders if they're fresh (as before), else an empty list
+// rather than "Loading orders…" forever, so the card can say it can't reach the server
+function ordersUnreached(){
+  noteOrdersFeed(false);
+  if(liveOrders===null||(Array.isArray(liveOrders)&&!liveOrders.length))liveOrders=snapshotFresh()?ordersSnapshot.orders:(Array.isArray(liveOrders)?liveOrders:[]);
+}
+function ordersStale(){return !ordersFeedAt||ordersNow()-ordersFeedAt>=ORDERS_STALE_MS}
+function ordersBadge(){return Array.isArray(liveOrders)?(ordersStale()?'⚠ not updating':liveOrders.length+' active'):''}
+function ordersWhen(t){
+  const d=new Date(t),now=ordersNow();let h=d.getHours();const ap=h<12?'AM':'PM';h=h%12||12;
+  const day=d.toDateString()===new Date(now).toDateString()?'':(d.getMonth()+1)+'/'+d.getDate()+' ';
+  const m=Math.max(0,Math.floor((now-t)/60000));
+  return day+h+':'+String(d.getMinutes()).padStart(2,'0')+' '+ap+' ('+(m<1?'under a minute ago':m<60?m+' min ago':m<2880?Math.floor(m/60)+' h ago':Math.floor(m/1440)+' days ago')+')';
+}
+function ordersStaleHTML(hasOrders){
+  const since=ordersFeedAt?'no update from Otter since '+ordersWhen(ordersFeedAt)
+    :'no update from Otter since this device started watching'+(ordersWatchSince?' at '+ordersWhen(ordersWatchSince):'');
+  const what=ordersReachOk?'<b style="color:#ef4444">⚠ Online orders feed is down:</b> '+since+'.<br>New online orders won’t show here. Check Otter directly. The Otter tab on the always-on Mac may be closed or signed out.'
+    :'<b style="color:#ef4444">⚠ Can’t reach the online orders server:</b> '+since+'.<br>New online orders won’t show here until it’s back. Check Otter directly.';
+  return '<div class="co-empty" style="padding:16px;text-align:left;line-height:1.5;font-size:14px;color:var(--text)">'+what+'</div>'
+    +(hasOrders?'<div style="padding:0 16px 6px;font-size:13px;font-weight:700;color:var(--text-muted)">Last known orders, from '+(ordersFeedAt?ordersWhen(ordersFeedAt):'an unknown time')+':</div>':'');
+}
 async function loadLiveOrders(){
   if(!ordersKey()){liveOrders='nokey';const el=document.getElementById('live-orders-list');if(el)el.innerHTML=liveOrdersHTML();return;}
   try{
@@ -22400,26 +22461,29 @@ async function loadLiveOrders(){
     else if(r.ok){
       const d=await r.json();
       const orders=Array.isArray(d.orders)?d.orders:[];
+      noteOrdersFeed(true,d.updatedAt);                                                                 // what the feed last sent, and when (see ORDERS_STALE_MS)
       if(d.updatedAt){ liveOrders=orders; liveOrdersAt=d.updatedAt; saveOrdersSnapshot(orders); }       // fresh data — trust it + cache it
       else if(snapshotFresh()){ liveOrders=ordersSnapshot.orders; }                                     // backend just restarted, reader hasn't re-pushed yet — hold last known
       else { liveOrders=orders; liveOrdersAt=null; }                                                    // genuinely nothing (or snapshot too old)
     }
+    else ordersUnreached();                                                                             // a 5xx (Render mid-deploy): no word on the feed
     const el=document.getElementById('live-orders-list');if(el)el.innerHTML=liveOrdersHTML();
-    const b=document.getElementById('live-orders-badge');if(b)b.textContent=Array.isArray(liveOrders)?(liveOrders.length+' active'):'';
+    const b=document.getElementById('live-orders-badge');if(b)b.textContent=ordersBadge();
   }catch(e){
     console.error('live orders',e);
-    // backend/network blip — if nothing is showing, fall back to the last-known orders so the card doesn't go blank
-    if((liveOrders===null||(Array.isArray(liveOrders)&&!liveOrders.length))&&snapshotFresh()){
-      liveOrders=ordersSnapshot.orders;
-      const el=document.getElementById('live-orders-list');if(el)el.innerHTML=liveOrdersHTML();
-    }
+    // backend/network blip — if nothing is showing, fall back to the last-known orders so the card doesn't go blank;
+    // after 2 min with no word it says it can't reach the server, and labels what it still shows (ordersUnreached)
+    ordersUnreached();
+    const el=document.getElementById('live-orders-list');if(el)el.innerHTML=liveOrdersHTML();
+    const b=document.getElementById('live-orders-badge');if(b)b.textContent=ordersBadge();
   }
 }
 function liveOrdersHTML(){
   if(liveOrders==='nokey')return ordersKeyRefused()?'<div class="co-empty">The orders key saved on this device has a character that can’t be sent (like an iPhone “…” or an accented letter), so it was not sent — <a href="#" onclick="setOrdersKey();return false" style="color:var(--accent);font-weight:700">re-enter key</a>, typed plainly</div>':'<div class="co-empty">Not connected — <a href="#" onclick="setOrdersKey();return false" style="color:var(--accent);font-weight:700">connect the orders feed</a></div>';
   if(liveOrders==='badkey')return '<div class="co-empty">Access key rejected — <a href="#" onclick="setOrdersKey();return false" style="color:var(--accent);font-weight:700">re-enter key</a></div>';
   if(liveOrders===null)return '<div class="co-empty">Loading orders…</div>';
-  if(liveOrders.length===0)return '<div class="co-empty">No active orders right now.</div>';
+  const stale=ordersStale();                                    // the feed hasn't pushed for 2 min (see ORDERS_STALE_MS)
+  if(liveOrders.length===0)return stale?ordersStaleHTML(false):'<div class="co-empty">No active orders right now.</div>';
   const rows=liveOrders.map(o=>{
     const name=esc(o.name||'');const items=esc(o.items||'');
     const eta=esc(o.eta||'');const ful=esc(o.fulfillment||'');const tag=[ful,eta].filter(Boolean).join(' · ');
@@ -22431,7 +22495,7 @@ function liveOrdersHTML(){
         <div style="color:var(--text-dim);font-size:17px;margin-top:4px;line-height:1.4;white-space:pre-wrap">${items||'—'}</div>
       </div>`;
   }).join('');
-  return `<div class="co-list">${rows}</div>`;
+  return (stale?ordersStaleHTML(true):'')+`<div class="co-list">${rows}</div>`;
 }
 // --- Busy buttons: tap on iPad → backend command → reader executor sets Otter prep times ---
 let busyLevel = localStorage.getItem('ct_busy')||'normal';

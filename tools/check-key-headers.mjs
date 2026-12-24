@@ -132,7 +132,7 @@ console.log('\nA2. a saved key that can\'t go in a header reads as NO key: the t
     put('ctmail-Ab3…'); }   // what the checks below were given
   const R2 = recorder(), logged = [];
   const L = new Function('ORDERS_API', 'localStorage', 'fetch', 'console',
-    "let liveOrders=null, liveOrdersAt=null, ordersSnapshot=null; const saveOrdersSnapshot=()=>{}, snapshotFresh=()=>false, liveOrdersHTML=()=>'', document={getElementById:()=>null};\n" +
+    "let liveOrders=null, liveOrdersAt=null, ordersSnapshot=null; const saveOrdersSnapshot=()=>{}, snapshotFresh=()=>false, liveOrdersHTML=()=>'', document={getElementById:()=>null}, noteOrdersFeed=()=>{}, ordersUnreached=()=>{}, ordersBadge=()=>'';\n" +
     AK + '\n' + OK + '\n' + LL + '\nreturn { load: loadLiveOrders, state: () => liveOrders };')(BASE + '/orders', ls, R2.f, { error: (...a) => logged.push(a.map(String).join(' ')) });
   const r2 = await run(() => L.load());
   ok('⭐ live orders with a "…" token saved: shown as not connected (the "set key" link), no request, no error', !r2.err && L.state() === 'nokey' && R2.rec.length === 0 && !logged.length,
@@ -270,7 +270,7 @@ console.log('\nE. the Watch Tower token goes as x-orders-token: Online tab comma
     const R = recorder({ json: async () => ({ orders: [], updatedAt: '2026-12-23T12:00:00Z' }) });
     const logged = [];
     const r = await run(() => new Function('ordersKey', 'ORDERS_API', 'fetch', 'console',
-      "let liveOrders=null, liveOrdersAt=null, ordersSnapshot=null; const saveOrdersSnapshot=()=>{}, snapshotFresh=()=>false, liveOrdersHTML=()=>'', document={getElementById:()=>null};\n" +
+      "let liveOrders=null, liveOrdersAt=null, ordersSnapshot=null; const saveOrdersSnapshot=()=>{}, snapshotFresh=()=>false, liveOrdersHTML=()=>'', document={getElementById:()=>null}, noteOrdersFeed=()=>{}, ordersUnreached=()=>{}, ordersBadge=()=>'';\n" +
       LL + '\nreturn loadLiveOrders;')(key, BASE + '/orders', R.f, { error: (...a) => logged.push(a.map(String).join(' ')) })());
     const g = R.rec[0] || {};
     ok('live orders: exactly /orders, token as x-orders-token, and the answer read without a hitch', !r.err && !logged.length && g.u === BASE + '/orders' && hdr(g.o, 'x-orders-token') === 'K-orders', { err: r.err, logged, url: g.u });
