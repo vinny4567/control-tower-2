@@ -43,6 +43,7 @@ const MISS = ': nights saved in the calculator may be missing from this sheet an
 const WMISS = ': wedding tips on this sheet may be missing or out of date';
 const LOG_401 = 'the tip-out log refused this device (check the Schedule key)' + MISS;
 const WED_500 = 'wedding tips could not be read (error 500)' + WMISS;
+const WED_BAD = 'wedding tips could not be read (an unusable answer)' + WMISS;
 
 // ── 1. tipsSetStatus ────────────────────────────────────────────────────────────────────────────────────────────────
 function statusOf(state) {
@@ -216,6 +217,16 @@ console.log('\n4. tipsPullWeddings: a refused or failed read of wedding tips');
   ok('⛔ an error status is not trusted even when its answer lists events', f.err === WED_500 && f.cells['Eve Sample']['12/26'].w === 60, { err: f.err, cells: f.cells });
   const off = (await weds([{ answer: 'offline' }], PRE_W)).after[0];
   ok('⛔ unreachable says "could not reach wedding tips"', off.err === 'could not reach wedding tips' + WMISS, off.err);
+  // A 200 is not a good read by itself (Jarvis's survivor on 8fd22fa: cut to \`if(!r.ok)\`, the whole suite still passed)
+  const same = (x) => x.threw === null && JSON.stringify(x.cells) === JSON.stringify(PRE_W) && x.saved === 0;
+  const e200 = (await weds([{ answer: { status: 200, body: { error: 'database is waking up' } } }], PRE_W)).after[0];
+  ok('⛔ a 200 that carries an error is not "no weddings": it says so in red, Eve\'s tip stays, nothing is saved', e200.err === WED_BAD && e200.last && e200.last.s === '⚠ ' + WED_BAD && e200.last.c === '#f87171' && same(e200), e200);
+  const both = (await weds([{ answer: { status: 200, body: Object.assign({ error: 'partial answer' }, EVENTS(99)) } }], PRE_W)).after[0];
+  ok('⛔ …even when that answer also lists events: none is applied (Eve stays $60), nothing is saved', both.err === WED_BAD && both.cells['Eve Sample']['12/26'].w === 60 && both.saved === 0, { err: both.err, cells: both.cells, saved: both.saved });
+  const n200 = (await weds([{ answer: { status: 200, body: { people: [] } } }], PRE_W)).after[0];
+  ok('⛔ a 200 with no events list says "an unusable answer", runs to the end, and touches nothing', n200.err === WED_BAD && same(n200), n200);
+  const j200 = (await weds([{ answer: { status: 200 } }], PRE_W)).after[0];
+  ok('⛔ a 200 that is not JSON (an error page) says the same, not "could not reach", and touches nothing', j200.err === WED_BAD && same(j200), j200);
   const r = await weds([refused(401), { answer: { status: 200, body: EVENTS(60) } }], PRE_W);
   ok('⛔ the next good read clears it and redraws, though nothing changed', r.after[1].err === null && r.after[1].redraws === 1, r.after[1]);
   ok('…and says "✓ in sync", plainly', r.after[1].last && r.after[1].last.s === '✓ in sync' && r.after[1].last.c === 'var(--text-dim)', r.after[1].last);
