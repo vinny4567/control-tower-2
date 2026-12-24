@@ -203,6 +203,7 @@ function world(checkNights) {
     ${grab('tipCompsHTML')}${grab('tipMoney')}${grab('staffDisplayName')}${grab('tipPaychexId')}${grab('tipIdBadgeHTML')}${grab('tipPersonKey')}
     ${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}
     ${src.includes('function tipsCheckBanner(') ? grab('tipsCheckBanner') : ''}
+    ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}
     ${grab('tipsHTML')}
     ctx.html=tipsHTML;
   `)(ctx);

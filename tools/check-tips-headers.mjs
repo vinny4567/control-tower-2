@@ -113,7 +113,7 @@ function world({ people = {}, cells = {}, busserSplitByDay = {}, busserSplit = {
     ${grab('tipRegisterGroups')}
     ${grab('tipGroupDayCell')}
     ${grab('tipGroupTotals')}
-    ${grab('tipsCheckBanner')}${grab('tipsHTML')}
+    ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}${grab('tipsCheckBanner')}${grab('tipsHTML')}
     ctx.html=tipsHTML;ctx.staffS=staffS;ctx.tipsState=tipsState;ctx.grand=tipsGrandTotals;
   `)(ctx);
   return ctx;

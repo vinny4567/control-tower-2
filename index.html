@@ -7328,9 +7328,18 @@ async function tipsPullWeddingHours(auto){
   if(!auto)tipsSetStatus('Pulling wedding hours…','var(--text-dim)');
   const from=tipISO(tipsState.start), to=tipISO(tipsState.end);
   let people=[];
-  try{const r=await schedFetch(EVENTS_HOURS_URL+'?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));const d=await r.json();people=d.people||[];}
-  catch(e){if(!auto)tipsSetStatus('⚠ could not reach wedding hours','#f87171');return;}
+  // K: the same for wedding hours. A refused or failed read used to come back as "no people", so a manual ↻ said
+  // "✓ in sync" and an automatic pull said nothing. Only what the status line says changes: the per-person replace
+  // below is untouched (Money Bug 2 stays as Vinny decided), and a failed read never reaches it. The scheduler always
+  // answers a good read with a people list (empty for a period with no events).
+  let why=null;
+  try{const r=await schedFetch(EVENTS_HOURS_URL+'?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));let d=null;try{d=await r.json();}catch(_){}
+    if(!r.ok||!d||d.error||!Array.isArray(d.people))why=(r.status===401||r.status===403)?'wedding hours refused this device (check the Schedule key)':('wedding hours could not be read ('+(r.ok?'an unusable answer':'error '+(r.status||'no answer'))+')');
+    else people=d.people;}
+  catch(e){why='could not reach wedding hours';}
   if(g!==tipsGen)return;
+  tipsState.hoursReadErr=why?why+': wedding hours on this sheet may be missing or out of date':null;
+  if(why){tipsSetStatus('⚠ '+tipsState.hoursReadErr,'#f87171');return;}
   if(!tipsState.hours)tipsState.hours={};
   let filled=0;
   people.forEach(p=>{
@@ -7649,10 +7658,16 @@ function tipAddPerson(sec){const inp=document.getElementById('tip-add-'+sec.repl
 // K (Jarvis's Tips sweep, 12/24): while the tip-out log or the wedding tips could not be read, every status says so first,
 // in red, so no later "Saved ✓", "Pulling…" or export message stands alone, and none of them says "✓ in sync". Cleared by
 // the next good read (tipsPull / tipsPullWeddings).
+// K: the read failures the status line keeps until a good read. tipsSetStatus puts them first, and both views draw the
+// status line with them (tipsStatusSpan): a redraw rebuilds the span, and on the Hours view the time-sheet scan redraws
+// right after the hours pull, which blanked the warning.
+function tipsKeptErrs(){return [tipsState.logReadErr,tipsState.wedReadErr,tipsState.hoursReadErr].filter(Boolean);}
 function tipsSetStatus(s,c){s=String(s==null?'':s);
-  const rd=[tipsState.logReadErr,tipsState.wedReadErr].filter(w=>w&&s.indexOf(w)<0);
+  const rd=tipsKeptErrs().filter(w=>s.indexOf(w)<0);
   if(rd.length){const t=s.replace(/✓ in sync( with calculator)?/g,'').replace(/^[\s·—]+|[\s·—]+$/g,'');s='⚠ '+rd.join(' · ⚠ ')+(t?' · '+t:'');c='#f87171';}
   const el=document.getElementById('tips-status');if(el){el.textContent=s;el.style.color=c||'var(--text-dim)';}}
+function tipsStatusSpan(){const k=tipsKeptErrs();
+  return '<span id="tips-status" style="font-size:12px;color:'+(k.length?'#f87171':'var(--text-dim)')+'">'+(k.length?esc('⚠ '+k.join(' · ⚠ ')):'')+'</span>';}
 
 async function tipsInit(){
   if(tipsState.loaded)return;
@@ -8255,7 +8270,7 @@ function hoursHTML(){
       ${outHTML}
       ${tipsPosBtnHTML()}
       ${tipsImportBtnHTML()}
-      <span id="tips-status" style="font-size:12px;color:var(--text-dim)"></span>
+      ${tipsStatusSpan()}
       <span id="tips-csv-left" style="font-size:12px"></span>
       ${tipsCsvBtnHTML()}
     </div>
@@ -8405,7 +8420,7 @@ function tipsHTML(){
         <button onclick="tipsThisPeriod()" title="Jump to the current pay period" style="background:var(--surface2);border:1px solid var(--border);color:var(--text-dim);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12px">This period</button>
       </div>
       ${tipsImportBtnHTML()}
-      <span id="tips-status" style="font-size:12px;color:var(--text-dim)"></span>
+      ${tipsStatusSpan()}
       <span style="margin-left:auto;font-size:12px;color:var(--text-dim)">picking dates pulls the tip-out log + weddings automatically · click a cell to edit</span>
     </div>
     ${(()=>{const shown=ckB.lbs.filter(lb=>ckDays[lb]&&ckDays[lb].length),per=ckB.period;if(!shown.length&&!per.length)return '';

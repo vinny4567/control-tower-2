@@ -5,13 +5,15 @@
 // K  A refused or failed read of the tip-out log (or of wedding tips) was read as an EMPTY log: a 401 answers {error}, the
 //    pull ran with no nights, said "✓ in sync with calculator", and the export paid only what an earlier save had kept.
 //    Now every status says so first, in red (never "in sync"), the check-before-payroll banner carries a red line, and
-//    nothing on the sheet is touched, until a good read.
+//    nothing on the sheet is touched, until a good read. Wedding HOURS too (section 10), on the status line only: a
+//    refused hours read said "✓ in sync" on a manual ↻ and nothing at all on an automatic pull.
 // G  A night with only a draft in the log (if it pays somebody) is flagged.
 // F  Once any night in view is split, a night whose busser pool is not fully split is flagged, with the amount.
 // B  A period that loses or doubles a day around a clock change says which.
 // None of these change what is pulled, saved or paid. The fixes that do (A-G) wait for Vinny's yes.
 //
-// RUN, not read: lifts the real tipsSetStatus, tipsPull, tipsPullWeddings, tipsCheckNights, tipsCheckBanner and tipsHTML.
+// RUN, not read: lifts the real tipsSetStatus, tipsPull, tipsPullWeddings, tipsPullWeddingHours, tipsCheckNights,
+// tipsCheckBanner and tipsHTML.
 // Made-up names only (public repo).
 import { readFileSync } from 'node:fs';
 process.env.TZ = 'America/Chicago';   // the clock-change cases; the Watch Tower runs in Chicago
@@ -44,12 +46,17 @@ const WMISS = ': wedding tips on this sheet may be missing or out of date';
 const LOG_401 = 'the tip-out log refused this device (check the Schedule key)' + MISS;
 const WED_500 = 'wedding tips could not be read (error 500)' + WMISS;
 const WED_BAD = 'wedding tips could not be read (an unusable answer)' + WMISS;
+const HMISS = ': wedding hours on this sheet may be missing or out of date';
+const HRS_401 = 'wedding hours refused this device (check the Schedule key)' + HMISS;
+const HRS_500 = 'wedding hours could not be read (error 500)' + HMISS;
+const HRS_BAD = 'wedding hours could not be read (an unusable answer)' + HMISS;
 
 // ── 1. tipsSetStatus ────────────────────────────────────────────────────────────────────────────────────────────────
 function statusOf(state) {
   return new Function(`
     let tipsState=${JSON.stringify(state)};
     const el={textContent:'',style:{color:''}};const document={getElementById:(id)=>id==='tips-status'?el:null};
+    ${src.includes('function tipsKeptErrs(') ? grab('tipsKeptErrs') : ''}
     ${grab('tipsSetStatus')}
     return (s,c)=>{tipsSetStatus(s,c);return {s:el.textContent,c:el.style.color};};
   `)();
@@ -88,6 +95,7 @@ const FETCH = `
 const RECORD = `
       let redraws=0; const tipsActive=()=>true; const tipsRedraw=()=>{redraws++;};
       const el={textContent:'',style:{color:''}};const document={getElementById:(id)=>id==='tips-status'?el:null};
+      ${src.includes('function tipsKeptErrs(') ? grab('tipsKeptErrs') : ''}
       ${grab('tipsSetStatus').replace('function tipsSetStatus(', 'function realSetStatus(')}
       const shown=[];const tipsSetStatus=(s,c)=>{realSetStatus(s,c);shown.push({s:el.textContent,c:el.style.color});};`;
 async function pulls(steps, preCells = {}) {
@@ -309,7 +317,7 @@ console.log('\n8. A failed read in the banner (K)');
 }
 
 // ── 9. tipsHTML: the banner ─────────────────────────────────────────────────────────────────────────────────────────
-function world({ start = '2026,11,21', end = '2027,0,3', cells = {}, split = {}, checkNights = null, logReadErr = null, wedReadErr = null } = {}) {
+function world({ start = '2026,11,21', end = '2027,0,3', cells = {}, split = {}, checkNights = null, logReadErr = null, wedReadErr = null, hoursReadErr = null } = {}) {
   const ctx = {};
   new Function('ctx', `
     ${grabConst('TIP_SECTIONS')}
@@ -318,7 +326,7 @@ function world({ start = '2026,11,21', end = '2027,0,3', cells = {}, split = {},
     ${grabConst('TIP_DEPT_CHOICES')}
     let staffS={people:{},aliases:{}};
     let tipsState={loaded:true,view:'tips',start:new Date(${start}),end:new Date(${end}),cells:${JSON.stringify(cells)},busserSplitByDay:${JSON.stringify(split)},
-      busserSplit:{},adds:{},moves:{},checkNights:${JSON.stringify(checkNights)},logReadErr:${JSON.stringify(logReadErr)},wedReadErr:${JSON.stringify(wedReadErr)}};
+      busserSplit:{},adds:{},moves:{},checkNights:${JSON.stringify(checkNights)},logReadErr:${JSON.stringify(logReadErr)},wedReadErr:${JSON.stringify(wedReadErr)},hoursReadErr:${JSON.stringify(hoursReadErr)}};
     const esc=(s)=>(s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
     const staffDisplayMark=()=>'';const tipsToggleHTML=()=>'';const tipsImportBtnHTML=()=>'';const staffFlagHTML=()=>'';
     ${grab('staffKeyOf')}${grab('staffEmployed')}${grabConst('staffJobCanon')}${grabConst('staffJobKey')}${grab('staffResolveForTips')}
@@ -331,6 +339,7 @@ function world({ start = '2026,11,21', end = '2027,0,3', cells = {}, split = {},
     ${grab('tipCompsHTML')}${grab('tipMoney')}${grab('staffDisplayName')}${grab('tipPaychexId')}${grab('tipIdBadgeHTML')}${grab('tipPersonKey')}
     ${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}
     ${HAS_BANNER ? grab('tipsCheckBanner') : ''}
+    ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}
     ${grab('tipsHTML')}
     ctx.html=tipsHTML;
   `)(ctx);
@@ -356,6 +365,86 @@ console.log('\n9. The Tips tab');
   const b = bannerHtml(world({ start: '2027,2,8', end: '2027,2,21' }));
   ok('⛔ Mar 8-21 2027 shows the clock-change line', b.includes('⚠ ' + CLOCK('3/21', '3/14') + '</div>'), b);
   ok('no failed read, no flags, no clock change: no banner (the tab is as it was)', !/data-check-night/.test(world()));
+  // the status line next to ↻ is drawn with the read failures it keeps: a redraw used to blank it
+  const SPAN = (t, c) => '<span id="tips-status" style="font-size:12px;color:' + c + '">' + t + '</span>';
+  const spanOf = (h) => (h.match(/<span id="tips-status"[^>]*>[^<]*<\/span>/) || [null])[0];
+  ok('with no failed read, the status line is drawn exactly as before (empty)', spanOf(world()) === SPAN('', 'var(--text-dim)'), spanOf(world()));
+  ok('⛔ a redrawn tab starts its status line with the failed read, in red', spanOf(k) === SPAN('⚠ ' + LOG_401, '#f87171'), spanOf(k));
+  const three = world({ logReadErr: LOG_401, wedReadErr: WED_500, hoursReadErr: HRS_401 });
+  ok('⛔ …all three kinds, in the order the status line gives them (log, wedding tips, wedding hours)', spanOf(three) === SPAN('⚠ ' + LOG_401 + ' · ⚠ ' + WED_500 + ' · ⚠ ' + HRS_401, '#f87171'), spanOf(three));
+  const odd = world({ hoursReadErr: 'x <b>y</b> & "z"' });
+  ok('…and escaped, like everything else on the banner', odd.includes('<span id="tips-status" style="font-size:12px;color:#f87171">⚠ x &lt;b>y&lt;/b> &amp; &quot;z&quot;</span>'), odd.slice(odd.indexOf('id="tips-status"') - 6, odd.indexOf('id="tips-status"') + 120));
+}
+
+// ── 10. tipsPullWeddingHours: the same for wedding hours, on the status line only ──────────────────────────────────────
+// The per-person replace is not touched (Money Bug 2 stays as Vinny decided): the controls at the end pin that.
+async function hrs(steps, preHours) {
+  const ctx = {};
+  await new Function('ctx', `
+    return (async () => {
+      const steps=${JSON.stringify(steps)};
+      let TIP_NAME_ALIASES={}, TIP_ROSTER_CANON={};
+      ${grab('tipNormKey')}
+      ${grab('tipCanon')}
+      let tipsState={loaded:true,start:new Date(2026,11,21),end:new Date(2027,0,3),cells:{},adds:{},view:'hours',hours:${JSON.stringify(preHours)}};
+      let tipsGen=1;
+      ${RECORD}
+      let saved=0; const tipsSaveHoursSoon=()=>{saved++;};
+      ${grab('tipISO')}
+      const EVENTS_HOURS_URL='https://restaurant-scheduler-hh5e.onrender.com/api/events-hours';
+      let cur=null;
+      const fetch=async ()=>{const a=cur.answer;
+        if(a==='offline')throw new TypeError('Failed to fetch');
+        return {ok:a.status>=200&&a.status<300,status:a.status,json:async()=>{if(a.body===undefined)throw new SyntaxError('Unexpected token <');return JSON.parse(JSON.stringify(a.body));}};};
+      const schedFetch=(...a)=>fetch(...a);
+      ${grab('tipsPullWeddingHours')}
+      ctx.after=[];
+      for(const st of steps){cur=st;const s0=shown.length;let threw=null;
+        if(st.say!==undefined)tipsSetStatus(st.say,'var(--text-dim)');
+        else{try{await tipsPullWeddingHours(st.auto!==false);}catch(e){threw=String(e&&e.message||e);}}
+        ctx.after.push({threw,status:shown.slice(s0),last:shown[shown.length-1]||null,err:tipsState.hoursReadErr||null,
+          hours:JSON.parse(JSON.stringify(tipsState.hours||null)),saved});}
+    })();
+  `)(ctx);
+  return ctx;
+}
+const PRE_H = { 'Eve Sample': { Server: { h: 5, r: 18, src: 'wed' } }, 'Gus Sample': { Server: { h: 4, r: 18, src: 'wed' } } };
+const PEOPLE = (h) => ({ people: [{ name: 'Eve Sample', positions: [{ sec: 'Server', hrs: h, rate: 18 }] }], dates: 1 });
+console.log('\n10. tipsPullWeddingHours: a refused or failed read of wedding hours (status line only)');
+{
+  const same = (x) => x.threw === null && JSON.stringify(x.hours) === JSON.stringify(PRE_H) && x.saved === 0;
+  const m = (await hrs([{ auto: false, ...refused(401) }], PRE_H)).after[0];
+  ok('(harness) the hours pull ran to the end', m.threw === null, m.threw);
+  ok('⛔ a refused read on ↻ says so, in red', m.last && m.last.s === '⚠ ' + HRS_401 && m.last.c === '#f87171', m.last);
+  ok('⛔ …never "✓ in sync" (it said exactly that before)', !m.status.some((x) => /in sync/i.test(x.s)), m.status);
+  ok('⭐ the hours on the sheet are untouched, and nothing is saved', same(m), { hours: m.hours, saved: m.saved });
+  ok('⛔ the failure is kept for the status line', m.err === HRS_401, m.err);
+  const a = (await hrs([refused(403)], PRE_H)).after[0];
+  ok('⛔ an automatic pull says it too (it used to say nothing), a 403 the same as a 401', a.last && a.last.s === '⚠ ' + HRS_401 && a.last.c === '#f87171' && same(a), a);
+  const f = (await hrs([{ answer: { status: 500, body: PEOPLE(8) } }], PRE_H)).after[0];
+  ok('⛔ an error status is not trusted even when its answer lists people: Eve stays 5 h', f.err === HRS_500 && f.hours['Eve Sample'].Server.h === 5 && f.saved === 0, { err: f.err, hours: f.hours });
+  const e200 = (await hrs([{ answer: { status: 200, body: { error: 'database is waking up' } } }], PRE_H)).after[0];
+  ok('⛔ a 200 that carries an error says "an unusable answer", and touches nothing', e200.err === HRS_BAD && same(e200), e200);
+  const both = (await hrs([{ answer: { status: 200, body: Object.assign({ error: 'partial answer' }, PEOPLE(8)) } }], PRE_H)).after[0];
+  ok('⛔ …even when that answer also lists people: none is applied (Eve stays 5 h)', both.err === HRS_BAD && both.hours['Eve Sample'].Server.h === 5 && both.saved === 0, { err: both.err, hours: both.hours });
+  const n200 = (await hrs([{ answer: { status: 200, body: { dates: 0 } } }], PRE_H)).after[0];
+  ok('⛔ a 200 with no people list says the same, runs to the end, and touches nothing', n200.err === HRS_BAD && same(n200), n200);
+  const j200 = (await hrs([{ answer: { status: 200 } }], PRE_H)).after[0];
+  ok('⛔ a 200 that is not JSON (an error page) says the same, not "could not reach"', j200.err === HRS_BAD && same(j200), j200);
+  const off = (await hrs([{ answer: 'offline' }], PRE_H)).after[0];
+  ok('⛔ unreachable says "could not reach wedding hours", now on an automatic pull too', off.err === 'could not reach wedding hours' + HMISS && off.last && off.last.c === '#f87171' && same(off), off);
+  const st = (await hrs([refused(401), { say: '✓ in sync with calculator' }], PRE_H)).after[1];
+  ok('⛔ the next status line (↻ goes on to the time sheets) still leads with it, in red, and drops "in sync"', st.last && st.last.s === '⚠ ' + HRS_401 && st.last.c === '#f87171', st.last);
+  const r = await hrs([refused(401), { auto: false, answer: { status: 200, body: PEOPLE(5) } }], PRE_H);
+  ok('⛔ the next good read clears it…', r.after[1].err === null, r.after[1].err);
+  ok('…and ↻ says "✓ in sync", plainly', r.after[1].last && r.after[1].last.s === '✓ in sync' && r.after[1].last.c === 'var(--text-dim)', r.after[1].last);
+  const good = (await hrs([{ auto: false, answer: { status: 200, body: PEOPLE(8) } }], PRE_H)).after[0];
+  ok('(control) a good read still replaces a listed person\'s wedding rows: Eve 5 h → 8 h, saved', good.hours['Eve Sample'].Server.h === 8 && good.saved === 1 && good.last && good.last.s === 'Pulled 1 wedding hour line ✓', good);
+  ok('(control) Money Bug 2 is left as Vinny decided: someone the schedule app no longer lists keeps their wedding rows', !!good.hours['Gus Sample'] && good.hours['Gus Sample'].Server.h === 4, good.hours);
+  const empty = (await hrs([{ auto: false, answer: { status: 200, body: { people: [], dates: 0 } } }], PRE_H)).after[0];
+  ok('(control) a period with no events (an empty people list, as the scheduler answers) is a good read: "✓ in sync", nothing touched', empty.err === null && empty.last && empty.last.s === '✓ in sync' && same(empty), empty);
+  const held = (await hrs([{ auto: false, answer: { status: 200, body: PEOPLE(5) } }], { ...PRE_H, 'Ida Sample': { Hours: { h: 6, r: 20, src: 'wed', m: 1 } } })).after[0];
+  ok('(control) rows set by hand are still counted on a good read', held.last && held.last.s === '✓ in sync · 1 row you set by hand', held.last);
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');

@@ -72,7 +72,7 @@ function world({ people = {}, aliases = {}, cells = {}, hours = {}, empIds = {},
     ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipDayLabel')}${grab('tipISO')}${grab('tipId')}${grab('tipCell')}${grab('tipSetComp')}${grab('tipCellComps')}${grab('tipNum')}${grab('tipCompsHTML')}${grabLast('tipMoney')}
     ${grab('tipPaychexId')}${grab('tipIdBadgeHTML')}${grab('csvEsc')}${grab('tipHours')}
     ${grab('tipPersonKey')}${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}${grab('tipEditTarget')}${grab('tipCellEditGroup')}${grab('tipSetDept')}
-    ${grab('tipsCheckBanner')}${grab('tipsHTML')}${grab('tipsPaychexCsv')}${grab('tipCellEdit')}${grab('tipEditSet')}${grab('tipRefreshCell')}${grab('tipRefreshRow')}${grab('tipsUpdateGrand')}
+    ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}${grab('tipsCheckBanner')}${grab('tipsHTML')}${grab('tipsPaychexCsv')}${grab('tipCellEdit')}${grab('tipEditSet')}${grab('tipRefreshCell')}${grab('tipRefreshRow')}${grab('tipsUpdateGrand')}
     ${grab('hoursSrc')}${grab('isRestEmp')}${grab('tipHoursPosPay')}${grab('tipHoursPersonTot')}${grab('tipHoursGroupTot')}${grab('hoursHTML')}
     ${grab('tipNormKey')}${grab('tipHoursDelPerson')}${grab('tipHoursDelGroup')}
     ${grabConst('TIP_HAND_SEC')}${grab('tipHandSrc')}${grab('tipHoursSetPos')}${grab('tipHoursInput')}${grab('tipHoursInputHand')}${grab('tipHoursDelPos')}${grab('tipRestSide')}${grab('tipsMergeMicros')}
@@ -134,7 +134,7 @@ const csvLine = (csv, id) => csv.split('\n').filter((l) => l.split(',')[1] === i
   w.hand('Wed Only', 'Hours', 'h', '6', 'wed');
   w.hand('Wed Only', 'Hours', 'r', '20', 'wed');
   // the schedule app says this person worked an event — a 💍 row arrives; the typed one stays
-  w.setFetch(async () => ({ json: async () => ({ people: [{ name: 'Wed Only', positions: [{ sec: 'Hours', hrs: 3, rate: 18 }, { sec: 'Server', hrs: 5, rate: 18 }] }] }) }));
+  w.setFetch(async () => ({ ok: true, status: 200, json: async () => ({ people: [{ name: 'Wed Only', positions: [{ sec: 'Hours', hrs: 3, rate: 18 }, { sec: 'Server', hrs: 5, rate: 18 }] }] }) }));
   await w.pullWed(true);
   const H = w.st().hours['Wed Only'];
   ok('⛔ the wedding-hours pull never writes over the hand-typed line (even under the same name)', H.Hours.h === 6 && H.Hours.r === 20 && H.Hours.m === 1);
@@ -185,6 +185,22 @@ const csvLine = (csv, id) => csv.split('\n').filter((l) => l.split(',')[1] === i
   w.hand('Owner Two', 'Hours', 'h', '', 'hand');
   const c = csvLine(w.csv().csv, '902');
   ok('typed then cleared → back to 0h in the CSV (one tips line, no hours)', c.length === 1 && c[0].split(',')[4] === '' && c[0].split(',')[7] === '469.21');
+}
+
+// ── K: a refused wedding-hours read stays on the Hours view's status line through a redraw ─────────────────────────
+// (on the Hours view the time-sheet scan redraws right after the hours pull, and the redraw used to blank the warning)
+{
+  const SPAN = (t, c) => '<span id="tips-status" style="font-size:12px;color:' + c + '">' + t + '</span>';
+  const spanOf = (h) => (h.match(/<span id="tips-status"[^>]*>[^<]*<\/span>/) || [null])[0];
+  const w = world({ people, cells, hours: JSON.parse(JSON.stringify(hours)) });
+  ok('(K) with no failed read, the Hours view\'s status line is drawn exactly as before (empty)', spanOf(w.hours()) === SPAN('', 'var(--text-dim)'), spanOf(w.hours()));
+  w.setFetch(async () => ({ ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) }));
+  await w.pullWed(true);
+  ok('⛔ (K) after a refused wedding-hours read, the redrawn Hours view still says so, in red', spanOf(w.hours()) === SPAN('⚠ wedding hours refused this device (check the Schedule key): wedding hours on this sheet may be missing or out of date', '#f87171'), spanOf(w.hours()));
+  ok('…and nothing on the sheet changed', JSON.stringify(w.st().hours) === JSON.stringify(hours), w.st().hours);
+  w.setFetch(async () => ({ ok: true, status: 200, json: async () => ({ people: [], dates: 0 }) }));
+  await w.pullWed(true);
+  ok('(K) the next good read clears it from the redrawn view', spanOf(w.hours()) === SPAN('', 'var(--text-dim)'), spanOf(w.hours()));
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
