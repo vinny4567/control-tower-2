@@ -7790,8 +7790,9 @@ function tipsUpdateGrand(){
 //   · a night whose people and amounts are IDENTICAL to another night's. The other night can be any date, because a
 //     Monday that copies the Sunday before it sits in the next pay period. The balance sheet is left out of the
 //     comparison (a copy carries none);
-//   · a Monday nobody saved by hand: auto-saved by the catch-up, or only a backup draft. Mondays are closed, and a
-//     Monday banquet is saved by hand.
+//   · a CLOSED day nobody saved by hand: auto-saved by the catch-up, or only a backup draft. Closed days are every
+//     Monday and Christmas Day; a banquet on one is saved by hand. Christmas is here as well as in the twin rule,
+//     because a stale screen with a figure fixed after Save to Log no longer matches 12/24's saved entry (Jarvis, 12/24).
 // → {byDay:{'M/D':[why,…]}, lines:['M/D — why; why',…]} in date order.
 function tipsCheckNights(log,inPeriod){
   const pick=(cur,e)=>!cur||(!e.draft&&cur.draft)||((!!e.draft===!!cur.draft)&&String(e.savedAt||'')>String(cur.savedAt||''));
@@ -7813,8 +7814,9 @@ function tipsCheckNights(log,inPeriod){
     // sigs holds only nights that paid somebody, so a night with nothing on it has no twin
     const s=sig(e),twins=Object.keys(sigs).filter(k=>k!==r.key&&sigs[k]===s).map(k=>all[k].lb);
     if(twins.length)flag(lb,'same people and amounts as '+twins.join(', '));
-    if(new Date(r.y,r.m-1,r.d).getDay()===1&&(e.draft||e.autoSaved===true))
-      flag(lb,e.draft?'a Monday with only a backup draft, never saved':'a Monday saved automatically, not by hand');});
+    const closed=new Date(r.y,r.m-1,r.d).getDay()===1?'a Monday':(r.m===12&&r.d===25)?'Christmas Day':'';
+    if(closed&&(e.draft||e.autoSaved===true))
+      flag(lb,closed+(e.draft?' with only a backup draft, never saved':' saved automatically, not by hand'));});
   return {byDay,lines:order.filter(lb=>byDay[lb]).map(lb=>lb+' — '+byDay[lb].join('; '))};
 }
 async function tipsPull(auto){

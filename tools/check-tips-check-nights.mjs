@@ -87,6 +87,21 @@ console.log('\n3. Mondays');
   ok('a weekday auto-saved by the failsafe (a forgotten Save) is not flagged for that alone', !check([night('12/26/2026', 300, 200, { autoSaved: true })], IN).byDay['12/26']);
 }
 
+console.log('\n3b. Christmas Day is a closed day too (Jarvis, 12/24)');
+{
+  const eve = night('12/24/2026', 910, 700, { savedAt: '2026-12-25T06:20:00Z' });
+  // the old catch-up filed the stale screen, but a figure was fixed after Save to Log, so it is no longer a twin
+  const fixed = copyOf(eve, '12/25/2026', '2026-12-26T21:00:00Z');
+  fixed.servers[0].tips = 920; fixed.servers[0].remaining = 880;
+  const r = check([eve, fixed], IN);
+  ok('⛔ an auto-saved 12/25 that differs from 12/24 by one amount is still flagged: Christmas Day saved automatically', (r.byDay['12/25'] || []).includes('Christmas Day saved automatically, not by hand'), r.byDay);
+  ok('…and the twin rule rightly does not call it a copy', !(r.byDay['12/25'] || []).some((w) => /same people/.test(w)) && !r.byDay['12/24'], r.byDay);
+  const hand = { date: '12/25/2026', savedAt: '2026-12-26T02:00:00Z', draft: false, servers: [{ name: 'Server Golf', tips: 300, remaining: 300 }], bartenders: [], bussers: [], runners: [], pools: {}, party: [], partyTotal: 0, direct: [] };
+  ok('⭐ a 12/25 saved by hand (a Christmas event) is not flagged', !check([eve, hand], IN).byDay['12/25']);
+  ok('⛔ a 12/25 with only a backup draft is flagged', (check([eve, { ...hand, draft: true }], IN).byDay['12/25'] || []).includes('Christmas Day with only a backup draft, never saved'));
+  ok('the days around it are not closed days: an auto-saved 12/24 is not flagged for that alone', !check([night('12/24/2026', 1, 2, { autoSaved: true })], IN).byDay['12/24']);
+}
+
 console.log('\n4. What is NOT the same night');
 {
   const a = night('12/22/2026', 400, 300), b = night('12/23/2026', 400, 301);
