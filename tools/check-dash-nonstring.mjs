@@ -70,20 +70,22 @@ if (W) {
 }
 
 console.log('\n3. one card that cannot be drawn never blanks the Dashboard');
+// HOST = false: the owner's Dashboard, as this section covered before 12/24. Host mode's extra row (Online Orders + Busy)
+// goes through the same dashCard, and check-host-online pins it, a record that won't read included.
 { const fn = brace('function dashCard(');
   const dh = brace('function dashboardHTML(){');
-  const r = safe(() => new Function('cfg', 'setTimeout', 'startDashboardClock', 'agendaEnsure', 'readyCardHTML', 'agendaCardHTML', 'console',
+  const r = safe(() => new Function('cfg', 'setTimeout', 'startDashboardClock', 'agendaEnsure', 'readyCardHTML', 'agendaCardHTML', 'console', 'HOST',
     (fn || '') + '\n' + dh + '\nreturn dashboardHTML();')(
-    { panels: [] }, () => 0, () => {}, () => {}, () => { throw new TypeError('s.replace is not a function'); }, () => '<div class="dash-card" id="ag-card">fine</div>', { error() {} }));
+    { panels: [] }, () => 0, () => {}, () => {}, () => { throw new TypeError('s.replace is not a function'); }, () => '<div class="dash-card" id="ag-card">fine</div>', { error() {} }, false));
   ok('⭐ a card that throws: the Dashboard still draws — the clock, the other card, and a note where the broken one was',
     typeof r.v === 'string' && r.v.includes('id="dash-clock-time"') && r.v.includes('<div class="dash-card" id="ag-card">fine</div>') && /id="rq-card"[\s\S]*couldn’t be drawn/.test(r.v), r.err || (r.v || '').slice(0, 200));
-  const r2 = safe(() => new Function('cfg', 'setTimeout', 'startDashboardClock', 'agendaEnsure', 'readyCardHTML', 'agendaCardHTML', 'console',
+  const r2 = safe(() => new Function('cfg', 'setTimeout', 'startDashboardClock', 'agendaEnsure', 'readyCardHTML', 'agendaCardHTML', 'console', 'HOST',
     (fn || '') + '\n' + dh + '\nreturn dashboardHTML();')(
-    { panels: [] }, () => 0, () => {}, () => {}, () => '<div class="dash-card" id="rq-card">fine</div>', () => { throw new Error('x'); }, { error() {} }));
+    { panels: [] }, () => 0, () => {}, () => {}, () => '<div class="dash-card" id="rq-card">fine</div>', () => { throw new Error('x'); }, { error() {} }, false));
   ok('…the same for Coming Up (the note keeps the card\'s id, so the next redraw finds it)', typeof r2.v === 'string' && r2.v.includes('id="rq-card">fine') && /id="ag-card"[\s\S]*couldn’t be drawn/.test(r2.v), r2.err);
-  const r3 = safe(() => new Function('cfg', 'setTimeout', 'startDashboardClock', 'agendaEnsure', 'readyCardHTML', 'agendaCardHTML', 'console',
+  const r3 = safe(() => new Function('cfg', 'setTimeout', 'startDashboardClock', 'agendaEnsure', 'readyCardHTML', 'agendaCardHTML', 'console', 'HOST',
     (fn || '') + '\n' + dh + '\nreturn dashboardHTML();')(
-    { panels: [] }, () => 0, () => {}, () => {}, () => '<div id="rq-card">R</div>', () => '<div id="ag-card">A</div>', { error() {} }));
+    { panels: [] }, () => 0, () => {}, () => {}, () => '<div id="rq-card">R</div>', () => '<div id="ag-card">A</div>', { error() {} }, false));
   ok('…and when nothing throws, the cards are exactly what they build', typeof r3.v === 'string' && r3.v.includes('<div id="rq-card">R</div>') && r3.v.includes('<div id="ag-card">A</div>') && !r3.v.includes('couldn’t be drawn'), r3.err); }
 console.log(bad ? `\n${bad} FAILED` : '\nall ok');
 process.exit(bad ? 1 : 0);
