@@ -18,6 +18,12 @@
 import { readFileSync } from 'node:fs';
 process.env.TZ = 'America/Chicago';   // the clock-change cases; the Watch Tower runs in Chicago
 const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+// G2 (Jarvis, 12/24): the page WITHOUT G2 is this page with its four lines marked "// G2 (display only)" taken out. G2
+// is display only, so at the end every tipsPull run below goes again on that page and must leave the same cells, saves
+// and status lines (tools/check-tips-saved-night.mjs pins G2 itself).
+const G2 = '// G2 (display only)';
+const OFF = src.includes(G2) ? src.split('\n').filter((l) => !l.includes(G2)).join('\n') : null;
+const TRACE = [];
 
 let bad = 0;
 const ok = (t, c, got) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t + (!c && got !== undefined ? '  → ' + JSON.stringify(got) : '')); };
@@ -26,16 +32,16 @@ const grabConst = (name) => {
   if (i === -1) throw new Error('missing const ' + name);
   return src.slice(i, src.indexOf(';', i) + 1);
 };
-const grab = (name) => {
-  let i = src.indexOf('async function ' + name + '(');
-  if (i === -1) i = src.indexOf('function ' + name + '(');
+const grab = (name, from = src) => {
+  let i = from.indexOf('async function ' + name + '(');
+  if (i === -1) i = from.indexOf('function ' + name + '(');
   if (i === -1) throw new Error('missing ' + name);
-  let depth = 0, j = src.indexOf('{', i);
-  for (let k = j; k < src.length; k++) {
-    if (src[k] === '{') depth++;
-    else if (src[k] === '}') { depth--; if (depth === 0) { j = k; break; } }
+  let depth = 0, j = from.indexOf('{', i);
+  for (let k = j; k < from.length; k++) {
+    if (from[k] === '{') depth++;
+    else if (from[k] === '}') { depth--; if (depth === 0) { j = k; break; } }
   }
-  return src.slice(i, j + 1);
+  return from.slice(i, j + 1);
 };
 const HAS_BANNER = src.includes('function tipsCheckBanner(');
 ok('⭐ the Tips tab has one place for everything the check-before-payroll banner shows (tipsCheckBanner)', HAS_BANNER);
@@ -98,14 +104,14 @@ const RECORD = `
       ${src.includes('function tipsKeptErrs(') ? grab('tipsKeptErrs') : ''}
       ${grab('tipsSetStatus').replace('function tipsSetStatus(', 'function realSetStatus(')}
       const shown=[];const tipsSetStatus=(s,c)=>{realSetStatus(s,c);shown.push({s:el.textContent,c:el.style.color});};`;
-async function pulls(steps, preCells = {}) {
+async function pulls(steps, preCells = {}, code = src) {
   const ctx = {};
   await new Function('ctx', `
     return (async () => {
       const steps=${JSON.stringify(steps)};
       let TIP_NAME_ALIASES={}, TIP_ROSTER_CANON={};
-      ${grab('tipNormKey')}
-      ${grab('tipCanon')}
+      ${grab('tipNormKey', code)}
+      ${grab('tipCanon', code)}
       let tipsState={loaded:true,start:new Date(2026,11,21),end:new Date(2027,0,3),cells:${JSON.stringify(preCells)},adds:{}};
       let tipsGen=1;
       const TIP_SECTIONS=['Server','Bartender','Busser','Food Runner','Weddings','NoDept'];
@@ -114,17 +120,17 @@ async function pulls(steps, preCells = {}) {
       let saved=0; const tipsSaveBlocked=()=>false; const tipPeriodKey=()=>'k'; const kvPush=()=>{saved++;};
       const setTimeout=(f)=>{f();return 1;}; const clearTimeout=()=>{};
       let tipsSaveTimer=null;
-      ${grab('tipsSaveSoon')}
-      ${grab('tipEnsureRange')}
-      ${grab('tipDays')}
-      ${grab('tipDayLabel')}
-      ${grab('tipCell')}
-      ${grab('tipSetComp')}
+      ${grab('tipsSaveSoon', code)}
+      ${grab('tipEnsureRange', code)}
+      ${grab('tipDays', code)}
+      ${grab('tipDayLabel', code)}
+      ${grab('tipCell', code)}
+      ${grab('tipSetComp', code)}
       const TIPS_LOG_URL='x';
       ${FETCH}
-      ${grab('tipsCheckNights')}
-      ${grab('tipsPullLiveNight')}
-      ${grab('tipsPull')}
+      ${grab('tipsCheckNights', code)}
+      ${grab('tipsPullLiveNight', code)}
+      ${grab('tipsPull', code)}
       ctx.after=[];
       for(const st of steps){const r0=redraws,s0=shown.length;let threw=null;
         try{await tipsPull(st.auto!==false);}catch(e){threw=String(e&&e.message||e);}
@@ -133,6 +139,7 @@ async function pulls(steps, preCells = {}) {
       ctx.set=(s,c)=>{tipsSetStatus(s,c);return shown[shown.length-1];};
     })();
   `)(ctx);
+  if (code === src) TRACE.push([[steps, preCells], JSON.stringify(ctx.after.map(({ redraws, ...a }) => a))]);
   return ctx;
 }
 const PRE = { 'Server Alpha': { '12/22': { p: 110 } } };
@@ -171,7 +178,7 @@ console.log('\n3. tipsPull: after the read is good again');
 {
   const r = await pulls([{ answer: { status: 200, body: { log: LOG } } }, refused(401), { answer: { status: 200, body: { log: LOG } } }], PRE);
   const [one, two, three] = r.after;
-  ok('(harness) the first read filled 12/23', one.err === null && one.cells['Server Alpha']['12/23'].p === 150, one.cells);
+  ok('(harness) the first read filled 12/23', one.err === null && ((one.cells['Server Alpha'] || {})['12/23'] || {}).p === 150, one.cells);
   ok('⭐ a refused read later leaves what the earlier pull put on the sheet', two.err === LOG_401 && JSON.stringify(two.cells) === JSON.stringify(one.cells), two.cells);
   ok('⛔ the next good read clears the warning', three.err === null, three.err);
   ok('…and says "✓ in sync with calculator" again, plainly', three.last && three.last.s === '✓ in sync with calculator' && three.last.c === 'var(--text-dim)', three.last);
@@ -489,6 +496,13 @@ console.log('\n11. The export names the busser pool it pays to no one (sweep F, 
   ok('(control) every pool split in full: the line is as it was, in green', whole && whole.s === 'CSV downloaded to Downloads' + HINT && whole.c === '#34d399', whole);
   const none = await exportOf({ ...F, split: {} });
   ok('(control) before any night is split, no pool line (the same rule as the banner)', none && none.s === 'CSV downloaded to Downloads' + HINT && none.c === '#34d399', none);
+}
+
+// ── G2 is display only: every tipsPull run above, again on the page without G2 (Jarvis's condition, 12/24) ─────────
+if (OFF) {
+  const diff = [];
+  for (const [args, out] of TRACE) { const o = await pulls(args[0], args[1], OFF); if (JSON.stringify(o.after.map(({ redraws, ...a }) => a)) !== out) diff.push(JSON.stringify(args).slice(0, 80)); }
+  ok(`⭐ G2 is display only: all ${TRACE.length} pulls here leave the same cells, saves, status and kept errors without it`, TRACE.length >= 12 && !diff.length, diff.slice(0, 2));
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');

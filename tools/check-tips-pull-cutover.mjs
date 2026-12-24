@@ -12,6 +12,12 @@
 // fetch and a stubbed Staff list. Made-up names only (public repo).
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+// G2 (Jarvis, 12/24): the page WITHOUT G2 is this page with its four lines marked "// G2 (display only)" taken out. G2
+// is display only, so at the end every tipsPull run below goes again on that page and must leave the same cells, saves
+// and status lines (tools/check-tips-saved-night.mjs pins G2 itself).
+const G2 = '// G2 (display only)';
+const OFF = src.includes(G2) ? src.split('\n').filter((l) => !l.includes(G2)).join('\n') : null;
+const TRACE = [];
 
 let bad = 0;
 const ok = (t, c, extra) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t + (c || extra === undefined ? '' : '  → ' + JSON.stringify(extra))); };
@@ -72,6 +78,7 @@ async function run(log, code = src) {
       ctx.cells=tipsState.cells;ctx.status=statusCalls[statusCalls.length-1]||'';ctx.adds=tipsState.adds;
     })();
   `)(ctx);
+  if (code === src) TRACE.push([log, JSON.stringify({ cells: ctx.cells, status: ctx.status, adds: ctx.adds })]);
   return ctx;
 }
 const C = (ctx, n, lb) => (ctx.cells[n] && ctx.cells[n][lb]) || {};
@@ -270,6 +277,13 @@ for (const [name, a, b] of MUT) {
   console.log((red ? '  ok  ' : '  FAIL') + '  mutant killed: ' + name);
 }
 console.log(`  ${killed}/${MUT.length} mutants killed`);
+
+// ── G2 is display only: every tipsPull run above, again on the page without G2 (Jarvis's condition, 12/24) ─────────
+if (OFF) {
+  const diff = [];
+  for (const [args, out] of TRACE) { const o = await run(args, OFF); if (JSON.stringify({ cells: o.cells, status: o.status, adds: o.adds }) !== out) diff.push(JSON.stringify(args).slice(0, 80)); }
+  ok(`⭐ G2 is display only: all ${TRACE.length} pulls here leave the same cells, status and adds without it`, TRACE.length >= 8 && !diff.length, diff.slice(0, 2));
+}
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

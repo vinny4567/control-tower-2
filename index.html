@@ -7875,6 +7875,17 @@ function tipsCheckBanner(){
       else add(lb,'the busser split ('+tipMoney(split)+') is more than the pool ('+tipMoney(pool)+')');});
     if(unsplit>0)period.push({c:'#fbbf24',t:'busser pool not split: '+tipMoney(unsplit)+' in all (the nights are marked ⚠)'});
   }
+  // G2 (Jarvis 12/24, DISPLAY ONLY): a night whose sheet differs from the night saved in the calculator: a draft's numbers
+  // frozen by a save before the final was saved (sweep G), or a hand change. Only nights whose chosen entry is final
+  // (tipsPull's notes, tipsState.savedNights), only the Paid and Unpaid cells the pull fills (not the Busser Pool row,
+  // which every pull resets, nor a wedding W), and not someone he took out of the period. A person on the sheet whom the
+  // saved night does not list counts too. Shown in the box only: no ⚠ on the date, no colour on any cell.
+  const differs=[],svn=tipsState.savedNights||{},cl=tipsState.cells||{},outP=tipsState.hoursOut||{},c2=x=>Math.round((+x||0)*100)/100;
+  lbs.forEach(lb=>{const s=svn[lb];if(!s)return;const parts=[];
+    [...new Set(Object.keys(s).concat(Object.keys(cl).filter(n=>cl[n]&&cl[n][lb])))].filter(n=>n!=='Busser Pool'&&!outP[n]).sort().forEach(n=>
+      [['p','Paid'],['u','Unpaid']].forEach(([k,col])=>{const have=c2(cl[n]&&cl[n][lb]&&cl[n][lb][k]),want=c2(s[n]&&s[n][k]);
+        if(have!==want)parts.push(n+', '+col+' '+(have?tipMoney(have):'empty')+' on the sheet, '+(want?tipMoney(want)+' in':'not in')+' the saved night');}));
+    if(parts.length)differs.push({lb,t:'differs from the saved night (changed by hand, or pulled while a draft): '+parts.join('; ')});});
   const st=tipsState.start,en=tipsState.end,cal=[];
   if(st&&en)for(let c=new Date(st.getFullYear(),st.getMonth(),st.getDate()),z=new Date(en.getFullYear(),en.getMonth(),en.getDate());c<=z&&cal.length<400;c=new Date(c.getFullYear(),c.getMonth(),c.getDate()+1))cal.push(c);
   const cnt=a=>a.reduce((m,x)=>(m[x]=(m[x]||0)+1,m),{}),calL=cal.map(d=>tipDayLabel(d)),cc=cnt(calL),cs=cnt(days.map(d=>tipDayLabel(d)));
@@ -7883,7 +7894,7 @@ function tipsCheckBanner(){
     period.push({c:'#fbbf24',t:(ch?'this period crosses the clock change on '+ch:'the days on this sheet do not match the calendar')+': '+
       [missing.length?missing.join(', ')+(missing.length>1?' are':' is')+' missing from the sheet, so '+(missing.length>1?'their':'its')+' tip-outs and wedding tips are not pulled or exported':'',
        twice.length?twice.join(', ')+(twice.length>1?' are':' is')+' shown twice':''].filter(Boolean).join(', and ')});}
-  return {lbs,byDay,period,unsplit};
+  return {lbs,byDay,period,unsplit,differs};
 }
 async function tipsPull(auto){
   const g=tipsGen;   // if the period changes mid-pull, don't write these cells into the new one
@@ -7912,9 +7923,17 @@ async function tipsPull(auto){
   // held until this ships). A practice night typically has no bussers/runners clocked in, so
   // letting "prefer the newest" pick it would REPLACE a real night's pay with an empty one.
   log.forEach(e=>{if(!e||!e.date||e.practice)return;const p=e.date.split('/');if(p.length!==3)return;const lb=parseInt(p[0])+'/'+parseInt(p[1]);if(!inPeriod[lb])return;const cur=byDate[lb];const better=!cur||(!e.draft&&cur.draft)||((!!e.draft===!!cur.draft)&&String(e.savedAt||'')>String(cur.savedAt||''));if(better)byDate[lb]=e;});
+  // G2 (Jarvis 12/24, DISPLAY ONLY): `saved` notes, for each night whose chosen entry is final (not a draft), what that
+  // saved night puts in each Paid/Unpaid cell of a BLANK sheet: the first amount putC is handed for it, which is the one
+  // the fill writes into an empty cell. tipsCheckBanner compares the cells with it, to find a night frozen from a draft
+  // (sweep G) or changed by hand. It never fills a cell and is never saved: take out the four lines marked for it and
+  // every cell, save and status stays the same (tools/check-tips-saved-night.mjs runs every pull both ways).
+  const saved={},svWas=JSON.stringify(tipsState.savedNights||null);Object.keys(byDate).forEach(lb=>{if(!byDate[lb].draft)saved[lb]={};});   // G2 (display only)
   let filled=0;
   // fill a single component (p=paid, u=unpaid) only if that component is empty — never clobber
-  const putC=(name,lb,comp,v)=>{if(!v)return;const c=tipCell(name,lb);if(c&&c[comp])return;tipSetComp(name,lb,comp,v);filled++;};
+  const putC=(name,lb,comp,v)=>{if(!v)return;
+    const sv=saved[lb];if(sv){const r=sv[name]||(sv[name]={});if(r[comp]===undefined)r[comp]=v;}   // G2 (display only)
+    const c=tipCell(name,lb);if(c&&c[comp])return;tipSetComp(name,lb,comp,v);filled++;};
   // add to a section only if this person isn't already on the grid in ANY section
   const ensure=(name,sec)=>{if(!name)return;if(TIP_SECTIONS.some(s=>tipSectionPeople(s).indexOf(name)>=0))return;if(!tipsState.adds[sec])tipsState.adds[sec]=[];tipsState.adds[sec].push(name);};
   const ROLE_SEC={Server:'Server',Bartender:'Bartender',Busser:'Busser',Runner:'Food Runner','Food Runner':'Food Runner'};
@@ -7943,7 +7962,9 @@ async function tipsPull(auto){
     Object.keys(direct).forEach(nm=>{const info=direct[nm];if(!info.amt)return;ensure(nm,ROLE_SEC[info.role]||tipBaseSection(nm)||'Weddings');putC(nm,lb,'p',info.amt);});
   });
   tipsState.loaded=true;
+  tipsState.savedNights=saved;   // G2 (display only)
   if((filled||errWas||JSON.stringify(ck)!==ckWas)&&tipsActive())tipsRedraw();   // the check-before-payroll banner can change with nothing filled (errWas: its red line goes)
+  else if(JSON.stringify(saved)!==svWas&&tipsActive())tipsRedraw();   // G2 (display only): so can the saved nights it compares with
   if(filled&&!auto)tipsSaveSoon();   // UNDO auto-save: an auto pull (on load) only DISPLAYS the calculator's numbers now — it no longer freezes them into saved data (that's what stuck the early/partial busser pool). Only a manual pull or a hand edit saves.
   const nt=notes.length?(' · ⚠ '+notes.join(' · ')):'';
   const ckt=ck.lines.length?(' · ⚠ check before payroll: '+ck.lines.join(' · ')):'';
@@ -8428,10 +8449,10 @@ function tipsHTML(){
       ${tipsStatusSpan()}
       <span style="margin-left:auto;font-size:12px;color:var(--text-dim)">picking dates pulls the tip-out log + weddings automatically · click a cell to edit</span>
     </div>
-    ${(()=>{const shown=ckB.lbs.filter(lb=>ckDays[lb]&&ckDays[lb].length),per=ckB.period;if(!shown.length&&!per.length)return '';
+    ${(()=>{const shown=ckB.lbs.filter(lb=>ckDays[lb]&&ckDays[lb].length),per=ckB.period,dif=ckB.differs||[];if(!shown.length&&!per.length&&!dif.length)return '';
       const copy=shown.some(lb=>ckDays[lb].some(w=>/^(same people|a Monday|Christmas Day)/.test(w)));
       const nights=shown.length?`${per.length?'<div style="margin-top:4px">':' — '}${shown.map(lb=>`<b>${esc(lb)}</b>: ${esc(ckDays[lb].join('; '))}`).join(' · ')}. These nights are pulled as saved; nothing was changed.${copy?" A closed day with another night's people and amounts is usually that night filed twice.":''}${per.length?'</div>':''}`:'';
-      return `<div data-check-nights style="margin:0 0 12px;padding:10px 14px;border-radius:10px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);font-size:13px;line-height:1.5;color:var(--text)"><b style="color:#fbbf24">⚠ Check before payroll</b>${per.map(x=>`<div data-check-period style="margin-top:4px;color:${x.c}">⚠ ${esc(x.t)}</div>`).join('')}${nights}</div>`;})()}
+      return `<div data-check-nights style="margin:0 0 12px;padding:10px 14px;border-radius:10px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);font-size:13px;line-height:1.5;color:var(--text)"><b style="color:#fbbf24">⚠ Check before payroll</b>${per.map(x=>`<div data-check-period style="margin-top:4px;color:${x.c}">⚠ ${esc(x.t)}</div>`).join('')}${nights}${dif.map(x=>`<div data-check-differs style="margin-top:4px"><b>${esc(x.lb)}</b> ${esc(x.t)}</div>`).join('')}</div>`;})()}
     <div data-keep-x="tips-grid" style="overflow-x:auto;border:1px solid var(--border);border-radius:12px">
       <!-- ⛔ SEPARATE borders, not collapsed (Vinny 11/24/26, split screen: "this is getting messed up").
            In the collapsed model a cell's border belongs to the TABLE and is not painted with a pinned

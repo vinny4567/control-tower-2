@@ -14,6 +14,12 @@
 // RUN, not read: lifts the real tipsCheckNights(), tipsPull() and tipsHTML(). Made-up names only (public repo).
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+// G2 (Jarvis, 12/24): the page WITHOUT G2 is this page with its four lines marked "// G2 (display only)" taken out. G2
+// is display only, so at the end every tipsPull run below goes again on that page and must leave the same cells, saves
+// and status lines (tools/check-tips-saved-night.mjs pins G2 itself).
+const G2 = '// G2 (display only)';
+const OFF = src.includes(G2) ? src.split('\n').filter((l) => !l.includes(G2)).join('\n') : null;
+const TRACE = [];
 
 let bad = 0;
 const ok = (t, c, got) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t + (!c && got !== undefined ? '  → ' + JSON.stringify(got) : '')); };
@@ -22,16 +28,16 @@ const grabConst = (name) => {
   if (i === -1) throw new Error('missing const ' + name);
   return src.slice(i, src.indexOf(';', i) + 1);
 };
-const grab = (name) => {
-  let i = src.indexOf('async function ' + name + '(');
-  if (i === -1) i = src.indexOf('function ' + name + '(');
+const grab = (name, from = src) => {
+  let i = from.indexOf('async function ' + name + '(');
+  if (i === -1) i = from.indexOf('function ' + name + '(');
   if (i === -1) throw new Error('missing ' + name);
-  let depth = 0, j = src.indexOf('{', i);
-  for (let k = j; k < src.length; k++) {
-    if (src[k] === '{') depth++;
-    else if (src[k] === '}') { depth--; if (depth === 0) { j = k; break; } }
+  let depth = 0, j = from.indexOf('{', i);
+  for (let k = j; k < from.length; k++) {
+    if (from[k] === '{') depth++;
+    else if (from[k] === '}') { depth--; if (depth === 0) { j = k; break; } }
   }
-  return src.slice(i, j + 1);
+  return from.slice(i, j + 1);
 };
 const HAS = src.includes('function tipsCheckNights(');
 ok('⭐ the Tips tab has a check-before-payroll helper (tipsCheckNights)', HAS);
@@ -126,13 +132,13 @@ console.log('\n5. Across the new year');
 }
 
 // ── tipsPull: still pulls everything as saved, says so in its status, saves nothing new ─────────────────────────────
-async function pull(log, preCells = {}) {
+async function pull(log, preCells = {}, code = src) {
   const ctx = {};
   await new Function('ctx', `
     return (async () => {
       let TIP_NAME_ALIASES={}, TIP_ROSTER_CANON={};
-      ${grab('tipNormKey')}
-      ${grab('tipCanon')}
+      ${grab('tipNormKey', code)}
+      ${grab('tipCanon', code)}
       let tipsState={loaded:false,start:new Date(2026,11,21),end:new Date(2027,0,3),cells:${JSON.stringify(preCells)},adds:{},gen:1};
       let tipsGen=1;
       const TIP_SECTIONS=['Server','Bartender','Busser','Food Runner','Weddings','NoDept'];
@@ -144,22 +150,23 @@ async function pull(log, preCells = {}) {
       const setTimeout=(f)=>{f();return 1;}; const clearTimeout=()=>{};
       let tipsSaveTimer=null;
       let statusCalls=[]; const tipsSetStatus=(s,c)=>{statusCalls.push({s,c});};
-      ${grab('tipsSaveSoon')}
-      ${grab('tipEnsureRange')}
-      ${grab('tipDays')}
-      ${grab('tipDayLabel')}
-      ${grab('tipCell')}
-      ${grab('tipSetComp')}
+      ${grab('tipsSaveSoon', code)}
+      ${grab('tipEnsureRange', code)}
+      ${grab('tipDays', code)}
+      ${grab('tipDayLabel', code)}
+      ${grab('tipCell', code)}
+      ${grab('tipSetComp', code)}
       const TIPS_LOG_URL='x'; const fetch=async ()=>({ok:true,status:200,json:async()=>(${JSON.stringify({ log })})}); const schedFetch=(...a)=>fetch(...a);
-      ${HAS ? grab('tipsCheckNights') : ''}
-      ${grab('tipsPullLiveNight')}
-      ${grab('tipsPull')}
+      ${HAS ? grab('tipsCheckNights', code) : ''}
+      ${grab('tipsPullLiveNight', code)}
+      ${grab('tipsPull', code)}
       await tipsPull(false);
       const first=redraws;
       await tipsPull(true);   // the same log again: nothing new, flags unchanged
       ctx.cells=tipsState.cells;ctx.statusCalls=statusCalls;ctx.saved=saved;ctx.state=tipsState;ctx.redraws=[first,redraws];
     })();
   `)(ctx);
+  if (code === src) TRACE.push([[log, preCells], JSON.stringify({ cells: ctx.cells, status: ctx.statusCalls, saved: ctx.saved, ck: ctx.state.checkNights, adds: ctx.state.adds })]);
   return ctx;
 }
 console.log('\n6. tipsPull: display only');
@@ -224,6 +231,13 @@ console.log('\n7. The Tips tab');
   ok('no flags → no banner and no ⚠ (the tab is as it was)', !/data-check-night/.test(none));
   const elsewhere = world({ byDay: { '11/30': ['a Monday saved automatically, not by hand'] }, lines: [] });
   ok('a flag for a date outside the dates on screen shows nothing', !/data-check-night/.test(elsewhere));
+}
+
+// ── G2 is display only: every tipsPull run above, again on the page without G2 (Jarvis's condition, 12/24) ─────────
+if (OFF) {
+  const diff = [];
+  for (const [args, out] of TRACE) { const o = await pull(args[0], args[1], OFF); if (JSON.stringify({ cells: o.cells, status: o.statusCalls, saved: o.saved, ck: o.state.checkNights, adds: o.state.adds }) !== out) diff.push(JSON.stringify(args).slice(0, 80)); }
+  ok(`⭐ G2 is display only: all ${TRACE.length} pulls here leave the same cells, saves, status and flags without it`, TRACE.length >= 3 && !diff.length, diff.slice(0, 2));
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');

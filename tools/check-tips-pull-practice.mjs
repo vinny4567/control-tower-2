@@ -11,30 +11,36 @@
 // RUN, not read — lifts the real tipsPull() and runs it against a stubbed fetch.
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+// G2 (Jarvis, 12/24): the page WITHOUT G2 is this page with its four lines marked "// G2 (display only)" taken out. G2
+// is display only, so at the end every tipsPull run below goes again on that page and must leave the same cells, saves
+// and status lines (tools/check-tips-saved-night.mjs pins G2 itself).
+const G2 = '// G2 (display only)';
+const OFF = src.includes(G2) ? src.split('\n').filter((l) => !l.includes(G2)).join('\n') : null;
+const TRACE = [];
 
 let bad = 0;
 const ok = (t, c) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t); };
 
-const grab = (name) => {
-  let i = src.indexOf('async function ' + name + '(');
-  if (i === -1) i = src.indexOf('function ' + name + '(');
+const grab = (name, from = src) => {
+  let i = from.indexOf('async function ' + name + '(');
+  if (i === -1) i = from.indexOf('function ' + name + '(');
   if (i === -1) throw new Error('missing ' + name);
-  let depth = 0, j = src.indexOf('{', i);
-  for (let k = j; k < src.length; k++) {
-    if (src[k] === '{') depth++;
-    else if (src[k] === '}') { depth--; if (depth === 0) { j = k; break; } }
+  let depth = 0, j = from.indexOf('{', i);
+  for (let k = j; k < from.length; k++) {
+    if (from[k] === '{') depth++;
+    else if (from[k] === '}') { depth--; if (depth === 0) { j = k; break; } }
   }
-  return src.slice(i, j + 1);
+  return from.slice(i, j + 1);
 };
 
 // A fixed fortnight: Monday 11/2/26 → Sunday 11/15/26.
-async function run(log) {
+async function run(log, code = src) {
   const ctx = {};
   await new Function('ctx', `
     return (async () => {
       let TIP_NAME_ALIASES={}, TIP_ROSTER_CANON={};
-      ${grab('tipNormKey')}
-      ${grab('tipCanon')}
+      ${grab('tipNormKey', code)}
+      ${grab('tipCanon', code)}
       let tipsState={loaded:false,start:new Date(2026,10,2),end:new Date(2026,10,15),cells:{},adds:{},gen:1};
       let tipsGen=1;
       const TIP_SECTIONS=['Server','Bartender','Busser','Food Runner','Weddings','NoDept'];
@@ -44,18 +50,19 @@ async function run(log) {
       const document={getElementById(){return null;}};
       let savedSoonCalled=false; const tipsSaveSoon=()=>{savedSoonCalled=true;};
       let statusCalls=[]; const tipsSetStatus=(s)=>{statusCalls.push(s);};
-      ${grab('tipEnsureRange')}
-      ${grab('tipDays')}
-      ${grab('tipDayLabel')}
-      ${grab('tipCell')}
-      ${grab('tipSetComp')}
+      ${grab('tipEnsureRange', code)}
+      ${grab('tipDays', code)}
+      ${grab('tipDayLabel', code)}
+      ${grab('tipCell', code)}
+      ${grab('tipSetComp', code)}
       const TIPS_LOG_URL='x'; const TIPS_LOG_KEY=()=>''; const fetch=async (url)=>({ok:true,status:200,json:async()=>(${JSON.stringify({ log })})}); const schedFetch=(...a)=>fetch(...a);
-      ${grab('tipsCheckNights')}
-      ${grab('tipsPull')}
+      ${grab('tipsCheckNights', code)}
+      ${grab('tipsPull', code)}
       await tipsPull(false);
       ctx.cells=tipsState.cells;ctx.statusCalls=statusCalls;ctx.savedSoonCalled=savedSoonCalled;
     })();
   `)(ctx);
+  if (code === src) TRACE.push([log, JSON.stringify({ cells: ctx.cells, status: ctx.statusCalls, saved: ctx.savedSoonCalled })]);
   return ctx;
 }
 
@@ -118,6 +125,13 @@ async function run(log) {
   ok('…so the period totals carry only real money ($50 each)', s['Bea Bus'] === 50 && s['Cal Bus'] === 50);
   const { byDay: plain } = split(shifts, [{ date: '11/5/2026', savedAt: 'x', pools: { busser: 80 } }]);
   ok('a non-practice night splits exactly as before', plain['11/5'] && plain['11/5']['Bea Bus'] === 80);
+}
+
+// ── G2 is display only: every tipsPull run above, again on the page without G2 (Jarvis's condition, 12/24) ─────────
+if (OFF) {
+  const diff = [];
+  for (const [args, out] of TRACE) { const o = await run(args, OFF); if (JSON.stringify({ cells: o.cells, status: o.statusCalls, saved: o.savedSoonCalled }) !== out) diff.push(JSON.stringify(args).slice(0, 80)); }
+  ok(`⭐ G2 is display only: all ${TRACE.length} pulls here leave the same cells, status and save without it`, TRACE.length >= 4 && !diff.length, diff.slice(0, 2));
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
