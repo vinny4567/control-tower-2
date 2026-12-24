@@ -277,7 +277,7 @@ console.log('\nE. the Watch Tower token goes as x-orders-token: Online tab comma
   }
   if (SB) {
     const R = recorder();
-    const r = await run(() => new Function('ordersKey', 'BUSY_API', 'fetch', 'localStorage', 'renderBusy', 'let busyLevel=0;\n' + SB + '\nreturn setBusy;')(key, BASE + '/busy/set', R.f, { setItem() {} }, () => {})(2));
+    const r = await run(() => new Function('ordersKey', 'BUSY_API', 'fetch', 'localStorage', 'renderBusy', 'busyNote', 'busyNotSent', 'clearTimeout', 'let busyLevel=0, busyNoteTimer=null;\n' + SB + '\nreturn setBusy;')(key, BASE + '/busy/set', R.f, { setItem() {} }, () => {}, () => {}, () => { throw new Error('the level was not taken'); }, () => {})(2));
     const g = R.rec[0] || {};
     ok('the busy level: /busy/set?level=2, token as x-orders-token', !r.err && g.u === BASE + '/busy/set?level=2' && hdr(g.o, 'x-orders-token') === 'K-orders', { err: r.err, url: g.u });
   }

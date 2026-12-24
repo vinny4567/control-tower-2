@@ -80,22 +80,90 @@ const dropped = (() => { try { return eval(P.drop.replace('const HOST_DROP_KEYS=
 ok('⛔ host mode still drops the Email and back-office keys (and their cached inbox lists), and only those',
   JSON.stringify(dropped) === JSON.stringify(['ct_mail_key', 'ct_office_key', 'ct_mail_snap', 'ct_mail_labels']), dropped);
 ok('⛔ the orders key is kept nowhere new: setOrdersKey\'s prompt is the only place that stores ct_orders_key', (src.match(/setItem\(\s*'ct_orders_key'/g) || []).length === 1 && /function setOrdersKey\(\)\{const k=prompt\('[^']*'\);if\(k&&k\.trim\(\)\)\{localStorage\.setItem\('ct_orders_key',k\.trim\(\)\)/.test(src));
+// the real Busy block (busyRing, renderBusy, busyNote, busyNotSent, setBusy) on a device with a made-up key or none
+const BUSY_AT = src.indexOf("let busyLevel = localStorage.getItem('ct_busy')||'normal';");
+const SB_AT = src.indexOf('function setBusy(level){');
+const BUSY_BLOCK = BUSY_AT >= 0 && SB_AT > BUSY_AT && P.setBusy ? src.slice(BUSY_AT, SB_AT + P.setBusy.length) : '';
+ok('(the Busy block, from busyLevel to setBusy, is where this check expects it)', !!BUSY_BLOCK && /function busyNotSent\(\)/.test(BUSY_BLOCK));
+const MINS = { normal: '20 min', busy: '25 min', really: '35 min' };
+function busyDevice({ store = {}, answer = () => ({ ok: true, status: 200 }) } = {}) {
+  const sent = [], timers = [], cfg = { answer }, els = {};
+  for (const lv of Object.keys(MINS)) { els['btn-' + lv] = { style: { boxShadow: '' } }; els['btn-' + lv + '-min'] = { textContent: MINS[lv] }; }
+  const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  let api = null;
+  const fetch = (url, opts = {}) => {
+    const h = new Headers(opts.headers || {});
+    sent.push({ url: String(url), tok: h.get('x-orders-token'), levelThen: api.level(), savedThen: store.ct_busy });
+    const a = cfg.answer(); return a instanceof Error ? Promise.reject(a) : Promise.resolve(a);
+  };
+  api = new Function('fetch', 'localStorage', 'document', 'setTimeout', 'clearTimeout', 'Headers',
+    [P.ascii, P.okey].join('\n') + '\n' + BUSY_BLOCK + '\nreturn { setBusy, level: () => busyLevel };')(
+    fetch, ls, { getElementById: (id) => els[id] || null }, (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    (id) => { if (timers[id - 1]) timers[id - 1].cleared = true; }, Headers);
+  return {
+    ...api, sent, timers, store, setAnswer: (f) => { cfg.answer = f; },
+    ring: () => Object.keys(MINS).filter((lv) => els['btn-' + lv].style.boxShadow.includes('0 0 0 3px')),
+    mins: () => Object.keys(MINS).map((lv) => els['btn-' + lv + '-min'].textContent),
+    later: () => timers.filter((t) => !t.cleared).forEach((t) => { t.cleared = true; t.fn(); }),
+  };
+}
+const NOTE = 'Not sent: not connected', BACK = JSON.stringify(Object.values(MINS));
+const looks = (D) => ({ sent: D.sent.length, level: D.level(), saved: D.store.ct_busy, ring: D.ring(), mins: D.mins() });
 const sent = [];
 const fake = (url, opts = {}) => { const h = new Headers(opts.headers || {}); sent.push({ url: String(url), tok: h.get('x-orders-token') }); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ orders: [], updatedAt: 1 }) }); };
 const store = { ct_orders_key: KEY };
 const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
-const doc = { getElementById: () => null };
 const K = new Function('fetch', 'localStorage', 'document', 'console', 'Headers',
-  P.busyApi + '\n' + P.ordersApi + "\nconst ORDERS_HOLD_MS=180000;let liveOrders=null,liveOrdersAt=null,ordersSnapshot=null;let busyLevel='normal';function renderBusy(){}" +
-  'function snapshotFresh(){return false}function saveOrdersSnapshot(){}\n' + [P.esc, P.ascii, P.okey, P.refused, P.list, P.setBusy, P.load].join('\n') +
-  '\nreturn {setBusy,loadLiveOrders};')(fake, ls, doc, { error() {} }, Headers);
-K.setBusy('really');
+  P.ordersApi + "\nconst ORDERS_HOLD_MS=180000;let liveOrders=null,liveOrdersAt=null,ordersSnapshot=null;" +
+  'function snapshotFresh(){return false}function saveOrdersSnapshot(){}\n' + [P.esc, P.ascii, P.okey, P.refused, P.list, P.load].join('\n') +
+  '\nreturn {loadLiveOrders};')(fake, ls, { getElementById: () => null }, { error() {} }, Headers);
+const D1 = busyDevice({ store: { ct_orders_key: KEY } });
+await D1.setBusy('really');
 await K.loadLiveOrders();
+const both = [...D1.sent, ...sent];
 ok('⛔ tapping Busy and loading the list each send the key in the x-orders-token header, and never in the address (no ?key=, no key text)',
-  sent.length === 2 && sent.every((c) => c.tok === KEY && !/[?&]key=/.test(c.url) && !c.url.includes(KEY)) && /\/busy\/set\?level=really$/.test(sent[0].url) && /\/orders$/.test(sent[1].url), sent);
+  both.length === 2 && both.every((c) => c.tok === KEY && !/[?&]key=/.test(c.url) && !c.url.includes(KEY)) && /\/busy\/set\?level=really$/.test(both[0].url) && /\/orders$/.test(both[1].url), both);
 delete store.ct_orders_key; sent.length = 0;
-K.setBusy('busy'); await K.loadLiveOrders();
-ok('…and with no key on the device, nothing is sent at all', sent.length === 0, sent);
+const D0 = busyDevice({ store: {} });
+await D0.setBusy('busy'); await K.loadLiveOrders();
+ok('…and with no key on the device, nothing is sent at all', D0.sent.length === 0 && sent.length === 0, [...D0.sent, ...sent]);
+ok('the 10-second orders poll runs only where the list is drawn (host mode): the owner\'s Dashboard has none since 7/8',
+  /setInterval\(\(\)=>\{if\(activeTab===DASH&&document\.getElementById\('live-orders-list'\)\)loadLiveOrders\(\)\},10000\)/.test(src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')) &&
+  !/setInterval\(\(\)=>\{if\(activeTab===DASH\)loadLiveOrders\(\)\}/.test(src));
+
+// ── 7. the ring marks only a level the server TOOK (Jarvis 12/24, on a31f873): send first, ring and ct_busy on a 2xx ──
+// The WT Host icon likely keeps its own storage, so a stand can be without the orders key: its Busy tap must never ring
+// Busy while nothing reaches Otter.
+{
+  const D = busyDevice({ store: {} });
+  const r = await D.setBusy('busy');
+  ok('⛔ no orders key on the device: nothing is sent, the ring stays on Normal, and ct_busy is not written', r === false && D.sent.length === 0 && D.level() === 'normal' && !('ct_busy' in D.store) && JSON.stringify(D.ring()) === '["normal"]', looks(D));
+  ok('⛔ …and the buttons say "' + NOTE + '"', D.mins().every((m) => m === NOTE), D.mins());
+  const t = D.timers.filter((x) => !x.cleared);
+  D.later();
+  ok('…for a few seconds (4), then show their minutes again', t.length === 1 && t[0].ms === 4000 && JSON.stringify(D.mins()) === BACK, { timers: t.map((x) => x.ms), mins: D.mins() });
+}
+{
+  const D = busyDevice({ store: { ct_orders_key: 'made up key with spaces', ct_busy: 'busy' } });
+  const r = await D.setBusy('really');
+  ok('⛔ a refused key (saved, but one a header cannot carry): nothing is sent, the ring stays on the last level sent (Busy), "' + NOTE + '"',
+    r === false && D.sent.length === 0 && D.level() === 'busy' && D.store.ct_busy === 'busy' && JSON.stringify(D.ring()) === '["busy"]' && D.mins().every((m) => m === NOTE), looks(D));
+}
+for (const [what, answer] of [['a 401 (a wrong key)', () => ({ ok: false, status: 401 })], ['no network', () => new TypeError('Failed to fetch')], ['the server down (503)', () => ({ ok: false, status: 503 })]]) {
+  const D = busyDevice({ store: { ct_orders_key: KEY }, answer });
+  const r = await D.setBusy('busy');
+  ok('⛔ ' + what + ': sent once, by header; the ring stays on Normal, ct_busy is not written, and the buttons say "' + NOTE + '"',
+    r === false && D.sent.length === 1 && D.sent[0].tok === KEY && D.level() === 'normal' && !('ct_busy' in D.store) && JSON.stringify(D.ring()) === '["normal"]' && D.mins().every((m) => m === NOTE), looks(D));
+}
+{
+  const D = busyDevice({ store: { ct_orders_key: KEY }, answer: () => ({ ok: false, status: 401 }) });
+  await D.setBusy('busy');                                   // refused first, so a note is showing
+  D.setAnswer(() => ({ ok: true, status: 200 }));
+  const r = await D.setBusy('really');
+  ok('⛔ a 2xx answer: the ring moves to Really Busy and ct_busy is saved, only after the answer (at the send it was still Normal and unsaved)',
+    r === true && D.level() === 'really' && D.store.ct_busy === 'really' && JSON.stringify(D.ring()) === '["really"]' && D.sent[1].levelThen === 'normal' && D.sent[1].savedThen === undefined, { ...looks(D), atSend: D.sent[1] });
+  ok('…and the "' + NOTE + '" from the tap before goes away at once', JSON.stringify(D.mins()) === BACK, D.mins());
+}
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exitCode = bad ? 1 : 0;

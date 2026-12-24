@@ -22361,12 +22361,33 @@ function renderBusy(){
   const ids={normal:'btn-normal',busy:'btn-busy',really:'btn-really'};
   for(const lv in ids){ const el=document.getElementById(ids[lv]); if(el) el.style.boxShadow=busyRing(lv)+BUSY_SHADOW[lv]; }
 }
-function setBusy(level){
-  busyLevel=level;
-  localStorage.setItem('ct_busy',level);
+// The ring marks only a level the server TOOK (Jarvis 12/24, on a31f873). This used to move the ring and save ct_busy
+// first, send only when there was a key, and never read the answer (a 401 resolves), so a stand without the key, or with a
+// refused one, rang Busy while nothing reached Otter. Now it sends first, and moves the ring and saves ct_busy only on a
+// 2xx answer. No usable key, a refused key, a 401 or any other refusal, or no network: the ring stays where it was and the
+// buttons say "Not sent: not connected" for a few seconds. Returns the send, so a check can wait for it.
+const BUSY_MIN={normal:'20 min',busy:'25 min',really:'35 min'};
+let busyNoteTimer=null;
+function busyNote(text){
+  for(const lv in BUSY_MIN){ const el=document.getElementById('btn-'+lv+'-min'); if(el) el.textContent=text||BUSY_MIN[lv]; }
+}
+function busyNotSent(){
   renderBusy();
+  busyNote('Not sent: not connected');
+  clearTimeout(busyNoteTimer);
+  busyNoteTimer=setTimeout(()=>busyNote(''),4000);
+}
+function setBusy(level){
   const k=ordersKey();
-  if(k){ fetch(BUSY_API+'?level='+encodeURIComponent(level),{headers:{'x-orders-token':k}}).catch(()=>{}); }
+  if(!k){ busyNotSent(); return Promise.resolve(false); }
+  return fetch(BUSY_API+'?level='+encodeURIComponent(level),{headers:{'x-orders-token':k}}).then(r=>{
+    if(!r||!r.ok) throw new Error('busy level not taken ('+(r&&r.status)+')');
+    busyLevel=level;
+    try{localStorage.setItem('ct_busy',level)}catch(e){}
+    clearTimeout(busyNoteTimer); busyNote('');
+    renderBusy();
+    return true;
+  }).catch(()=>{ busyNotSent(); return false; });
 }
 // One card that can't be drawn must never blank the whole Dashboard (12/23: one order esc() couldn't read took it down on
 // every device). It shows a note instead, under the card's own id so the next redraw finds it and replaces it.
@@ -22388,9 +22409,9 @@ function hostOnlineHTML(){
             <div id="live-orders-list">${liveOrdersHTML()}</div>
           </div>
           <div class="dash-busy" style="display:flex;flex-direction:column;gap:10px;width:220px;flex-shrink:0">
-            <button onclick="setBusy('normal')" id="btn-normal" style="flex:1;min-height:78px;border:none;border-radius:16px;cursor:pointer;font-family:inherit;font-weight:800;font-size:19px;color:#06351a;background:linear-gradient(160deg,#4ade80,#22c55e);box-shadow:${busyRing('normal')}0 4px 14px rgba(34,197,94,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px">✅<span>Normal</span><span style="font-size:12px;font-weight:700;opacity:.75">20 min</span></button>
-            <button onclick="setBusy('busy')" id="btn-busy" style="flex:1;min-height:78px;border:none;border-radius:16px;cursor:pointer;font-family:inherit;font-weight:800;font-size:19px;color:#3a2a00;background:linear-gradient(160deg,#ffd24a,#f5a623);box-shadow:${busyRing('busy')}0 4px 14px rgba(245,166,35,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px">😅<span>Busy Mode</span><span style="font-size:12px;font-weight:700;opacity:.75">25 min</span></button>
-            <button onclick="setBusy('really')" id="btn-really" style="flex:1;min-height:78px;border:none;border-radius:16px;cursor:pointer;font-family:inherit;font-weight:800;font-size:19px;color:#fff;background:linear-gradient(160deg,#ff5a5a,#d11f1f);box-shadow:${busyRing('really')}0 4px 14px rgba(209,31,31,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px">🔥<span>Really Busy</span><span style="font-size:12px;font-weight:700;opacity:.85">35 min</span></button>
+            <button onclick="setBusy('normal')" id="btn-normal" style="flex:1;min-height:78px;border:none;border-radius:16px;cursor:pointer;font-family:inherit;font-weight:800;font-size:19px;color:#06351a;background:linear-gradient(160deg,#4ade80,#22c55e);box-shadow:${busyRing('normal')}0 4px 14px rgba(34,197,94,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px">✅<span>Normal</span><span id="btn-normal-min" style="font-size:12px;font-weight:700;opacity:.75">20 min</span></button>
+            <button onclick="setBusy('busy')" id="btn-busy" style="flex:1;min-height:78px;border:none;border-radius:16px;cursor:pointer;font-family:inherit;font-weight:800;font-size:19px;color:#3a2a00;background:linear-gradient(160deg,#ffd24a,#f5a623);box-shadow:${busyRing('busy')}0 4px 14px rgba(245,166,35,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px">😅<span>Busy Mode</span><span id="btn-busy-min" style="font-size:12px;font-weight:700;opacity:.75">25 min</span></button>
+            <button onclick="setBusy('really')" id="btn-really" style="flex:1;min-height:78px;border:none;border-radius:16px;cursor:pointer;font-family:inherit;font-weight:800;font-size:19px;color:#fff;background:linear-gradient(160deg,#ff5a5a,#d11f1f);box-shadow:${busyRing('really')}0 4px 14px rgba(209,31,31,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px">🔥<span>Really Busy</span><span id="btn-really-min" style="font-size:12px;font-weight:700;opacity:.85">35 min</span></button>
           </div>
         </div>`;
 }
@@ -23104,7 +23125,7 @@ setInterval(()=>{if(activeTab===DASH)loadCateringOrders()},60000);
 // The iPad going to sleep mid-name: save what is in the boxes (rqNameFlush skips the one still focused, so leave it too).
 document.addEventListener('visibilitychange',()=>{if(document.hidden){const a=document.activeElement;if(a&&a.classList&&a.classList.contains('rq-name'))a.blur();rqNameFlush()}});
 // Keep live online orders fresh (faster cadence) while the dashboard is open
-setInterval(()=>{if(activeTab===DASH)loadLiveOrders()},10000);
+setInterval(()=>{if(activeTab===DASH&&document.getElementById('live-orders-list'))loadLiveOrders()},10000);   // only where the list is drawn (host mode)
 
 // ─── ALWAYS LOAD THE CURRENT BUILD ───────────────────────────────────────────
 //
