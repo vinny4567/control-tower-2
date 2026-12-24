@@ -22403,24 +22403,32 @@ function snapshotFresh(){return ordersSnapshot&&Array.isArray(ordersSnapshot.ord
 // - The server can't be reached (no answer, or a 5xx): the same 2 minutes, then "Can't reach the online orders server".
 // - Orders still on the card while stale (the snapshot held across a blip, or the server's last list) are labelled "Last
 //   known orders, from 4:12 PM", so they never look current.
-// - Back from sleep, the card is judged by the clock as it stood when the device went to sleep, until its first check
-//   after waking comes back (ordersClockStop, for at most 20 s): no flash of "down, 30 min ago" before that check returns.
+// - Back from sleep, the card is judged by the clock as it stood when the device went to sleep, until a check after waking
+//   reaches the server (ordersClockStop, for at most 20 s): no flash of "down, 30 min ago" before that check returns. A
+//   check that can't reach the server (Wi-Fi still reconnecting) doesn't end it early, and a glance with no check back
+//   keeps the clock of the sleep before it.
 // - Clock-proof without the response's Date header (it can't be read across origins): a push counts only when its updatedAt
-//   is later than any this device has seen (ordersFeedStamp, kept too; ISO times in UTC sort as text), and it is dated by the server's stamp held between the last
-//   check that reached the server and now. A server clock running ahead can't keep the card quiet (a repeated stamp is no
-//   push), and a clock behind, or a wrong clock on the iPad, can't keep it alarmed past the next push.
+//   is later than any this device has seen (ordersFeedStamp, kept too; ISO times in UTC sort as text), and it is dated by
+//   the server's stamp held between the last check that reached the server and now. A server clock running ahead can't
+//   keep the card quiet (a repeated stamp is no push), and a server clock behind can't keep it alarmed past the next push.
+//   A time kept on this device that is later than its clock (the iPad's clock was set back) is pulled back to now, so a
+//   dead feed hides for at most 2 minutes after the change, not for the size of the jump. One case stays on the safe side
+//   on purpose: a stamp kept from a server clock that ran ahead and was then corrected makes later pushes not count until
+//   real time passes it, so the card reads down until then, never quiet.
 // updatedAt is only ever turned into a number here: nothing the server sends reaches the page through this.
 const ORDERS_STALE_MS=120000;
 const ordersStored=k=>{try{return Number(localStorage.getItem(k))||null}catch(e){return null}};
 let ordersFeedAt=ordersStored('ct_orders_feed_at'),ordersFeedStamp=(()=>{try{return localStorage.getItem('ct_orders_feed_stamp')||''}catch(e){return ''}})(),ordersOkAt=0,
   ordersWatchSince=ordersStored('ct_orders_watch_since'),ordersReachOk=true,ordersClockStop=null,ordersWokeAt=0;
-try{document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!ordersClockStop)ordersClockStop=Date.now()}else ordersWokeAt=Date.now()})}catch(e){}
+try{document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!ordersClockStop||Date.now()-ordersWokeAt>=20000)ordersClockStop=Date.now()}else ordersWokeAt=Date.now()})}catch(e){}
 function ordersNow(){return ordersClockStop&&Date.now()-ordersWokeAt<20000?ordersClockStop:Date.now()}
 // a check came back: reached the server or not, and the push time it reports (an ISO string from jarvis-voice, else none)
 function noteOrdersFeed(reached,updatedAt){
   const now=Date.now();
+  if(ordersFeedAt>now){ordersFeedAt=now;try{localStorage.setItem('ct_orders_feed_at',String(now))}catch(e){}}             // the clock was set back
+  if(ordersWatchSince>now){ordersWatchSince=now;try{localStorage.setItem('ct_orders_watch_since',String(now))}catch(e){}}
   ordersReachOk=reached;
-  if(!document.hidden)ordersClockStop=null;
+  if(reached&&!document.hidden)ordersClockStop=null;                                                                  // only a check that reached the server
   if(reached&&typeof updatedAt==='string'&&/^\d{4}-\d\d-\d\dT/.test(updatedAt)&&updatedAt>ordersFeedStamp){
     // a push later than any this device has seen (an older stamp is another copy of the server, mid-deploy, not a push):
     // made after the last check that reached the server (if any), and by now

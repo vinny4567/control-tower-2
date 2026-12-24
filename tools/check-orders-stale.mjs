@@ -206,6 +206,21 @@ console.log('\n10. back from sleep (Jarvis 3)');
   ok('no check comes back at all: from 20 s after waking it goes by the real clock (a stuck request can’t hide a dead feed)', !DOWN.test(c19) && say(c20).includes('no update from Otter since 4:12 PM (30 min ago).'), { c19: say(c19), c20: say(c20) });
   const E = await asleep(); E.at(T(16, 30)); await E.load(); E.at(T(16, 42, 0)); E.wake();
   ok('a check that came back while it was still asleep doesn’t count as the one after waking', !DOWN.test(E.draw()), say(E.draw()));
+  // Wi-Fi still reconnecting as it wakes (Jarvis 12/24): only a check that reaches the server ends the hold early
+  const F = await asleep(); F.at(T(16, 42, 0)); F.wake();
+  F.reply(answer.down()); F.at(T(16, 42, 1)); await F.load();
+  ok('⭐ its first check after waking can’t reach the server (Wi-Fi still reconnecting): no flash of "can’t reach … 30 min ago"', /No active orders right now/.test(F.list()) && !UNREACHED.test(F.list()) && !DOWN.test(F.list()), say(F.list()));
+  F.reply(answer.up([], iso(T(16, 42, 3)))); F.at(T(16, 42, 6)); await F.load();
+  ok('…the next one reaches it, the feed running: no alarm', /No active orders right now/.test(F.list()) && !UNREACHED.test(F.list()) && !DOWN.test(F.list()), say(F.list()));
+  const G = await asleep(); G.at(T(16, 42, 0)); G.wake(); G.reply(answer.down());
+  G.at(T(16, 42, 10)); await G.load(); const g10 = say(G.list());
+  G.at(T(16, 42, 20)); await G.load();
+  ok('…no check reaches it: from 20 s after waking it says so, can’t reach, since 4:12 PM (30 min ago)', !UNREACHED.test(g10) && say(G.list()).includes('⚠ Can’t reach the online orders server: no update from Otter since 4:12 PM (30 min ago).'), { g10, g20: say(G.list()) });
+  // asleep again: a glance with no check back keeps the clock of the sleep before it; a longer wake gives the new sleep's
+  const H = await asleep(); H.at(T(16, 42, 0)); H.wake(); H.at(T(16, 42, 5)); H.sleep(); H.at(T(17, 0, 0)); H.wake();
+  ok('a 5-second glance with no check back, asleep again, woken at 5:00: still judged as at 4:12, no flash', /No active orders right now/.test(H.draw()) && !DOWN.test(H.draw()), say(H.draw()));
+  G.at(T(16, 42, 30)); await G.load(); G.sleep(); G.at(T(17, 10, 0)); G.wake();
+  ok('⭐ 30 s awake, the last 10 saying it can’t reach the server, asleep, woken: it still says so (not the list as it stood at 4:12)', say(G.draw()).includes('⚠ Can’t reach the online orders server: no update from Otter since 4:12 PM (30 min ago).'), say(G.draw()));
 }
 
 console.log('\n11. either clock wrong: the card still tells the truth after the next push (no Date header needed)');
@@ -239,6 +254,26 @@ console.log('\n11. either clock wrong: the card still tells the truth after the 
   const C2 = device({ now: T(16, 0, 25), store: C.store, reply: answer.up([], iso(T(15, 57, 30))) });
   await C2.load();
   ok('⭐ …and a reload with that clock doesn’t move the push time back (else a false alarm on every reload)', /No active orders right now/.test(C2.list()) && !DOWN.test(C2.list()), say(C2.list()));
+  // the iPad's clock an hour fast, then set right just as the reader stops (Jarvis 12/24)
+  const F = device({ now: T(17, 0, 0), reply: answer.up([], iso(T(16, 0, 0))) });
+  await F.load();
+  F.reply(answer.up([], iso(T(16, 0, 15)))); F.at(T(17, 0, 15)); await F.load();   // dated 5:00:00 by this iPad's clock
+  F.at(T(16, 0, 30)); await F.load();                                               // set right; the reader has stopped (the same stamp)
+  F.at(T(16, 2, 29)); await F.load(); const f229 = say(F.list());
+  F.at(T(16, 2, 31)); await F.load();
+  ok('⭐ the iPad’s clock an hour fast, then set right as the reader stops: down 2 min after the change, not an hour later', !DOWN.test(f229) && DOWN.test(F.list()) && say(F.list()).includes('since 4:00 PM (2 min ago)'), { f229, f231: say(F.list()) });
+  const FR = device({ now: T(16, 2, 31), store: F.store, reply: answer.up([], iso(T(16, 0, 15))) });
+  await FR.load();
+  ok('…a reload after the change: still down (the time pulled back is the one kept)', DOWN.test(FR.list()), say(FR.list()));
+  const W = device({ now: T(17, 0, 0), reply: answer.up([], null) });   // never a push, the iPad's clock an hour fast
+  await W.load();
+  W.at(T(16, 0, 30)); await W.load();
+  ok('never a push, then the iPad’s clock set back an hour: "started watching at 4:00 PM", not a time still to come', say(W.list()).includes('since this device started watching at 4:00 PM (under a minute ago).') && !say(W.list()).includes('5:00 PM'), say(W.list()));
+  // the safe side, on purpose: the server's clock an hour ahead, then set right while the reader keeps pushing
+  const S = device({ now: T(16, 0, 0), reply: answer.up([], iso(T(17, 0, 0))) });
+  await S.load();
+  for (const [at, st] of [[T(16, 0, 15), T(17, 0, 15)], [T(16, 0, 30), T(16, 0, 30)], [T(16, 1, 0), T(16, 1, 0)], [T(16, 2, 20), T(16, 2, 20)]]) { S.reply(answer.up([], iso(st))); S.at(at); await S.load(); }
+  ok('the server’s clock an hour ahead, then set right as the reader keeps pushing: down, never quiet, until real time passes its 5:00 stamp (the safe side, on purpose)', DOWN.test(S.list()), say(S.list()));
 }
 
 console.log('\n12. what the server sends is never put on the page by this');
