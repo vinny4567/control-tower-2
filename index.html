@@ -7813,7 +7813,7 @@ function tipsUpdateGrand(){
 // differently. The tip-out page's midnight catch-up used to file the LIVE screen under the day that had just ended. After
 // a CLOSED day (every Monday, Christmas) that screen still held the last night worked, so the whole night was filed AGAIN
 // under the closed day, and this tab pays any date in the period. That is fixed in the tip-out page (tipout 81ba2a4), but
-// a device still running the old page, and anything filed before the fix, can still hold a copy. Three things are flagged,
+// a device still running the old page, and anything filed before the fix, can still hold a copy. Four things are flagged,
 // on the nights this tab pays (the same one-entry-per-date choice as tipsPull, practice nights skipped):
 //   · a night whose people and amounts are IDENTICAL to another night's. The other night can be any date, because a
 //     Monday that copies the Sunday before it sits in the next pay period. The balance sheet is left out of the
@@ -7823,7 +7823,12 @@ function tipsUpdateGrand(){
 //     because a stale screen with a figure fixed after Save to Log no longer matches 12/24's saved entry (Jarvis, 12/24);
 //   · any other night with only a draft in the log, if it pays somebody (Jarvis's Tips sweep G, 12/24). Nobody saved it,
 //     its numbers can still change, and an unrelated save of the sheet can freeze the draft's numbers into it, where the
-//     final can't replace them (a pull only fills empty cells).
+//     final can't replace them (a pull only fills empty cells);
+//   · a night SAVED MORE THAN ONCE, if it pays somebody (Jarvis, 12/24). The tip-out page's catch-up could file a night
+//     again every minute while its reads of the log failed and its saves went through (found 12/24, fixed in the tip-out
+//     page after Christmas), and those copies are the night's last backup, older than the screen. This tab pays the
+//     NEWEST final, so a later copy with older numbers is what gets paid. The flag says how many saved copies there are,
+//     whether they match, and when the one paid was saved. Drafts and practice nights are not counted.
 // → {byDay:{'M/D':[why,…]}, lines:['M/D — why; why',…]} in date order.
 function tipsCheckNights(log,inPeriod){
   const pick=(cur,e)=>!cur||(!e.draft&&cur.draft)||((!!e.draft===!!cur.draft)&&String(e.savedAt||'')>String(cur.savedAt||''));
@@ -7839,6 +7844,12 @@ function tipsCheckNights(log,inPeriod){
     (e.runners||[]).map(x=>+(x&&x.tipReceived)||0),(e.bussers||[]).map(x=>(+(x&&x.tipReceived)||0)+(+(x&&x.share)||0)),
     (e.direct||[]).map(x=>+(x&&x.tips)||0),(e.party||[]).map(x=>+(x&&x.tips)||0)).some(v=>v>0);
   const sigs={};Object.keys(all).forEach(k=>{if(money(all[k].e))sigs[k]=sig(all[k].e);});
+  // every saved (non-draft) copy of each night, by its full date: the same night's copies, never another year's
+  const finalsOf={};
+  (log||[]).forEach(e=>{if(!e||!e.date||e.practice||e.draft)return;const p=String(e.date).split('/');if(p.length!==3)return;
+    const k=parseInt(p[0])+'/'+parseInt(p[1])+'/'+parseInt(p[2]);(finalsOf[k]=finalsOf[k]||[]).push(e);});
+  const when=v=>{const t=new Date(v);if(!v||isNaN(t))return 'at an unknown time';let h=t.getHours();const ap=h<12?'AM':'PM';h=h%12||12;
+    return (t.getMonth()+1)+'/'+t.getDate()+' '+h+':'+String(t.getMinutes()).padStart(2,'0')+' '+ap;};
   const byDay={};const flag=(lb,why)=>{(byDay[lb]=byDay[lb]||[]).push(why);};
   const order=Object.keys(paid).sort((a,b)=>{const A=paid[a],B=paid[b];return (A.y-B.y)||(A.m-B.m)||(A.d-B.d);});
   order.forEach(lb=>{const r=paid[lb],e=r.e;
@@ -7848,7 +7859,12 @@ function tipsCheckNights(log,inPeriod){
     const closed=new Date(r.y,r.m-1,r.d).getDay()===1?'a Monday':(r.m===12&&r.d===25)?'Christmas Day':'';
     if(closed&&(e.draft||e.autoSaved===true))
       flag(lb,closed+(e.draft?' with only a backup draft, never saved':' saved automatically, not by hand'));
-    else if(e.draft&&money(e))flag(lb,'only a draft in the log, not saved yet: its numbers can still change');});
+    else if(e.draft&&money(e))flag(lb,'only a draft in the log, not saved yet: its numbers can still change');
+    // the paid entry is the newest of these copies (a final beats a draft), so its time is the paid copy's
+    const fin=finalsOf[r.key]||[];
+    if(fin.length>1&&fin.some(money))
+      flag(lb,'saved '+fin.length+' times in the log'+(fin.every(x=>sig(x)===sig(fin[0]))?' (identical copies)'
+        :', and the copies differ: the newest (saved '+when(e.savedAt)+') is the one paid'));});
   return {byDay,lines:order.filter(lb=>byDay[lb]).map(lb=>lb+' — '+byDay[lb].join('; '))};
 }
 // ⚠ CHECK BEFORE PAYROLL: everything the banner above the Tips grid shows. DISPLAY ONLY: nothing here changes what is

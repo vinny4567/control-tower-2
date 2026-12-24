@@ -8,7 +8,8 @@
 // hold a copy. This tab flags, on the nights it pays (tipsPull's own one-entry-per-date choice):
 //   · a night whose people and amounts are identical to another night's (any date: a Monday copy of the Sunday before
 //     it sits in the next pay period);
-//   · a Monday nobody saved by hand (auto-saved, or only a backup draft).
+//   · a Monday nobody saved by hand (auto-saved, or only a backup draft);
+//   · a night saved more than once (12/24), saying whether the copies match and which one is paid (section 8).
 // It changes nothing: every night is still pulled exactly as saved, and nothing about it is saved with the sheet.
 //
 // RUN, not read: lifts the real tipsCheckNights(), tipsPull() and tipsHTML(). Made-up names only (public repo).
@@ -87,9 +88,13 @@ console.log('\n3. Mondays');
   // the hand-saved banquet at 10 PM, then the old catch-up's copy of Sunday at 12:05 AM: tipsPull pays the NEWER final
   const sun = night('12/27/2026', 500, 400, { savedAt: '2026-12-28T03:00:00Z' });
   const r = check([sun, banquet, copyOf(sun, '12/28/2026', '2026-12-29T06:05:00Z')], IN);
-  ok('⛔ the same choice as tipsPull: a newer auto-saved copy beats the hand-saved banquet on that Monday, and is flagged', (r.byDay['12/28'] || []).length === 2, r.byDay);
+  // 12/24: the Monday holds two saved copies, so it also carries the saved-more-than-once flag (section 8)
+  const twice = /^saved 2 times in the log, and the copies differ: the newest \(saved \d+\/\d+ \d+:\d\d [AP]M\) is the one paid$/;
+  const f28 = r.byDay['12/28'] || [];
+  ok('⛔ the same choice as tipsPull: a newer auto-saved copy beats the hand-saved banquet on that Monday, and is flagged (a copy, auto-saved, and saved twice)', f28.length === 3 && f28.includes('same people and amounts as 12/27') && f28.includes('a Monday saved automatically, not by hand') && twice.test(f28[2]), r.byDay);
   const r2 = check([sun, copyOf(sun, '12/28/2026', '2026-12-29T03:05:00Z'), banquet], IN);
-  ok('…and when the hand-saved banquet is the newer final, it is what gets paid: not flagged', !r2.byDay['12/28'], r2.byDay);
+  const g28 = r2.byDay['12/28'] || [];
+  ok('…and when the hand-saved banquet is the newer final, it is what gets paid: not flagged as a copy or as auto-saved, only as saved twice', g28.length === 1 && twice.test(g28[0]), r2.byDay);
   ok('a weekday auto-saved by the failsafe (a forgotten Save) is not flagged for that alone', !check([night('12/26/2026', 300, 200, { autoSaved: true })], IN).byDay['12/26']);
 }
 
@@ -129,6 +134,32 @@ console.log('\n5. Across the new year');
   const mon = { date: '12/28/2026', savedAt: '2026-12-29T06:00:00Z', draft: true, servers: [{ name: 'Server Golf', tips: 90, remaining: 90 }], bartenders: [], bussers: [], runners: [], pools: {}, party: [], partyTotal: 0, direct: [] };
   const r = check([sat, copyOf(sat, '1/3/2027', '2027-01-04T06:00:00Z'), mon], IN);
   ok('lines are in date order across the year, not string order (12/28 before 1/2 before 1/3)', r.lines.map((l) => l.split(' — ')[0]).join(',') === '12/28,1/2,1/3', r.lines);
+}
+
+console.log('\n8. A night saved more than once (Jarvis, 12/24): the tip-out catch-up\'s repeat filing while its reads failed');
+{
+  // savedAt built from LOCAL times, so the flag's time reads the same in any time zone
+  const L = (y, mo, d, h, mi, s = 0) => new Date(y, mo - 1, d, h, mi, s).toISOString();
+  const screen = night('12/26/2026', 455, 300, { savedAt: L(2026, 12, 27, 4, 0), id: 'La1', autoSaved: true });
+  const backup = (sAt, id) => night('12/26/2026', 400, 300, { savedAt: sAt, id, autoSaved: true });
+  const four = [screen, backup(L(2026, 12, 27, 4, 0, 30), 'La2'), backup(L(2026, 12, 27, 4, 1, 30), 'La3'), backup(L(2026, 12, 27, 4, 2, 30), 'La4')];
+  const r = check(four, IN);
+  ok('⛔ four saved copies, the later three older numbers: "saved 4 times in the log, and the copies differ: the newest (saved 12/27 4:02 AM) is the one paid"', JSON.stringify(r.byDay['12/26']) === JSON.stringify(['saved 4 times in the log, and the copies differ: the newest (saved 12/27 4:02 AM) is the one paid']), r.byDay);
+  ok('…and the line reads "12/26 — saved 4 times…"', r.lines.length === 1 && r.lines[0].startsWith('12/26 — saved 4 times in the log'), r.lines);
+  const same = check([night('12/26/2026', 400, 300, { savedAt: L(2026, 12, 27, 4, 0), id: 'Lb1' }), night('12/26/2026', 400, 300, { savedAt: L(2026, 12, 27, 4, 1), id: 'Lb2' })], IN);
+  ok('⛔ two identical saved copies: "saved 2 times in the log (identical copies)"', JSON.stringify(same.byDay['12/26']) === JSON.stringify(['saved 2 times in the log (identical copies)']), same.byDay);
+  const oneAndDrafts = check([night('12/26/2026', 400, 300, { savedAt: L(2026, 12, 27, 1, 0) }), night('12/26/2026', 410, 300, { savedAt: L(2026, 12, 26, 23, 0), draft: true }), night('12/26/2026', 420, 300, { savedAt: L(2026, 12, 27, 2, 0), draft: true })], IN);
+  ok('one saved copy and two backup drafts: not flagged (drafts are not saved copies)', !oneAndDrafts.byDay['12/26'], oneAndDrafts.byDay);
+  const practice = check([night('12/26/2026', 400, 300, { savedAt: L(2026, 12, 27, 1, 0) }), night('12/26/2026', 0, 0, { savedAt: L(2026, 12, 27, 2, 0), practice: true })], IN);
+  ok('one saved copy and a practice night on the same date: not flagged (a practice night is never paid)', !practice.byDay['12/26'], practice.byDay);
+  const lastYear = check([night('12/26/2026', 400, 300, { savedAt: L(2026, 12, 27, 1, 0) }), night('12/26/2025', 380, 290, { savedAt: L(2025, 12, 27, 1, 0) })], IN);
+  ok('the same night a year earlier is another night: not counted as a copy', !lastYear.byDay['12/26'], lastYear.byDay);
+  const zero = (sAt, id) => ({ date: '12/26/2026', savedAt: sAt, id, draft: false, servers: [{ name: 'Server Alpha', tips: 0, remaining: 0 }], bartenders: [], bussers: [], runners: [], pools: {}, party: [], partyTotal: 0, direct: [] });
+  ok('two saved copies that pay nobody: not flagged (nothing to pay twice or wrong)', !check([zero(L(2026, 12, 27, 1, 0), 'Lz1'), zero(L(2026, 12, 27, 2, 0), 'Lz2')], IN).byDay['12/26']);
+  const late = check([night('12/26/2026', 455, 300, { savedAt: L(2026, 12, 26, 23, 50), id: 'Lc1' }), night('12/26/2026', 400, 300, { savedAt: L(2026, 12, 27, 0, 5), id: 'Lc2' })], IN);
+  ok('a copy saved just after midnight reads "12:05 AM", on its own date (12/27)', ((late.byDay['12/26'] || [])[0] || '').endsWith('the newest (saved 12/27 12:05 AM) is the one paid'), late.byDay);
+  const noTime = check([night('12/26/2026', 455, 300, { savedAt: '', id: 'Ln1' }), night('12/26/2026', 400, 300, { savedAt: '', id: 'Ln2' })], IN);
+  ok('copies with no saved time still flag, and say so', ((noTime.byDay['12/26'] || [])[0] || '').endsWith('the newest (saved at an unknown time) is the one paid'), noTime.byDay);
 }
 
 // ── tipsPull: still pulls everything as saved, says so in its status, saves nothing new ─────────────────────────────
@@ -184,6 +215,12 @@ console.log('\n6. tipsPull: display only');
   const typed = await pull([eve, copyOf(eve, '12/25/2026', '2026-12-26T21:00:00Z')], w.cells);
   ok('⛔ the tab is redrawn when the flags first appear, though the pull filled nothing new', typed.redraws[0] === 1 && !typed.statusCalls.some((x) => /Pulled \d/.test(x.s)), { redraws: typed.redraws, status: typed.statusCalls.map((x) => x.s) });
   ok('…and not again when the same log is pulled and nothing changed', typed.redraws[1] === typed.redraws[0], typed.redraws);
+  // 12/24: a night saved four times is still pulled exactly as the newest copy (display only), and flagged in the status
+  const L = (y, mo, d, h, mi, s = 0) => new Date(y, mo - 1, d, h, mi, s).toISOString();
+  const rep = await pull([night('12/26/2026', 455, 300, { savedAt: L(2026, 12, 27, 4, 0), id: 'La1', autoSaved: true }), night('12/26/2026', 400, 300, { savedAt: L(2026, 12, 27, 4, 2, 30), id: 'La4', autoSaved: true })]);
+  const rc = (n, lb) => (rep.cells[n] || {})[lb] || {};
+  ok('⭐ a night saved twice is pulled exactly as the newest copy (what this tab has always paid): Server Alpha 360 on 12/26', rc('Server Alpha', '12/26').p === 360, rep.cells['Server Alpha']);
+  ok('⛔ …and the pull status says to check it: "12/26 — saved 2 times in the log, and the copies differ…"', rep.statusCalls.some((x) => /⚠ check before payroll: 12\/26 — saved 2 times in the log, and the copies differ: the newest \(saved 12\/27 4:02 AM\) is the one paid/.test(x.s)), rep.statusCalls.map((x) => x.s));
   const clean = await pull([night('12/22/2026', 400, 300)]);
   ok('a period with nothing to check says nothing about it', !clean.statusCalls.some((x) => /check before payroll/.test(x.s)) && !Object.keys((clean.state.checkNights || { byDay: {} }).byDay).length);
 }
