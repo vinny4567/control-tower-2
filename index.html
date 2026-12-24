@@ -7062,7 +7062,7 @@ async function tipsPullFromPos(){
   // HH:MM, so 5pm → 6pm eleven days later reads as 1 h. Saved with the punches, so it is still there on a later visit,
   // and a pull after the clock-out is fixed brings that shift back without it.
   const posPunches=posShifts.map(sh=>{const p={name:nameFor(sh.emp_id,sh.name),job:sh.job||'',date:mdOf(sh),inTime:hm(sh.in),outTime:hm(sh.out),src:'pos'};
-    if(sh.long===true){p.long=true;const sp=+sh.span_hours;if(isFinite(sp)&&sp>0)p.spanH=Math.round(sp*10)/10;}
+    if(sh.long===true){p.long=true;const sp=+sh.span_hours;if(isFinite(sp)&&sp>0)p.spanH=Math.round(sp*100)/100;}
     return p;}).filter(p=>p.date);
   const longS=posLongShifts(r.body,nameFor);
   // The busser split for the nights the MINI did (source:'pos' in the tip-out log). MICROS
@@ -7991,7 +7991,8 @@ function tsCheckRow(r,where,seenKey){
   }
   // The register's own word (POS-UI #15), beside the 14 h check above, which stays as it is: that check reads only
   // HH:MM, so a shift that runs past a day (5pm → 6pm eleven days later) reads as 1 h there. The mini knows the span.
-  if(r.long===true)add('posLong',(r.spanH?r.spanH+' h':'over 16 h')+' from clock-in '+tsFmt(r.inTime)+' to clock-out '+tsFmt(r.outTime));
+  // One still clocked in is flagged too once it passes 16 h (its span then runs to now), and is said that way.
+  if(r.long===true)add('posLong',(r.spanH?r.spanH+' h':'over 16 h')+(hasOut?' from clock-in '+tsFmt(r.inTime)+' to clock-out '+tsFmt(r.outTime):' since clock-in '+tsFmt(r.inTime)+', still clocked in'));
   if(seenKey){const k=nm+'|'+r.date+'|'+(r.inTime||'');if(seenKey[k])add('duplicate',tsFmt(r.inTime)+' entered '+(seenKey[k]+1)+' times');seenKey[k]=(seenKey[k]||0)+1;}
   return out;
 }
@@ -12938,7 +12939,7 @@ function posLongShifts(lb,nameOf){
   const flagged={};let listed=0;
   shifts.forEach(x=>{if(!x||typeof x!=='object'||x.long!==true)return;
     const sp=+x.span_hours;
-    out.items.push({name:nm(x),date:md(x),span:(isFinite(sp)&&sp>0)?Math.round(sp*10)/10:null});
+    out.items.push({name:nm(x),date:md(x),span:(isFinite(sp)&&sp>0)?Math.round(sp*100)/100:null});   // as the mini sends it (to 0.01), so it reads the same as the register's own figure
     flagged[key(x)]=(flagged[key(x)]||0)+1;listed++;});
   // A person the mini counts more long shifts for than it flagged rows (or a mini that sends only the counts): named
   // with how many, so the number at the top always matches the names under it.
@@ -12979,7 +12980,7 @@ function posRepLabor(r){
       </span>
     </div>
     ${t.openShifts?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ ${t.openShifts} shift${t.openShifts>1?'s':''} never punched out. Those hours are counted up to now, so they are not final — fix the punch before this period is run.</div>`:''}
-    ${long.count?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(248,113,113,0.12);color:#f87171;font-size:13px">⚠ ${esc(long.text)}<div style="color:var(--text-dim);font-size:12px;margin-top:2px">The hours below are what the register counts for those shifts.</div></div>`:''}
+    ${long.count?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(248,113,113,0.12);color:#f87171;font-size:13px">⚠ ${esc(long.text)}<div style="color:var(--text-dim);font-size:12px;margin-top:2px">Those hours are counted as punched in the table below, so the totals include them until the clock-out is fixed.</div></div>`:''}
     <div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><div style="min-width:600px">
     <div style="display:flex;gap:10px;font-size:11px;color:var(--text-muted);letter-spacing:.5px;padding-bottom:3px">
       <span style="flex:1;min-width:140px">WHO</span><span style="width:120px">JOB</span>

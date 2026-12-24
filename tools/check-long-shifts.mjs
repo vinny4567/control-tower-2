@@ -36,6 +36,9 @@ ok('posLongShifts is on the page', has('posLongShifts'));
 const LONG_SRC = has('posLongShifts') ? grab('posLongShifts') : 'function posLongShifts(){return {count:0,items:[],text:""};}\n';
 const P = new Function(LONG_SRC + 'return posLongShifts;')();
 const LOOK = 'over 16 h need a look: fix the clock-out at the register before payroll';
+const SUB = 'Those hours are counted as punched in the table below, so the totals include them until the clock-out is fixed.';
+// POS-UI 12/23: what ships now only FLAGS a long shift; its hours still count as punched. No surface may say otherwise.
+const NOZERO = /not counted|\b0 h\b|\b0 hours/i;
 const at = (y, m, d, h, mi) => new Date(y, m - 1, d, h, mi).getTime();
 
 // The mini's body: two shifts flagged (one carries its business day, one only its clock-in time), one ordinary shift.
@@ -76,7 +79,7 @@ const first = (r) => (r && r.items && r.items[0]) || {};
   ok('⛔ totals.longShifts above what is listed: the count is the mini\'s total, never fewer', tot.count === 5 && tot.text.startsWith('5 shifts ' + LOOK + ' — Alex Example 12/3 (264 h)'));
   const span = (v) => first(P({ people: [{ emp_id: 41, name: 'Alex Example' }], shifts: [{ emp_id: 41, date: '2026-12-03', long: true, span_hours: v }] }));
   ok('⛔ a span that is missing, not a number, 0 or negative prints no "( h)" at all — never "(NaN h)"', [undefined, null, 'abc', 0, -3, NaN].every((v) => span(v).span === null) && !/NaN|\( h\)/.test(P({ people: [{ emp_id: 41, name: 'Alex Example' }], shifts: [{ emp_id: 41, date: '2026-12-03', long: true, span_hours: 'abc' }] }).text));
-  ok('…and a real one is rounded to a tenth (264.04 → 264, 17.46 → 17.5)', span(264.04).span === 264 && span(17.46).span === 17.5);
+  ok('⛔ …and a real one is shown as the mini sends it, to 0.01, so it reads the same as the register (264.04, 17.46; 17.456 → 17.46)', span(264.04).span === 264.04 && span(17.46).span === 17.46 && span(17.456).span === 17.46);
   const nodate = first(P({ people: [{ emp_id: 41, name: 'Alex Example' }], shifts: [{ emp_id: 41, long: true, span_hours: 20 }] }));
   ok('no business day and no clock times: no date, still named', nodate.name === 'Alex Example' && nodate.date === '');
   const outOnly = first(P({ people: [{ emp_id: 41, name: 'Alex Example' }], shifts: [{ emp_id: 41, out: at(2026, 12, 7, 2, 0), long: true, span_hours: 20 }] }));
@@ -108,11 +111,13 @@ const R = new Function(`
   const c = strip(html);
   ok('⛔ the report says it, beside the unpunched-shift banner: "⚠ 2 shifts over 16 h need a look … — Alex Example 12/3 (264 h); Blair Example 12/9 (17.5 h)"',
     c.includes('⚠ 2 shifts ' + LOOK + ' — Alex Example 12/3 (264 h); Blair Example 12/9 (17.5 h)'));
-  ok('…and that the hours under it are what the register counts for those shifts', c.includes('The hours below are what the register counts for those shifts.'));
+  ok('⛔ …and that those hours ARE in the table and its totals until the clock-out is fixed (POS-UI 12/23: what ships now counts a long shift as punched)', c.includes(SUB));
+  const banner = c.filter((x) => x.includes(LOOK) || x === SUB).join(' ');
+  ok('⛔ …never "not counted" or "0 h": the hours rule is Vinny\'s pick, and until then the mini counts them', banner.length > 0 && !NOZERO.test(banner));
   const a = c.indexOf('Alex Example', c.indexOf('WHO')), b = c.indexOf('Blair Example', c.indexOf('WHO')), k = c.indexOf('Casey Example', c.indexOf('WHO'));
   ok('⛔ the person\'s own line carries "16h+" right after the name — Alex and Blair, not Casey', c[a + 1] === '16h+' && c[b + 1] === '16h+' && c[k + 1] !== '16h+');
   const plainHtml = R.posRepLabor({ labor: plain(BODY), sales: { net_sales_cents: 500000 } });
-  const drop = (cells) => cells.filter((x) => x !== '16h+' && !x.includes(LOOK) && x !== 'The hours below are what the register counts for those shifts.');
+  const drop = (cells) => cells.filter((x) => x !== '16h+' && !x.includes(LOOK) && x !== SUB);
   ok('⛔ the hours, rates and pay in the table are exactly the mini\'s, flag or no flag (only the banner and the marks differ)', JSON.stringify(drop(c)) === JSON.stringify(strip(plainHtml)));
   ok('…a mini without #15: no banner and no mark', !plainHtml.includes('over 16 h') && !plainHtml.includes('16h+'));
   const evil = R.posRepLabor({ labor: { people: [{ emp_id: 1, name: '<b>Evil</b>', long_shifts: 1, jobs: [] }], shifts: [{ emp_id: 1, date: '2026-12-03', long: true, span_hours: 20 }], totals: { longShifts: 1 } } });
@@ -183,6 +188,16 @@ const pull = async (labor) => { const w = world({ labor, state: { busserSplit: {
   ok('⛔ only long:true flags a punch — "true" from the mini is not the flag', str.st().punches.every((x) => !('long' in x) && !('spanH' in x)) && !String((str.status[str.status.length - 1] || {}).s).includes('over 16 h'));
   const open = await pull({ ...LABOR, people: [LABOR.people[0], { ...LABOR.people[1], open_shifts: 1 }] }), olast = open.status[open.status.length - 1] || {};
   ok('with an unpunched shift as well, the status names both', /unfinished shift/.test(olast.s) && String(olast.s).includes('1 shift over 16 h needs a look'));
+  // POS-UI 12/23: a shift still clocked in is flagged too once it passes 16 h; its span runs from the clock-in to now.
+  const openLong = { ...LABOR, people: [{ ...LABOR.people[0], open_shifts: 1 }, LABOR.people[1]], shifts: [{ ...LABOR.shifts[0], out: null, open: true, hours: 18.25, span_hours: 18.25 }, LABOR.shifts[1]] };
+  const ol = await pull(openLong), olst = ol.status[ol.status.length - 1] || {};
+  const opc = ol.st().punches.find((x) => x.name === 'Chris Lee');
+  ok('⛔ a shift still clocked in past 16 h: its punch keeps the flag and the span with no clock-out, and the status names it beside the unfinished shift',
+    !!opc && opc.long === true && opc.spanH === 18.25 && opc.outTime === '' && /unfinished shift/.test(olst.s)
+    && String(olst.s).includes('1 shift over 16 h needs a look: fix the clock-out at the register before payroll — Chris Lee 11/18 (18.25 h)'));
+  const olc = ol.checkAll([], ol.st().punches).find((x) => x.rule === 'posLong') || {};
+  ok('⛔ …and the time-sheet checks say it is still clocked in, never "to clock-out —": "18.25 h since clock-in 5:00pm, still clocked in"', olc.detail === '18.25 h since clock-in 5:00pm, still clocked in');
+  ok('…no surface of the pull says "not counted" or "0 h"', !NOZERO.test(String(last.s)) && !NOZERO.test(String(olst.s)));
   const found = w.checkAll([], w.st().punches).filter((x) => x.rule === 'posLong');
   ok('⛔ the time-sheet checks then name it for Chris Lee: "265 h from clock-in 5:00pm to clock-out 6:00pm"', found.length === 1 && found[0].name === 'Chris Lee' && found[0].detail === '265 h from clock-in 5:00pm to clock-out 6:00pm');
 }
@@ -198,6 +213,12 @@ const pull = async (labor) => { const w = world({ labor, state: { busserSplit: {
   ok('…the same punch without the flag: nothing at all (as before)', JSON.stringify(rules({ inTime: '17:00', outTime: '18:00' })) === '[]');
   ok('⛔ 6:00am → 10:30pm flagged: the 14 h check still fires as it always did, and the flag beside it', JSON.stringify(rules({ inTime: '06:00', outTime: '22:30', long: true, spanH: 16.5 }).filter((r) => r === 'tooLong' || r === 'posLong')) === '["tooLong","posLong"]');
   ok('⛔ only long:true: "true" or 1 on a punch is not the flag', rules({ inTime: '17:00', outTime: '18:00', long: 'true' }).indexOf('posLong') === -1 && rules({ inTime: '17:00', outTime: '18:00', long: 1 }).indexOf('posLong') === -1);
+  const still = w.check({ name: 'Chris Lee', date: '11/18', inTime: '17:00', outTime: '', long: true, spanH: 16.5 }, 'Restaurant', null);
+  ok('⛔ flagged and still clocked in: "16.5 h since clock-in 5:00pm, still clocked in", with the missing clock-out check as before',
+    (still.find((x) => x.rule === 'posLong') || {}).detail === '16.5 h since clock-in 5:00pm, still clocked in' && still.some((x) => x.rule === 'missingHalf'));
+  ok('…a clock-out at midnight is a clock-out ("to clock-out 12:00am"), not "still clocked in"',
+    (w.check({ name: 'Chris Lee', date: '11/18', inTime: '07:00', outTime: '00:00', long: true, spanH: 17 }, 'Restaurant', null).find((x) => x.rule === 'posLong') || {}).detail === '17 h from clock-in 7:00am to clock-out 12:00am');
+  ok('…and the check\'s words never say "not counted" or "0 h"', !!w.rules.posLong && !NOZERO.test(w.rules.posLong.why) && !!lp.detail && !NOZERO.test(lp.detail));
   ok('a flagged punch with no span: "over 16 h from clock-in …"', (w.check({ name: 'Chris Lee', date: '11/18', inTime: '17:00', outTime: '18:00', long: true }, 'Restaurant', null).find((x) => x.rule === 'posLong') || {}).detail === 'over 16 h from clock-in 5:00pm to clock-out 6:00pm');
   ok('the 14 h check is as it was: 14 h warns, 13.98 h does not, same words, same severity', rules({ inTime: '08:00', outTime: '22:00' }).includes('tooLong') && !rules({ inTime: '08:00', outTime: '21:59' }).includes('tooLong')
     && w.rules.tooLong.sev === 'warn' && w.rules.tooLong.why === 'a very long shift — worth a look');
