@@ -55,7 +55,7 @@ function world({ people = STAFF, aliases = {}, state = {}, labor = null, log = [
     ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipISO')}${grab('tipDayLabel')}
     ${grab('staffKeyOf')}${grab('staffResolveForTips')}
     ${grab('tipsStaffByEmpId')}${grab('tipsPosPersonName')}${grab('tipsComputeBusserSplit')}${grab('tipsApplyPosSplit')}
-    ${grab('tipsMergeMicros')}${grab('tipsPullFromPos')}
+    ${grab('tipsMergeMicros')}${grab('posLongShifts')}${grab('tipsPullFromPos')}
     ${grabConst('TS_RULES')}
     ${grab('tsDec')}${grab('tsLen')}${grab('tsFmt')}${grab('tsCheckRow')}
     ctx.split=tipsComputeBusserSplit;ctx.apply=tipsApplyPosSplit;ctx.nameOf=tipsPosPersonName;ctx.pull=tipsPullFromPos;

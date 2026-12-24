@@ -131,7 +131,7 @@ function longRead(name, { bumpDuring }) {
     'tipsSaveHoursSoon', 'tipsSaveEmpIds', 'tipsHTML', 'activeTab', 'TIPS', 'document', 'esc', 'tipMoney',
     'tipsState', 'tipsExtractPdfLines', 'tipsParseMicros', 'tipsComputeBusserSplit', 'tipsLoadPdfjs',
     'fetch', 'TIPS_LOG_URL', 'TIPS_LOG_KEY', 'tipsScanTimesheets', 'tipsRerender', 'tipsActive',
-    'tipsPosPersonName', 'tipDays', 'tipDayLabel', 'tipsApplyPosSplit',
+    'tipsPosPersonName', 'tipDays', 'tipDayLabel', 'tipsApplyPosSplit', 'posLongShifts',
     `let tipsGen; Object.defineProperty(this,'x',{});
      ${body.replace(/\btipsGen\b/g, 'env.gen')}
      return ${name};`
@@ -151,7 +151,8 @@ function longRead(name, { bumpDuring }) {
     { busserSplit: { x: 1 }, start: new Date(2026, 11, 1), end: new Date(2026, 11, 14) },
     async () => [], () => ({ people: {}, shifts: [], punches: [] }), () => ({ split: {}, byDay: {}, posNights: [] }), async () => {},
     async () => ({ ok: true, json: async () => ({ log: [] }) }), '', () => '', () => {}, () => {}, () => false,
-    (eid, n) => n, () => [], (d) => '', () => { seen.applied = (seen.applied || 0) + 1; });
+    (eid, n) => n, () => [], (d) => '', () => { seen.applied = (seen.applied || 0) + 1; },
+    new Function(lift('posLongShifts') + '\nreturn posLongShifts;')());   // the real one: the pull names a shift over 16 h with it
   return { run: fn, seen, env };
 }
 
