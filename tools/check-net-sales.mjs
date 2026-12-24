@@ -220,9 +220,15 @@ ok('(kept layout) the rest of the accountant’s layout is all there: Order type
   /Order types — the accountant’s three \(Dining = Dine-in \+ Private parties\)/.test(AT) && AT.includes('Tax Totals') && AT.includes('Labor Category') && AT.includes('Dine-in + Private parties = Dining') && AT.includes('party rows = Private parties'));
 
 // ── 3. ⛔ the accountant report is untouched ───────────────────────────────────────────────────────────────────────
-{ let old = '';
-  try { old = execFileSync('git', ['show', 'origin/main:index.html'], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch (e) { old = ''; }
-  ok('(origin/main’s page read from git, for the before)', old.length > 100000);
+{ const cwd = new URL('..', import.meta.url).pathname;
+  // A clone with no origin/main at all (shallow, or no remote) can't make the comparison: it says so (an announced skip,
+  // which check-all tallies) instead of failing. A clone that HAS origin/main and can't read the page still fails.
+  let hasMain = true;
+  try { execFileSync('git', ['rev-parse', '--verify', '--quiet', 'origin/main'], { cwd, stdio: 'ignore' }); } catch (e) { hasMain = false; }
+  let old = '';
+  if (hasMain) { try { old = execFileSync('git', ['show', 'origin/main:index.html'], { cwd, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch (e) { old = ''; } }
+  if (!hasMain) console.log('  --  the accountant before/after needs origin/main, and this clone has none (shallow, or no remote): not compared here');
+  else ok('(origin/main’s page read from git, for the before)', old.length > 100000);
   if (old && old !== src) {
     const OP = make(() => null, undefined, true, pageOf(old)), NP = make(() => null);
     const O = OP.w, N = NP.w;
@@ -232,7 +238,7 @@ ok('(kept layout) the rest of the accountant’s layout is all there: Order type
     ok('⛔ …even given an answer carrying the new sections: no “Broken out”, no party list — identical to before', N.acct(clone(salesShaped)) === O.acct(clone(salesShaped)) && !/Broken out|Private parties —/.test(N.acct(clone(salesShaped))));
     O.posS.rep = { accountant: clone(ACCT) }; N.posS.rep = { accountant: clone(ACCT) }; O.acctPrint(); N.acctPrint();
     ok('⛔ …and its own Print / Save PDF copy is the same document as before (its print rules now shared, not changed)', NP.win.document.html.length > 1000 && NP.win.document.html === OP.win.document.html);
-  } else ok('(origin/main has this change already — the before/after comparison is for the branch)', true); }
+  } else if (hasMain) ok('(origin/main has this change already — the before/after comparison is for the branch)', true); }
 
 // ── 4. Download on this report ─────────────────────────────────────────────────────────────────────────────────────
 { const h = R.w.head();
