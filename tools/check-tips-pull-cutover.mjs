@@ -66,6 +66,7 @@ async function run(log, code = src) {
       const TIPS_LOG_URL='x'; const TIPS_LOG_KEY=()=>''; const fetch=async (url)=>({json:async()=>(${JSON.stringify({ log })})}); const schedFetch=(...a)=>fetch(...a);
       ${grab('tipsPartyName', code)}
       ${grab('tipsPullLiveNight', code)}
+      ${grab('tipsCheckNights', code)}
       ${grab('tipsPull', code)}
       await tipsPull(false);
       ctx.cells=tipsState.cells;ctx.status=statusCalls[statusCalls.length-1]||'';ctx.adds=tipsState.adds;
