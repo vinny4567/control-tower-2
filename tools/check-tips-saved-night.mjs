@@ -8,7 +8,7 @@
 // pull), is never replaced by the final: in the sweep, Ana keeps the draft's $120 instead of the final's $165, and Rob,
 // whom the final dropped, keeps $30. Stopping new freezes is G (waiting on Vinny). Finding the nights ALREADY frozen
 // needs this: tipsPull notes what each saved (final) night would put in a blank sheet, and the check-before-payroll box
-// lists every night where the sheet differs, "differs from the saved night (changed by hand, or pulled while a draft)".
+// lists every night where the sheet differs, "differs from the saved night (changed by hand, or the night was saved again after it was pulled)".
 //
 // Jarvis's conditions, each pinned below:
 //   · every cell value and every save payload is byte-identical with and without G2: section 9 runs every pull in this
@@ -108,7 +108,7 @@ async function sheet(steps, { preCells = {}, code = src } = {}) {
 }
 const entry = (date, savedAt, extra = {}) => ({ date, savedAt, draft: false, servers: [], runners: [], bartenders: [], bussers: [], pools: {}, direct: [], party: [], partyTotal: 0, ...extra });
 const cell = (a, n, lb) => (a.cells[n] || {})[lb] || {};
-const WHY = 'differs from the saved night (changed by hand, or pulled while a draft): ';
+const WHY = 'differs from the saved night (changed by hand, or the night was saved again after it was pulled): ';
 
 // The sweep's G proof, night for night (pay period Mon 12/14 – Sun 12/27/26).
 const mon = entry('12/21/2026', '2026-12-22T03:00:00Z', { bartenders: [{ name: 'Bea Test', tipReceived: 35 }] });

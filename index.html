@@ -7885,7 +7885,7 @@ function tipsCheckBanner(){
     [...new Set(Object.keys(s).concat(Object.keys(cl).filter(n=>cl[n]&&cl[n][lb])))].filter(n=>n!=='Busser Pool'&&!outP[n]).sort().forEach(n=>
       [['p','Paid'],['u','Unpaid']].forEach(([k,col])=>{const have=c2(cl[n]&&cl[n][lb]&&cl[n][lb][k]),want=c2(s[n]&&s[n][k]);
         if(have!==want)parts.push(n+', '+col+' '+(have?tipMoney(have):'empty')+' on the sheet, '+(want?tipMoney(want)+' in':'not in')+' the saved night');}));
-    if(parts.length)differs.push({lb,t:'differs from the saved night (changed by hand, or pulled while a draft): '+parts.join('; ')});});
+    if(parts.length)differs.push({lb,t:'differs from the saved night (changed by hand, or the night was saved again after it was pulled): '+parts.join('; ')});});
   const st=tipsState.start,en=tipsState.end,cal=[];
   if(st&&en)for(let c=new Date(st.getFullYear(),st.getMonth(),st.getDate()),z=new Date(en.getFullYear(),en.getMonth(),en.getDate());c<=z&&cal.length<400;c=new Date(c.getFullYear(),c.getMonth(),c.getDate()+1))cal.push(c);
   const cnt=a=>a.reduce((m,x)=>(m[x]=(m[x]||0)+1,m),{}),calL=cal.map(d=>tipDayLabel(d)),cc=cnt(calL),cs=cnt(days.map(d=>tipDayLabel(d)));
