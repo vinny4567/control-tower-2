@@ -7195,7 +7195,11 @@ async function tipsDownloadCsv(){
   let out;try{out=tipsPaychexCsv();}catch(e){tipsSetStatus('⚠ CSV failed: '+e.message,'#f87171');return;}
   const fname='Paychex '+tipISO(tipsState.start)+' to '+tipISO(tipsState.end)+'.csv',folder=tipsPeriodFolder();
   const note=out.skipped.length?(' — left off, no Paychex ID on Staff: '+out.skipped.map(n=>staffDisplayName(n).name).join(', ')):'';
-  const col=out.skipped.length?'#fbbf24':'#34d399';
+  // F (display only): the busser pool the check-before-payroll banner says is not split is in no one's pay in this file
+  // (the file pays split shares, never the pool row), so the line that says the file is saved says how much.
+  let un=0;try{un=+tipsCheckBanner().unsplit||0;}catch(e){}
+  const fnote=un>0?(' — ⚠ '+tipMoney(un)+' of the busser pool is not split, so this file pays it to no one (the nights are marked ⚠ on the Tips page)'):'';
+  const col=(out.skipped.length||un>0)?'#fbbf24':'#34d399';
   tipsCsvLeftOff(out.skipped);
   if(window.showDirectoryPicker){
     try{
@@ -7203,12 +7207,12 @@ async function tipsDownloadCsv(){
       const pdir=await base.getDirectoryHandle(folder,{create:true});   // reuse the period folder if it already exists — never a duplicate
       const fh=await pdir.getFileHandle(fname,{create:true});           // same filename → overwrites in place on a re-save
       const w=await fh.createWritable();await w.write(out.csv);await w.close();
-      tipsSetStatus('Saved to Payroll/'+folder+'/ ✓ — '+out.people.length+' people'+note,col);return;
+      tipsSetStatus('Saved to Payroll/'+folder+'/ ✓ — '+out.people.length+' people'+note+fnote,col);return;
     }catch(e){ if(e&&e.name==='AbortError'){tipsSetStatus('Folder pick cancelled','var(--text-dim)');return;} /* other FS errors → fall back to a normal download */ }
   }
   const blob=new Blob([out.csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);
   const a=document.createElement('a');a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-  tipsSetStatus('CSV downloaded to Downloads'+note+(window.showDirectoryPicker?'':' — (open the Watch Tower in Chrome to save straight into Payroll/'+folder+'/)'),col);
+  tipsSetStatus('CSV downloaded to Downloads'+note+fnote+(window.showDirectoryPicker?'':' — (open the Watch Tower in Chrome to save straight into Payroll/'+folder+'/)'),col);
 }
 // Who the CSV left off for having no Paychex ID on Staff, as names you can TAP — each opens that
 // person in Staff (or the ⚑ picker), where the ID is typed. The status line is plain text, so
@@ -7854,15 +7858,16 @@ function tipsCheckNights(log,inPeriod){
 //   period → lines about the whole sheet: a tip-out log or wedding-tips read that failed (sweep K, red); the pool not
 //            split, in all; days missing or shown twice around a clock change (sweep B: tipDays steps 24 h at a time, so
 //            a fortnight with a clock change drops its last Sunday, and in the fall shows the change day twice).
+//   unsplit → that pool not split, in all, as a number: the export's status line names it (tipsDownloadCsv).
 function tipsCheckBanner(){
-  const days=tipDays(),lbs=[...new Set(days.map(d=>tipDayLabel(d)))],byDay={},period=[];
+  const days=tipDays(),lbs=[...new Set(days.map(d=>tipDayLabel(d)))],byDay={},period=[];let unsplit=0;
   const add=(lb,w)=>{(byDay[lb]=byDay[lb]||[]).push(w);};
   const fromLog=(tipsState.checkNights&&tipsState.checkNights.byDay)||{};
   lbs.forEach(lb=>(fromLog[lb]||[]).forEach(w=>add(lb,w)));
   if(tipsState.logReadErr)period.push({c:'#f87171',t:tipsState.logReadErr+'. Pull again with ↻ once it is fixed.'});
   if(tipsState.wedReadErr)period.push({c:'#f87171',t:tipsState.wedReadErr+'. Pull again with ↻ once it is fixed.'});
   if(lbs.some(lb=>tipBusserPoolDay(lb)>0)){
-    const pcs=(tipsState.cells||{})['Busser Pool']||{},bd=tipsState.busserSplitByDay||{};let unsplit=0;
+    const pcs=(tipsState.cells||{})['Busser Pool']||{},bd=tipsState.busserSplitByDay||{};
     lbs.forEach(lb=>{const pool=Math.round(((pcs[lb]&&pcs[lb].u)||0)*100)/100,split=tipBusserPoolDay(lb),gap=Math.round((pool-split)*100)/100;
       // each share is rounded to the cent, so a split's shares can miss its pool by up to half a cent apiece
       if(Math.abs(gap)<=Object.keys(bd[lb]||{}).length*0.005+1e-9)return;
@@ -7878,7 +7883,7 @@ function tipsCheckBanner(){
     period.push({c:'#fbbf24',t:(ch?'this period crosses the clock change on '+ch:'the days on this sheet do not match the calendar')+': '+
       [missing.length?missing.join(', ')+(missing.length>1?' are':' is')+' missing from the sheet, so '+(missing.length>1?'their':'its')+' tip-outs and wedding tips are not pulled or exported':'',
        twice.length?twice.join(', ')+(twice.length>1?' are':' is')+' shown twice':''].filter(Boolean).join(', and ')});}
-  return {lbs,byDay,period};
+  return {lbs,byDay,period,unsplit};
 }
 async function tipsPull(auto){
   const g=tipsGen;   // if the period changes mid-pull, don't write these cells into the new one

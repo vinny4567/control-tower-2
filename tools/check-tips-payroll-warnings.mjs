@@ -285,6 +285,7 @@ console.log('\n6. A busser pool that is not fully split (sweep F)');
   ok('⛔ 12/3 (split before the pool changed): "$25.00 not split"', JSON.stringify(b.byDay['12/3']) === JSON.stringify(['busser pool $95.00, split $70.00: $25.00 not split']), b.byDay);
   ok('⭐ 12/1 (split = pool) is not flagged', !b.byDay['12/1'], b.byDay);
   ok('⛔ the whole sheet: "busser pool not split: $105.00 in all", in amber', b.period.length === 1 && b.period[0].t === 'busser pool not split: $105.00 in all (the nights are marked ⚠)' && b.period[0].c === '#fbbf24', b.period);
+  ok('…and the same $105.00 as a number, for the export (unsplit)', b.unsplit === 105, b.unsplit);
   const none = bannerOf({ ...F, split: {} });
   ok('before any night is split, nothing (the Busser section already says why, and the lumped pool counts)', !Object.keys(none.byDay).length && !none.period.length, none);
   const over = bannerOf({ ...F, split: { ...F.split, '12/2': { 'Cal Busser': 90 } } });
@@ -445,6 +446,49 @@ console.log('\n10. tipsPullWeddingHours: a refused or failed read of wedding hou
   ok('(control) a period with no events (an empty people list, as the scheduler answers) is a good read: "✓ in sync", nothing touched', empty.err === null && empty.last && empty.last.s === '✓ in sync' && same(empty), empty);
   const held = (await hrs([{ auto: false, answer: { status: 200, body: PEOPLE(5) } }], { ...PRE_H, 'Ida Sample': { Hours: { h: 6, r: 20, src: 'wed', m: 1 } } })).after[0];
   ok('(control) rows set by hand are still counted on a good read', held.last && held.last.s === '✓ in sync · 1 row you set by hand', held.last);
+}
+
+// ── 11. tipsDownloadCsv: the export names the busser pool it pays to no one (F, display only) ───────────────────────
+// RUN: the real tipsDownloadCsv and the real tipsCheckBanner, both ways the file is saved (straight into Payroll/ in
+// Chrome, or a download). What the file holds is not touched: tipsPaychexCsv is a stub here.
+async function exportOf({ start, end, cells = {}, split = {}, skipped = [], picker = false }) {
+  const ctx = { status: [] };
+  await new Function('ctx', `
+    return (async () => {
+      let tipsState={start:new Date(${start}),end:new Date(${end}),cells:${JSON.stringify(cells)},busserSplitByDay:${JSON.stringify(split)},checkNights:null,logReadErr:null,wedReadErr:null};
+      ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipDayLabel')}${grab('tipBusserPoolDay')}${grab('tipMoney')}${grab('tipISO')}
+      ${HAS_BANNER ? grab('tipsCheckBanner') : ''}
+      const tipsPaychexCsv=()=>({csv:'header\\n',people:['Cal Busser','Dee Busser'],skipped:${JSON.stringify(skipped)}});
+      const tipsPeriodFolder=()=>'11-30 to 12-13';
+      const staffDisplayName=(n)=>({name:n});
+      const tipsCsvLeftOff=()=>{};
+      const tipsSetStatus=(s,c)=>{ctx.status.push({s,c});};
+      const window=${picker ? '{showDirectoryPicker:()=>{}}' : '{}'};
+      const tipsPayrollDir=async()=>({getDirectoryHandle:async()=>({getFileHandle:async()=>({createWritable:async()=>({write:async()=>{},close:async()=>{}})})})});
+      class Blob{constructor(p){this.p=p;}}
+      const URL={createObjectURL(){return 'blob:x';},revokeObjectURL(){}};
+      const document={createElement(){return {click(){},remove(){}};},body:{appendChild(){}},getElementById(){return null;}};
+      const setTimeout=()=>{};
+      ${grab('tipsDownloadCsv')}
+      await tipsDownloadCsv();
+    })();
+  `)(ctx);
+  return ctx.status[ctx.status.length - 1] || null;
+}
+console.log('\n11. The export names the busser pool it pays to no one (sweep F, display only)');
+{
+  const FN = ' — ⚠ $105.00 of the busser pool is not split, so this file pays it to no one (the nights are marked ⚠ on the Tips page)';
+  const HINT = ' — (open the Watch Tower in Chrome to save straight into Payroll/11-30 to 12-13/)';
+  const d = await exportOf(F);
+  ok('⛔ a download says how much of the pool the file pays to no one ($105.00), in amber', d && d.s === 'CSV downloaded to Downloads' + FN + HINT && d.c === '#fbbf24', d);
+  const c = await exportOf({ ...F, picker: true });
+  ok('⛔ …and so does a save straight into Payroll/', c && c.s === 'Saved to Payroll/11-30 to 12-13/ ✓ — 2 people' + FN && c.c === '#fbbf24', c);
+  const both = await exportOf({ ...F, picker: true, skipped: ['Ann Nobody'] });
+  ok('…after the people it left off, when there are any', both && both.s === 'Saved to Payroll/11-30 to 12-13/ ✓ — 2 people — left off, no Paychex ID on Staff: Ann Nobody' + FN && both.c === '#fbbf24', both);
+  const whole = await exportOf({ ...F, split: { ...F.split, '12/2': { 'Cal Busser': 80 }, '12/3': { 'Cal Busser': 47.5, 'Dee Busser': 47.5 } } });
+  ok('(control) every pool split in full: the line is as it was, in green', whole && whole.s === 'CSV downloaded to Downloads' + HINT && whole.c === '#34d399', whole);
+  const none = await exportOf({ ...F, split: {} });
+  ok('(control) before any night is split, no pool line (the same rule as the banner)', none && none.s === 'CSV downloaded to Downloads' + HINT && none.c === '#34d399', none);
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
