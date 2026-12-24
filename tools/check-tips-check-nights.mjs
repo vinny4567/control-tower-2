@@ -150,7 +150,7 @@ async function pull(log, preCells = {}) {
       ${grab('tipDayLabel')}
       ${grab('tipCell')}
       ${grab('tipSetComp')}
-      const TIPS_LOG_URL='x'; const fetch=async ()=>({json:async()=>(${JSON.stringify({ log })})}); const schedFetch=(...a)=>fetch(...a);
+      const TIPS_LOG_URL='x'; const fetch=async ()=>({ok:true,status:200,json:async()=>(${JSON.stringify({ log })})}); const schedFetch=(...a)=>fetch(...a);
       ${HAS ? grab('tipsCheckNights') : ''}
       ${grab('tipsPullLiveNight')}
       ${grab('tipsPull')}
@@ -202,6 +202,7 @@ function world(checkNights) {
     ${grab('tipDays')}${grab('tipDayLabel')}${grab('tipISO')}${grab('tipId')}${grab('tipCell')}${grab('tipCellComps')}${grab('tipNum')}
     ${grab('tipCompsHTML')}${grab('tipMoney')}${grab('staffDisplayName')}${grab('tipPaychexId')}${grab('tipIdBadgeHTML')}${grab('tipPersonKey')}
     ${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}
+    ${src.includes('function tipsCheckBanner(') ? grab('tipsCheckBanner') : ''}
     ${grab('tipsHTML')}
     ctx.html=tipsHTML;
   `)(ctx);

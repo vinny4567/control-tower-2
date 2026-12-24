@@ -7646,7 +7646,13 @@ async function tipSetDept(name,v){
   if(!r)tipsRedraw();
 }
 function tipAddPerson(sec){const inp=document.getElementById('tip-add-'+sec.replace(/ /g,'_'));if(!inp)return;const name=(inp.value||'').trim();if(!name)return;if(!tipsState.adds[sec])tipsState.adds[sec]=[];const all=tipSectionPeople(sec);if(all.indexOf(name)<0){tipsState.adds[sec].push(name);tipsSaveSoon();}tipsRedraw();}
-function tipsSetStatus(s,c){const el=document.getElementById('tips-status');if(el){el.textContent=s;el.style.color=c||'var(--text-dim)';}}
+// K (Jarvis's Tips sweep, 12/24): while the tip-out log or the wedding tips could not be read, every status says so first,
+// in red, so no later "Saved ✓", "Pulling…" or export message stands alone, and none of them says "✓ in sync". Cleared by
+// the next good read (tipsPull / tipsPullWeddings).
+function tipsSetStatus(s,c){s=String(s==null?'':s);
+  const rd=[tipsState.logReadErr,tipsState.wedReadErr].filter(w=>w&&s.indexOf(w)<0);
+  if(rd.length){const t=s.replace(/✓ in sync( with calculator)?/g,'').replace(/^[\s·—]+|[\s·—]+$/g,'');s='⚠ '+rd.join(' · ⚠ ')+(t?' · '+t:'');c='#f87171';}
+  const el=document.getElementById('tips-status');if(el){el.textContent=s;el.style.color=c||'var(--text-dim)';}}
 
 async function tipsInit(){
   if(tipsState.loaded)return;
@@ -7785,14 +7791,17 @@ function tipsUpdateGrand(){
 // differently. The tip-out page's midnight catch-up used to file the LIVE screen under the day that had just ended. After
 // a CLOSED day (every Monday, Christmas) that screen still held the last night worked, so the whole night was filed AGAIN
 // under the closed day, and this tab pays any date in the period. That is fixed in the tip-out page (tipout 81ba2a4), but
-// a device still running the old page, and anything filed before the fix, can still hold a copy. Two things are flagged,
+// a device still running the old page, and anything filed before the fix, can still hold a copy. Three things are flagged,
 // on the nights this tab pays (the same one-entry-per-date choice as tipsPull, practice nights skipped):
 //   · a night whose people and amounts are IDENTICAL to another night's. The other night can be any date, because a
 //     Monday that copies the Sunday before it sits in the next pay period. The balance sheet is left out of the
 //     comparison (a copy carries none);
 //   · a CLOSED day nobody saved by hand: auto-saved by the catch-up, or only a backup draft. Closed days are every
 //     Monday and Christmas Day; a banquet on one is saved by hand. Christmas is here as well as in the twin rule,
-//     because a stale screen with a figure fixed after Save to Log no longer matches 12/24's saved entry (Jarvis, 12/24).
+//     because a stale screen with a figure fixed after Save to Log no longer matches 12/24's saved entry (Jarvis, 12/24);
+//   · any other night with only a draft in the log, if it pays somebody (Jarvis's Tips sweep G, 12/24). Nobody saved it,
+//     its numbers can still change, and an unrelated save of the sheet can freeze the draft's numbers into it, where the
+//     final can't replace them (a pull only fills empty cells).
 // → {byDay:{'M/D':[why,…]}, lines:['M/D — why; why',…]} in date order.
 function tipsCheckNights(log,inPeriod){
   const pick=(cur,e)=>!cur||(!e.draft&&cur.draft)||((!!e.draft===!!cur.draft)&&String(e.savedAt||'')>String(cur.savedAt||''));
@@ -7816,15 +7825,63 @@ function tipsCheckNights(log,inPeriod){
     if(twins.length)flag(lb,'same people and amounts as '+twins.join(', '));
     const closed=new Date(r.y,r.m-1,r.d).getDay()===1?'a Monday':(r.m===12&&r.d===25)?'Christmas Day':'';
     if(closed&&(e.draft||e.autoSaved===true))
-      flag(lb,closed+(e.draft?' with only a backup draft, never saved':' saved automatically, not by hand'));});
+      flag(lb,closed+(e.draft?' with only a backup draft, never saved':' saved automatically, not by hand'));
+    else if(e.draft&&money(e))flag(lb,'only a draft in the log, not saved yet: its numbers can still change');});
   return {byDay,lines:order.filter(lb=>byDay[lb]).map(lb=>lb+' — '+byDay[lb].join('; '))};
+}
+// ⚠ CHECK BEFORE PAYROLL: everything the banner above the Tips grid shows. DISPLAY ONLY: nothing here changes what is
+// pulled, saved or paid.
+//   byDay  → per night on screen: tipsCheckNights' flags on the log (filled by tipsPull), and a busser pool that is not
+//            fully split (Jarvis's Tips sweep F, 12/24). Once any night in view is split, the pool row shows the split
+//            sums, and neither the totals nor the export count the lumped pool, so a night with no split, or one split
+//            before its pool changed, pays its bussers nothing or the old amount, without a word. Before any night is
+//            split, the Busser section already says why its rows are empty, and the lumped pool counts.
+//   period → lines about the whole sheet: a tip-out log or wedding-tips read that failed (sweep K, red); the pool not
+//            split, in all; days missing or shown twice around a clock change (sweep B: tipDays steps 24 h at a time, so
+//            a fortnight with a clock change drops its last Sunday, and in the fall shows the change day twice).
+function tipsCheckBanner(){
+  const days=tipDays(),lbs=[...new Set(days.map(d=>tipDayLabel(d)))],byDay={},period=[];
+  const add=(lb,w)=>{(byDay[lb]=byDay[lb]||[]).push(w);};
+  const fromLog=(tipsState.checkNights&&tipsState.checkNights.byDay)||{};
+  lbs.forEach(lb=>(fromLog[lb]||[]).forEach(w=>add(lb,w)));
+  if(tipsState.logReadErr)period.push({c:'#f87171',t:tipsState.logReadErr+'. Pull again with ↻ once it is fixed.'});
+  if(tipsState.wedReadErr)period.push({c:'#f87171',t:tipsState.wedReadErr+'. Pull again with ↻ once it is fixed.'});
+  if(lbs.some(lb=>tipBusserPoolDay(lb)>0)){
+    const pcs=(tipsState.cells||{})['Busser Pool']||{},bd=tipsState.busserSplitByDay||{};let unsplit=0;
+    lbs.forEach(lb=>{const pool=Math.round(((pcs[lb]&&pcs[lb].u)||0)*100)/100,split=tipBusserPoolDay(lb),gap=Math.round((pool-split)*100)/100;
+      // each share is rounded to the cent, so a split's shares can miss its pool by up to half a cent apiece
+      if(Math.abs(gap)<=Object.keys(bd[lb]||{}).length*0.005+1e-9)return;
+      if(gap>0){unsplit=Math.round((unsplit+gap)*100)/100;add(lb,'busser pool '+tipMoney(pool)+', split '+tipMoney(split)+': '+tipMoney(gap)+' not split');}
+      else add(lb,'the busser split ('+tipMoney(split)+') is more than the pool ('+tipMoney(pool)+')');});
+    if(unsplit>0)period.push({c:'#fbbf24',t:'busser pool not split: '+tipMoney(unsplit)+' in all (the nights are marked ⚠)'});
+  }
+  const st=tipsState.start,en=tipsState.end,cal=[];
+  if(st&&en)for(let c=new Date(st.getFullYear(),st.getMonth(),st.getDate()),z=new Date(en.getFullYear(),en.getMonth(),en.getDate());c<=z&&cal.length<400;c=new Date(c.getFullYear(),c.getMonth(),c.getDate()+1))cal.push(c);
+  const cnt=a=>a.reduce((m,x)=>(m[x]=(m[x]||0)+1,m),{}),calL=cal.map(d=>tipDayLabel(d)),cc=cnt(calL),cs=cnt(days.map(d=>tipDayLabel(d)));
+  const missing=Object.keys(cc).filter(lb=>(cs[lb]||0)<cc[lb]),twice=Object.keys(cs).filter(lb=>cs[lb]>(cc[lb]||0));
+  if(missing.length||twice.length){let ch='';for(let i=0;i+1<cal.length;i++)if(cal[i].getTimezoneOffset()!==cal[i+1].getTimezoneOffset()){ch=calL[i];break;}
+    period.push({c:'#fbbf24',t:(ch?'this period crosses the clock change on '+ch:'the days on this sheet do not match the calendar')+': '+
+      [missing.length?missing.join(', ')+(missing.length>1?' are':' is')+' missing from the sheet, so '+(missing.length>1?'their':'its')+' tip-outs and wedding tips are not pulled or exported':'',
+       twice.length?twice.join(', ')+(twice.length>1?' are':' is')+' shown twice':''].filter(Boolean).join(', and ')});}
+  return {lbs,byDay,period};
 }
 async function tipsPull(auto){
   const g=tipsGen;   // if the period changes mid-pull, don't write these cells into the new one
   if(!auto)tipsSetStatus('Pulling tip-outs…','var(--text-dim)');
   let log=[];
-  try{const r=await schedFetch(TIPS_LOG_URL);const d=await r.json();log=d.log||[];}catch(e){if(!auto)tipsSetStatus('⚠ could not reach tip-out log','#f87171');return;}
+  // K (Jarvis's Tips sweep, 12/24): a refused or failed read is NOT an empty log. `d.log||[]` read a 401's {error} as a log
+  // with no nights: the pull said "✓ in sync with calculator", and the export paid only what an earlier save had kept. Now
+  // it says so in red, on auto pulls too, and keeps saying it (every status, and the check-before-payroll banner) until a
+  // good read. Nothing on the sheet is touched, and the last good read's check-before-payroll flags stay.
+  let why=null;
+  try{const r=await schedFetch(TIPS_LOG_URL);let d=null;try{d=await r.json();}catch(_){}
+    if(!r.ok||!d||d.error||!Array.isArray(d.log))why=(r.status===401||r.status===403)?'the tip-out log refused this device (check the Schedule key)':('the tip-out log could not be read ('+(r.ok?'an unusable answer':'error '+(r.status||'no answer'))+')');
+    else log=d.log;}
+  catch(e){why='could not reach the tip-out log';}
   if(g!==tipsGen)return;
+  const errWas=tipsState.logReadErr||null;
+  tipsState.logReadErr=why?why+': nights saved in the calculator may be missing from this sheet and the export':null;
+  if(why){tipsSetStatus('⚠ '+tipsState.logReadErr,'#f87171');if(tipsActive())tipsRedraw();return;}
   const inPeriod={};tipDays().forEach(d=>inPeriod[tipDayLabel(d)]=true);
   // ⚠ check before payroll — display only (tipsCheckNights). Not saved: tipsSaveSoon keeps cells + adds alone.
   const ck=tipsCheckNights(log,inPeriod),ckWas=JSON.stringify(tipsState.checkNights||null);tipsState.checkNights=ck;
@@ -7866,7 +7923,7 @@ async function tipsPull(auto){
     Object.keys(direct).forEach(nm=>{const info=direct[nm];if(!info.amt)return;ensure(nm,ROLE_SEC[info.role]||tipBaseSection(nm)||'Weddings');putC(nm,lb,'p',info.amt);});
   });
   tipsState.loaded=true;
-  if((filled||JSON.stringify(ck)!==ckWas)&&tipsActive())tipsRedraw();   // the check-before-payroll banner can change with nothing filled
+  if((filled||errWas||JSON.stringify(ck)!==ckWas)&&tipsActive())tipsRedraw();   // the check-before-payroll banner can change with nothing filled (errWas: its red line goes)
   if(filled&&!auto)tipsSaveSoon();   // UNDO auto-save: an auto pull (on load) only DISPLAYS the calculator's numbers now — it no longer freezes them into saved data (that's what stuck the early/partial busser pool). Only a manual pull or a hand edit saves.
   const nt=notes.length?(' · ⚠ '+notes.join(' · ')):'';
   const ckt=ck.lines.length?(' · ⚠ check before payroll: '+ck.lines.join(' · ')):'';
@@ -7930,9 +7987,16 @@ async function tipsPullWeddings(auto){
   if(!auto)tipsSetStatus('Pulling wedding tips…','var(--text-dim)');
   const from=tipISO(tipsState.start), to=tipISO(tipsState.end);
   let events=[];
-  try{const r=await schedFetch(EVENTS_TIPS_URL+'?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));const d=await r.json();events=d.events||[];}
-  catch(e){tipsSetStatus('⚠ could not reach wedding tips','#f87171');return;}
+  // K: the same for wedding tips. A refused read is not "no events", and nothing on the sheet is touched.
+  let why=null;
+  try{const r=await schedFetch(EVENTS_TIPS_URL+'?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));let d=null;try{d=await r.json();}catch(_){}
+    if(!r.ok||!d||d.error||!Array.isArray(d.events))why=(r.status===401||r.status===403)?'wedding tips refused this device (check the Schedule key)':('wedding tips could not be read ('+(r.ok?'an unusable answer':'error '+(r.status||'no answer'))+')');
+    else events=d.events;}
+  catch(e){why='could not reach wedding tips';}
   if(g!==tipsGen)return;   // period changed mid-pull — abort
+  const wedWas=tipsState.wedReadErr||null;
+  tipsState.wedReadErr=why?why+': wedding tips on this sheet may be missing or out of date':null;
+  if(why){tipsSetStatus('⚠ '+tipsState.wedReadErr,'#f87171');if(tipsActive())tipsRedraw();return;}
   const inPeriod={};tipDays().forEach(d=>inPeriod[tipDayLabel(d)]=true);
   let filled=0;
   const ensureW=(name)=>{if(!name)return;const here=TIP_SECTIONS.some(sec=>tipSectionPeople(sec).indexOf(name)>=0);if(!here){if(!tipsState.adds['Weddings'])tipsState.adds['Weddings']=[];tipsState.adds['Weddings'].push(name);}};
@@ -7972,7 +8036,7 @@ async function tipsPullWeddings(auto){
       tipSetComp(n,lb,'w',0);filled++;
     });
   });
-  if(filled&&tipsActive())tipsRedraw();
+  if((filled||wedWas)&&tipsActive())tipsRedraw();   // wedWas: the banner's red line goes once a read is good again
   // Unlike the tip-out pull, this one SAVES even on an auto pull. That pull fills blanks
   // from a calculator that can still be mid-night, so freezing it was the bug; this one
   // copies a finished event's figures from the app that owns them, and a correction is no
@@ -8276,8 +8340,9 @@ function tipsHTML(){
   // 11/20/26: "give me the dates of the week at the top of each section... theyre only
   // at the top [today]." Same labels, same widths, so the columns stay aligned with the
   // data below on the iPad width too (it's the literal same markup, not a re-derived copy).
-  // ⚠ check before payroll (tipsCheckNights, filled by tipsPull): an amber ⚠ on the date, the reason in its tooltip.
-  const ckDays=(tipsState.checkNights&&tipsState.checkNights.byDay)||{};
+  // ⚠ check before payroll (tipsCheckBanner): an amber ⚠ on the date with the reason in its tooltip, and the banner above
+  // the grid with any lines about the whole sheet first (a failed read in red).
+  const ckB=tipsCheckBanner(),ckDays=ckB.byDay;
   const dayHead=days.map(d=>{const wd=d.getDay();const closed=(wd===1);const ck=ckDays[tipDayLabel(d)];return `<th${ck?` data-check-night title="Check before payroll: ${esc(ck.join('; '))}"`:''} style="padding:6px ${closed?'2px':'4px'};font-size:${closed?'9px':'11px'};color:${ck?'#fbbf24':closed?'var(--text-muted)':'var(--text-dim)'};font-weight:600;border-right:1px solid var(--border);white-space:nowrap;min-width:${closed?'20px':'auto'}">${ck?'⚠':''}${['Su','M','Tu','W','Th','F','Sa'][wd]}<br>${d.getMonth()+1}/${d.getDate()}</th>`;}).join('');
   const sectionHeadRow=(sec)=>`<tr style="background:var(--surface2)">
       <th style="position:sticky;left:0;z-index:1;background:var(--surface2);color:var(--accent);font-weight:800;padding:6px 12px;letter-spacing:.5px;text-align:left;border-top:1px solid var(--border);border-right:2px solid var(--border);white-space:nowrap">${TIP_SEC_LABEL[sec].toUpperCase()}</th>
@@ -8343,8 +8408,10 @@ function tipsHTML(){
       <span id="tips-status" style="font-size:12px;color:var(--text-dim)"></span>
       <span style="margin-left:auto;font-size:12px;color:var(--text-dim)">picking dates pulls the tip-out log + weddings automatically · click a cell to edit</span>
     </div>
-    ${(()=>{const shown=days.map(d=>tipDayLabel(d)).filter(lb=>ckDays[lb]&&ckDays[lb].length);if(!shown.length)return '';
-      return `<div data-check-nights style="margin:0 0 12px;padding:10px 14px;border-radius:10px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);font-size:13px;line-height:1.5;color:var(--text)"><b style="color:#fbbf24">⚠ Check before payroll</b> — ${shown.map(lb=>`<b>${esc(lb)}</b>: ${esc(ckDays[lb].join('; '))}`).join(' · ')}. These nights are pulled as saved; nothing was changed. A closed day with another night's people and amounts is usually that night filed twice.</div>`;})()}
+    ${(()=>{const shown=ckB.lbs.filter(lb=>ckDays[lb]&&ckDays[lb].length),per=ckB.period;if(!shown.length&&!per.length)return '';
+      const copy=shown.some(lb=>ckDays[lb].some(w=>/^(same people|a Monday|Christmas Day)/.test(w)));
+      const nights=shown.length?`${per.length?'<div style="margin-top:4px">':' — '}${shown.map(lb=>`<b>${esc(lb)}</b>: ${esc(ckDays[lb].join('; '))}`).join(' · ')}. These nights are pulled as saved; nothing was changed.${copy?" A closed day with another night's people and amounts is usually that night filed twice.":''}${per.length?'</div>':''}`:'';
+      return `<div data-check-nights style="margin:0 0 12px;padding:10px 14px;border-radius:10px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);font-size:13px;line-height:1.5;color:var(--text)"><b style="color:#fbbf24">⚠ Check before payroll</b>${per.map(x=>`<div data-check-period style="margin-top:4px;color:${x.c}">⚠ ${esc(x.t)}</div>`).join('')}${nights}</div>`;})()}
     <div data-keep-x="tips-grid" style="overflow-x:auto;border:1px solid var(--border);border-radius:12px">
       <!-- ⛔ SEPARATE borders, not collapsed (Vinny 11/24/26, split screen: "this is getting messed up").
            In the collapsed model a cell's border belongs to the TABLE and is not painted with a pinned
