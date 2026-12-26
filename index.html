@@ -12867,10 +12867,22 @@ async function posLoadReports(){
   const seq=posS.repSeq=(posS.repSeq||0)+1,stale=()=>seq!==posS.repSeq;
   if(!posS.srv){await posFindLocal('srv');if(stale())return}
   if(!posS.srv){posRedraw();return}
-  // Older than three months: not asked for (Angeli's Records on the mini's Desktop has it).
-  if(posRange().from<posRepEarliest()){posS.rep={tooOld:true};posS.repErr='';posS.repBusy=false;posRedraw();return}
+  // Older than three months: not asked for (Angeli's Records on the mini's Desktop has it). A report that takes no dates
+  // (posRepNoRange) asks for none, so there is nothing older to refuse.
+  if(!posRepNoRange()&&posRange().from<posRepEarliest()){posS.rep={tooOld:true};posS.repErr='';posS.repBusy=false;posRedraw();return}
   posS.repBusy=true;posS.repErr='';posRedraw();
   try{
+    // OWED BACK TO GUESTS asks for no dates (see posRepOwedBack): one question, ?limit=N and nothing else, never through
+    // POS_REPORT_PATHS + posRepQuery (that would go out as '?limit=14?from=…').
+    if(posS.repShow==='owedback'){
+      const res=await posSrv('/api/reports/closeouts?limit='+POS_OWED_NIGHTS);
+      if(stale())return;
+      if(res&&res.status===401)throw new Error(posAuthNote().replace(/^⚠ /,''));
+      if(res&&!res.ok&&res.status!==404)throw new Error((res.body&&res.body.error)||('closeouts '+res.status));
+      // A 404 is a mini that hasn't learned the route: null, drawn as such. `today` is the viewer's Central date, read now.
+      posS.rep={owedback:res&&res.ok?res.body:null,today:posCentralToday(Date.now())};
+      posS.repBusy=false;posRedraw();return;
+    }
     const q=posRepQuery();
     // PICKUP TIPS has TWO sources (the mini's to-go tips + the catering server's pickup tips), and neither may take
     // the other down: each comes back as {ok,body} or {ok:false,why} and the report shows what it has.
@@ -12926,6 +12938,7 @@ const POS_REPORTS = [
   { k:'labor',   name:'Labor' },
   { k:'voids',   name:'Voids' },
   { k:'closed',  name:'Closed by hand' },
+  { k:'owedback', name:'Owed back to guests', noRange:true },
   { k:'payouts', name:'Pay outs' },
   { k:'takeout', name:'Pickup tips' },
   { k:'nights',  name:'Nightly cash count' },
@@ -12951,6 +12964,9 @@ const POS_REPORT_PATHS = {
 // The accountant sheets are MONTHLY: opened on the untouched default (Tonight) they run for last month;
 // a range picked first is kept.
 function posRepOpen(k){if(k==='accountant'&&posRange().label==='Tonight')posS.repRange=posRangeMonth(1);posS.repShow=k;posLoadReports()}
+// A report that takes no dates (noRange: Owed back to guests, whose route answers ?limit=N only): no date picker on its page,
+// no three-month floor (it asks for no date), and its files are named for the close it shows (posRepDlMeta).
+function posRepNoRange(k){const x=POS_REPORTS.find(r=>r.k===(k===undefined?posS.repShow:k));return !!(x&&x.noRange)}
 function posRepBack(){posS.repShow=null;posS.rep=null;posS.repErr='';posRedraw()}
 
 function posReportListHTML(){
@@ -13500,6 +13516,101 @@ function posRepClosedByHand(r){
   </div>`;
 }
 
+// OWED BACK TO GUESTS — closed checks that still owe a guest money back (a refund that hasn't gone back yet, an overpayment),
+// from the mini's saved night closes (the Z). Contract from Jarvis 12/25 (mini records rounds 5–9): GET
+// /api/reports/closeouts?limit=N (manager/office auth like the other reports; newest night first) → {closeouts:[Z…]}, a Z being
+// {service_day, closed_at, closed_by, auto, …the night's figures, closed_owed_back, owed_back_from, owed_back_partial?}.
+// closed_owed_back is an ARRAY of {id, table, closed_at, paid_cents, due_cents (negative when the house owes),
+// owed_back_cents (positive: what the house owes the guest), why (fixed wording, or null), since ("YYYY-MM-DD": the night the
+// check was first listed)}: every closed check still owing at that night's 3 AM close, so it is AS OF that close, not live.
+// Or it is {error} when that night's read failed. The rules, each run by tools/check-owed-back.mjs on Jarvis's fixtures:
+//  · the route takes ONLY ?limit=N and echoes no range: it is asked on its own (posLoadReports), and the page shows no dates;
+//  · saved closes only: a preview (preview:true) never did the full read and is never read here;
+//  · WRONG CLOCK: a real close is never dated after today's Central date (the 3 AM close writes the night before, an early
+//    close writes today), so one dated later came from a wrong clock: shown apart, flagged, and never the one that leads;
+//  · the list shown is the newest close dated today or earlier whose list is FULL: an array on a Z that carries
+//    owed_back_from (round 6 on; Jarvis: tell the older shape by owed_back_from being ABSENT, not by its date). A close saved
+//    before 9:15 PM 12/25 has no list, or one of that night's checks only, and is never shown as what is owed now;
+//  · when the newest close couldn't read the checks ({error}), its error shows above the last good list, which names its day;
+//  · an entry without a finite owed_back_cents ({id, since, error:"this check couldn't be read"}) is its own row, "Chk <id>:
+//    couldn't be read (listed since <since>)": never $0, and left out of the total, which says how many were left out;
+//  · "may be incomplete" shows exactly when the shown close carries owed_back_partial, and nowhere else.
+// owed_back_from's value (0 = every closed check read, a time = where the read started, null = it failed) is record only.
+const POS_OWED_NIGHTS=14, POS_OWED_DAY=/^\d{4}-\d{2}-\d{2}$/;
+function posCentralToday(ms){const p={};
+  for(const x of new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(ms)))p[x.type]=x.value;
+  return p.year+'-'+p.month+'-'+p.day}
+function posOwedKind(z){const L=z.closed_owed_back;
+  if(Array.isArray(L))return 'owed_back_from' in z?'full':'night';
+  return L&&typeof L==='object'?'error':'none'}
+const posOwedHasAmount=(e)=>!!e&&typeof e==='object'&&Number.isFinite(e.owed_back_cents);
+function posOwedModel(body,today){
+  const all=body&&Array.isArray(body.closeouts)?body.closeouts:null;
+  if(!all)return {bad:true};
+  const dated=all.filter(z=>z&&typeof z==='object'&&typeof z.service_day==='string'&&POS_OWED_DAY.test(z.service_day));
+  const zs=dated.filter(z=>z.preview!==true).sort((a,b)=>b.service_day.localeCompare(a.service_day)||((+b.closed_at||0)-(+a.closed_at||0)));
+  const past=zs.filter(z=>z.service_day<=today),lead=past[0]||null,shown=past.find(z=>posOwedKind(z)==='full')||null;
+  const list=shown?shown.closed_owed_back:[],counted=list.filter(posOwedHasAmount);
+  return {bad:false,count:all.length,undated:all.length-dated.length,future:zs.filter(z=>z.service_day>today),
+    lead,leadKind:lead?posOwedKind(lead):null,shown,list,counted,unread:list.length-counted.length,
+    total:counted.reduce((s,e)=>s+e.owed_back_cents,0)}}
+// The close the report is about: the one whose list is shown, else the newest dated today or earlier, else today. The page
+// header says it, and the PDF / CSV are named for it, never for a date range it doesn't use.
+function posRepAsOf(r){const m=r&&r.owedback?posOwedModel(r.owedback,r.today):null,z=m&&!m.bad?(m.shown||m.lead):null;
+  return z?z.service_day:((r&&r.today)||'')}
+function posRepAsOfLabel(r){const m=r&&r.owedback?posOwedModel(r.owedback,r.today):null;
+  return m&&!m.bad&&m.shown?'As of the '+posRepDayLabel(m.shown.service_day)+' close':''}
+function posRepOwedBack(r){
+  if(r.owedback==null)return posRepMissing('the closed checks that still owe a guest money back','They come from the nightly close (the Z) on the mini.');
+  const m=posOwedModel(r.owedback,r.today);
+  if(m.bad)return posRepEmpty('The mini answered without its list of saved closes, so there is nothing to show.');
+  const when=(ms)=>Number.isFinite(ms)&&ms>0?new Date(ms).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+  const dayL=(d)=>typeof d==='string'&&POS_OWED_DAY.test(d)?posRepDayLabel(d):'';
+  const chk=(e)=>e&&e.id!=null&&e.id!==''?String(e.id):'?';
+  const warn=(t)=>`<div style="margin:0 0 10px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px;line-height:1.5">⚠ ${t}</div>`;
+  const row=(e)=>posOwedHasAmount(e)
+    ?`<div style="display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--border);font-size:13px">
+      <span style="width:64px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums">${esc(chk(e))}</span>
+      <span style="width:58px;color:var(--text-dim)">${esc(e.table==null||e.table===''?'—':String(e.table))}</span>
+      <span style="width:118px;color:var(--text-muted);font-variant-numeric:tabular-nums">${esc(when(e.closed_at)||'—')}</span>
+      <span style="width:76px;text-align:right;font-variant-numeric:tabular-nums">${Number.isFinite(e.paid_cents)?posRepMoney(e.paid_cents):'—'}</span>
+      <span style="width:84px;text-align:right;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums">${posRepMoney(e.owed_back_cents)}</span>
+      <span style="width:104px;color:var(--text-dim)">${esc(dayL(e.since)||'—')}</span>
+      <span style="flex:1;min-width:130px">${typeof e.why==='string'?esc(e.why):''}</span></div>`
+    // listed, but what it owes couldn't be read: never an amount, never in the total
+    :`<div style="padding:5px 0;border-top:1px solid var(--border);font-size:13px;color:#fbbf24">Chk ${esc(chk(e))}: couldn't be read${dayL(e&&e.since)?' (listed since '+esc(dayL(e.since))+')':''}</div>`;
+  const out=[];
+  // the newest close dated today or earlier, when its list isn't the one shown: say why
+  if(m.lead&&m.lead!==m.shown){const L=m.lead.closed_owed_back,d=esc(dayL(m.lead.service_day));
+    out.push(warn(m.leadKind==='error'
+      ?`The ${d} close couldn't read the closed checks: ${esc(typeof L.error==='string'&&L.error?L.error:'no reason given')}.${m.shown?' Below is the last good list.':''}`
+      :`The ${d} close was saved before the mini kept a full list of these.${m.shown?' Below is the last full list.':''}`))}
+  if(m.shown){const z=m.shown,n=m.counted.length,u=m.unread,saved=when(z.closed_at),partial=z.owed_back_partial;
+    out.push(`<div style="${posCardCss}">
+      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px">
+        <div style="color:var(--text-dim);font-size:13px">As of the ${esc(dayL(z.service_day))} close${saved?' · saved '+esc(saved):''}</div>
+        <div style="margin-left:auto;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums">${n?posRepMoney(m.total):''}</div>
+      </div>
+      ${partial!=null?warn('May be incomplete'+(typeof partial==='string'&&partial.trim()?': '+esc(partial):'.')):''}
+      ${m.list.length
+        ?`<div style="color:var(--text-muted);font-size:12px;margin-bottom:8px">${n?posRepMoney(m.total)+' owed back on '+n+' check'+(n===1?'':'s'):'Nothing to add up'}${u?' · '+u+" couldn't be read, not in the total":''}. Not live: a check settled after that close still shows until the next one.</div>
+      <div style="display:flex;gap:10px;font-size:11px;color:var(--text-muted);letter-spacing:.5px;padding-bottom:2px">
+        <span style="width:64px;text-align:right">CHECK</span><span style="width:58px">TABLE</span><span style="width:118px">CLOSED</span>
+        <span style="width:76px;text-align:right">PAID</span><span style="width:84px;text-align:right">OWES BACK</span>
+        <span style="width:104px">LISTED SINCE</span><span style="flex:1;min-width:130px">WHY</span></div>
+      ${m.list.map(row).join('')}`
+        :`<div style="font-size:14px;padding:4px 0">No closed check owes a guest money back.</div>
+      <div style="color:var(--text-muted);font-size:12px;margin-top:4px">Not live: a check that comes to owe money after that close shows from the next one.</div>`}
+    </div>`)}
+  else out.push(posRepEmpty(!m.count?'The mini has no saved closes yet.':!m.lead?'No saved close is dated today or earlier.'
+    :m.count===1?'The saved close the mini sent has no full list of the checks that owe a guest money back.'
+    :`None of the ${m.count} saved closes the mini sent has a full list of the checks that owe a guest money back.`));
+  // apart, at the bottom: a close from a wrong clock, and any close with no readable date — neither is used above
+  if(m.future.length||m.undated)out.push(`<div style="margin-top:12px">${m.future.map(z=>warn(`A saved close dated ${esc(dayL(z.service_day))}, a day that hasn't happened (wrong clock)${when(z.closed_at)?', saved '+esc(when(z.closed_at)):''}. It isn't used here.`)).join('')}${m.undated?warn(m.undated+(m.undated===1?" saved close has no readable date and isn't used here.":" saved closes have no readable date and aren't used here.")):''}</div>`);
+  if(m.count)out.push(`<div style="color:var(--text-muted);font-size:12px;margin-top:10px">Read from the mini's ${m.count} most recent saved close${m.count===1?'':'s'}.</div>`);
+  return out.join('');
+}
+
 // BALANCING — every night's Cashier Report balance, as saved on the register (Vinny 11/29:
 // a back-office report "called Balancing" listing the saved nights). Mini GET
 // /api/balance/nights, contract from Jarvis 11/29: EVERY day in the range comes back, a night
@@ -13880,8 +13991,10 @@ function posAcctPrint(){
 //        it was made. It opens FIRST in the tap: iPad Safari only opens a window straight out of a tap.
 //   CSV  the report read back as rows (posHtmlRows): each table row, each row of a list, each stat tile (label · figure
 //        · note), each note and warning — so "—" and "unavailable" arrive as they read, never as 0.
-function posRepDlMeta(){const show=posS.repShow,meta=POS_REPORTS.find(x=>x.k===show)||{name:String(show||'report')},rg=posRange();
-  return {show,name:meta.name,rg,label:posRangeLabel(rg),made:new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}}
+function posRepDlMeta(){const show=posS.repShow,meta=POS_REPORTS.find(x=>x.k===show)||{name:String(show||'report')};
+  // A report that takes no dates is named for the close it shows (from = to = that night), never for a range it didn't run.
+  const day=meta.noRange?posRepAsOf(posS.rep):'',rg=meta.noRange?{from:day,to:day}:posRange();
+  return {show,name:meta.name,rg,label:meta.noRange?(posRepAsOfLabel(posS.rep)||'No full list yet'):posRangeLabel(rg),made:new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}}
 function posRepDlHTML(){const r=posS.rep,show=posS.repShow;return r&&show?(POS_REPORT_RENDER[show]||(()=>''))(r):''}
 function posRepPDF(){
   if(!posS.rep||!posS.repShow||posS.rep.tooOld)return;   // never a file of the "older than three months" note
@@ -13960,7 +14073,7 @@ function posHtmlRows(html){
 
 const POS_REPORT_RENDER={sales:posRepSales,menu:posRepMenuItems,labor:posRepLabor,
   voids:posRepVoids,payouts:posRepPayouts,nights:posRepNights,checks:posRepChecks,
-  discounts:posRepDiscounts,closed:posRepClosedByHand,balancing:posRepBalancing,takeout:posRepPickupTips,
+  discounts:posRepDiscounts,closed:posRepClosedByHand,owedback:posRepOwedBack,balancing:posRepBalancing,takeout:posRepPickupTips,
   accountant:posRepAccountant};
 
 const posRepEmpty=(msg)=>`<div style="${posCardCss};max-width:620px;color:var(--text-dim);font-size:13px;line-height:1.6">${esc(msg)}</div>`;
@@ -13999,31 +14112,34 @@ function posReportsHTML(){
   if(!show)return nav+posReportListHTML();
 
   const meta=POS_REPORTS.find(x=>x.k===show)||{name:show};
+  // A report that takes no dates (Owed back to guests) gets no date picker, and its header names the close it shows instead
+  // of a range it never ran.
+  const top=meta.noRange?'':nav,sub=meta.noRange?posRepAsOfLabel(posS.rep):lab;
   const canDl=!!posS.rep&&!posS.rep.salesTooLong&&!posS.rep.tooOld&&!posS.repBusy&&!posS.repErr;   // a report on screen, not a message about one
   const head=`<div style="display:flex;gap:12px;align-items:baseline;margin-bottom:12px;flex-wrap:wrap">
     <button onclick="posRepBack()" style="${posBtn('#3f3f46')};padding:6px 14px;font-size:13px">‹ Reports</button>
     <div style="font-weight:800;font-size:18px">${esc(meta.name)}</div>
-    <div style="color:var(--text-dim);font-size:13px">${esc(lab)}</div>
+    <div style="color:var(--text-dim);font-size:13px">${esc(sub)}</div>
     <span style="margin-left:auto;display:inline-flex;gap:8px;flex-wrap:wrap">
       ${canDl?`<button onclick="posRepPDF()" title="A PDF to send: opens the print window — pick Save as PDF" style="${posBtn('#3f3f46')};padding:6px 14px;font-size:13px">⬇ PDF</button>
       <button onclick="posRepCSV()" title="This report as a spreadsheet file (CSV)" style="${posBtn('#3f3f46')};padding:6px 14px;font-size:13px">⬇ CSV</button>`:''}
       <button onclick="posLoadReports()" title="Run it again" style="${posBtn('#3f3f46')};padding:6px 14px;font-size:13px">↻ Run again</button>
     </span>
   </div>`;
-  if(posS.repBusy)return nav+head+'<div style="color:var(--text-dim)">Running…</div>';
-  if(posS.repErr)return nav+head+`<div style="${posCardCss};max-width:560px"><div style="font-weight:800;margin-bottom:6px">Can't reach the POS server</div>
+  if(posS.repBusy)return top+head+'<div style="color:var(--text-dim)">Running…</div>';
+  if(posS.repErr)return top+head+`<div style="${posCardCss};max-width:560px"><div style="font-weight:800;margin-bottom:6px">Can't reach the POS server</div>
     <div style="color:var(--text-dim);font-size:13px;line-height:1.6">${esc(posS.srv)} didn't answer.<div style="margin-top:6px;color:var(--text-muted)">${esc(posS.repErr)}</div></div>
     <div style="margin-top:12px;display:flex;gap:10px"><button onclick="posLoadReports()" style="${posBtn('#f59e0b')}">Try again</button><button onclick="posToggleConn()" style="${posBtn('#3f3f46')}">Connections</button></div></div>`;
-  const r=posS.rep;if(!r)return nav+head;
-  if(r.tooOld){const e=posRepEarliest();return nav+head+`<div style="${posCardCss};max-width:620px">
+  const r=posS.rep;if(!r)return top+head;
+  if(r.tooOld){const e=posRepEarliest();return top+head+`<div style="${posCardCss};max-width:620px">
     <div style="font-weight:800;font-size:16px;margin-bottom:6px">Older than three months</div>
     <div style="color:var(--text-dim);font-size:13px;line-height:1.6">The Watch Tower shows the last three months, from ${esc(posRepDayLabel(e))}. For anything older, open <b>Angeli's Records</b> on the mini's Desktop — a folder for each year and month.</div>
     <div style="margin-top:12px"><button onclick="posRepFromEarliest()" style="${posBtn('#f59e0b')}">Show from ${esc(posRepDayLabel(e))} instead</button></div></div>`}
   // A mini still answering by days-back rather than the range asked for is showing the
   // wrong fortnight, and saying nothing about it is how a manager ends up arguing with
   // a number that was never for those dates.
-  const warn=posRangeHonored()?'':`<div style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ This mini still reports by <b>days back from tonight</b>, not the range above. These numbers are for the window it chose.</div>`;
-  return nav+head+warn+`<div class="rep-${esc(String(show))}">${(POS_REPORT_RENDER[show]||(()=>''))(r)}</div>`;
+  const warn=meta.noRange||posRangeHonored()?'':`<div style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ This mini still reports by <b>days back from tonight</b>, not the range above. These numbers are for the window it chose.</div>`;
+  return top+head+warn+`<div class="rep-${esc(String(show))}">${(POS_REPORT_RENDER[show]||(()=>''))(r)}</div>`;
 }
 
 

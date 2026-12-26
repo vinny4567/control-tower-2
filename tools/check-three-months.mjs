@@ -75,8 +75,16 @@ console.log('\n2. an older date: every report — nothing asked, the note instea
 const REPORTS = make().w.POS_REPORTS;
 ok('the page lists its reports (' + REPORTS.length + ')', REPORTS.length >= 12, REPORTS.map((r) => r.k));
 const OLD = R('2026-08-31', '2026-09-15'), FIRST = R('2026-09-01', '2026-09-15');
-const refusedAll = [], noteBad = [], dlShown = [], allowedBad = [];
+const refusedAll = [], noteBad = [], dlShown = [], allowedBad = [], noRangeBad = [];
 for (const rep of REPORTS) {
+  // A report that takes no dates (Owed back to guests: its route answers ?limit=N only) asks for none, whatever dates are
+  // picked: nothing older than the window is ever asked for, and there is no note about dates it never asked for.
+  if (rep.noRange) {
+    for (const range of [OLD, FIRST]) { const P = make({ range }); P.w.open(rep.k); await tick(); const s = P.w.posS;
+      if (P.asked.join(' ') !== '/api/reports/closeouts?limit=14' || P.fetched.length || !s.rep || s.rep.tooOld || s.repBusy || s.repErr || /Older than three months/.test(textOf(headOf(P))))
+        noRangeBad.push({ k: rep.k, range, asked: P.asked, fetched: P.fetched, rep: s.rep, busy: s.repBusy, err: s.repErr }); }
+    continue;
+  }
   const P = make({ range: OLD }); P.w.open(rep.k); await tick();
   const s = P.w.posS, head = headOf(P), text = textOf(head);
   if (P.asked.length || P.fetched.length || !(s.rep && s.rep.tooOld === true) || s.repBusy || s.repErr) refusedAll.push({ k: rep.k, asked: P.asked, fetched: P.fetched, rep: s.rep, busy: s.repBusy, err: s.repErr });
@@ -86,10 +94,12 @@ for (const rep of REPORTS) {
   const Q = make({ range: FIRST }); Q.w.open(rep.k); await tick();
   if (!(Q.asked.length + Q.fetched.length) || (Q.w.posS.rep && Q.w.posS.rep.tooOld) || Q.asked.concat(Q.fetched).some((u) => !/from=2026-09-01&to=2026-09-15/.test(u))) allowedBad.push({ k: rep.k, asked: Q.asked, fetched: Q.fetched, rep: Q.w.posS.rep });
 }
-ok('⛔ Aug 31 (one day before the window): no report asks the mini or the catering server for anything — every one shows the note, not busy, no error', refusedAll.length === 0, refusedAll);
+ok('⛔ Aug 31 (one day before the window): no report that takes dates asks the mini or the catering server for anything — every one shows the note, not busy, no error', refusedAll.length === 0, refusedAll);
 ok('…the note says the Watch Tower shows the last three months from Sep 1, 2026, and to open Angeli’s Records on the mini’s Desktop', noteBad.length === 0, noteBad);
 ok('…and offers no ⬇ PDF / ⬇ CSV of itself', dlShown.length === 0, dlShown);
-ok('the window’s first day (Sep 1) is asked for, by every report, with exactly the dates picked', allowedBad.length === 0, allowedBad);
+ok('the window’s first day (Sep 1) is asked for, by every report that takes dates, with exactly the dates picked', allowedBad.length === 0, allowedBad);
+ok('⛔ a report that takes no dates (' + REPORTS.filter((r) => r.noRange).map((r) => r.name).join(', ') + ') asks only for the mini’s last closes (?limit=14, no from or to) with Aug 31 or Sep 1 picked — never anything older than the window — and shows no three-month note',
+  noRangeBad.length === 0, noRangeBad);
 { const P = make({ range: OLD }); P.w.open('sales'); await tick(); P.w.pdf(); P.w.csv();
   ok('⬇ PDF / ⬇ CSV called anyway on the note: no window, no file (never a "nothing closed" report for dates it never looked at)', P.opened.length === 0 && P.files.length === 0, { opened: P.opened.length, files: P.files.length }); }
 { const P = make({ range: OLD }); P.w.open('sales'); await tick(); const html = textOf(headOf(P));

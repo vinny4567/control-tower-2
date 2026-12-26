@@ -1,0 +1,494 @@
+{
+ "closeouts": [
+  {
+   "service_day": "2026-12-26",
+   "closed_at": 1798362000061,
+   "closed_by": "auto",
+   "auto": true,
+   "preview": false,
+   "snapshot": {
+    "from": 1798192800000,
+    "to": 1798279200000,
+    "gross_cents": 0,
+    "comps_cents": 0,
+    "donations_cents": 0,
+    "donations_tender_cents": 0,
+    "comps_tender_cents": 0,
+    "discounts_cents": 0,
+    "net_sales_cents": 0,
+    "writeoffs_cents": 0,
+    "writeoffs_checks": 0,
+    "writeoffs_sales_cents": 0,
+    "writeoffs_tax_cents": 0,
+    "writeoffs_svc_cents": 0,
+    "tax_cents": 0,
+    "tax_collected_cents": 0,
+    "deposits_taken_cents": 0,
+    "gift_cards_sold_cents": 0,
+    "svc_cents": 0,
+    "svc_collected_cents": 0,
+    "tips_cents": 0,
+    "refunds_cents": 0,
+    "refunds_came_back_cents": 0,
+    "refunds_net_cents": 0,
+    "refunds_owed_cents": 0,
+    "refunds": [],
+    "collected_cents": 0,
+    "money_in_cents": 0,
+    "checks": 0,
+    "guests": 0,
+    "empty_checks": 0,
+    "avg_check_cents": 0,
+    "avg_guest_cents": 0,
+    "by_method": [],
+    "cash_refunds_cents": 0,
+    "paid_out_cents": 0,
+    "paid_in_cents": 0,
+    "cash_expected_cents": 0,
+    "keyed_refunds": [],
+    "refunds_cancelled": [],
+    "refunds_reopened": [],
+    "keyed_tenders": [],
+    "by_server": [],
+    "voids": {
+     "count": 0,
+     "total_cents": 0,
+     "list": []
+    },
+    "top_items": []
+   },
+   "open_at_close": [
+    {
+     "id": 9001,
+     "table": "T1",
+     "opened_at": 1797819418718,
+     "age_days": 5,
+     "paid_cents": 0,
+     "due_cents": 0,
+     "owed_back_cents": 0,
+     "owed_why": null
+    },
+    {
+     "id": 9002,
+     "table": "T1",
+     "opened_at": 1797819768087,
+     "age_days": 5,
+     "paid_cents": 0,
+     "due_cents": 1250,
+     "owed_back_cents": 0,
+     "owed_why": null
+    },
+    {
+     "id": 9003,
+     "table": "T2",
+     "opened_at": 1797879396687,
+     "age_days": 4,
+     "paid_cents": 0,
+     "due_cents": 2475,
+     "owed_back_cents": 0,
+     "owed_why": null
+    },
+    {
+     "id": 9004,
+     "table": "T3",
+     "opened_at": 1797879750606,
+     "age_days": 4,
+     "paid_cents": 0,
+     "due_cents": 3990,
+     "owed_back_cents": 0,
+     "owed_why": null
+    },
+    {
+     "id": 9005,
+     "table": "T1",
+     "opened_at": 1797986602295,
+     "age_days": 3,
+     "paid_cents": 0,
+     "due_cents": 0,
+     "owed_back_cents": 0,
+     "owed_why": null
+    },
+    {
+     "id": 9006,
+     "table": "T1",
+     "opened_at": 1797988202811,
+     "age_days": 3,
+     "paid_cents": 0,
+     "due_cents": 0,
+     "owed_back_cents": 0,
+     "owed_why": null
+    }
+   ],
+   "late_closeouts": [],
+   "review": [
+    {
+     "id": 9002,
+     "table": "T1",
+     "reason": "open, unpaid",
+     "paid_cents": 0,
+     "due_cents": 1250,
+     "why": null
+    },
+    {
+     "id": 9003,
+     "table": "T2",
+     "reason": "open, unpaid",
+     "paid_cents": 0,
+     "due_cents": 2475,
+     "why": null
+    },
+    {
+     "id": 9004,
+     "table": "T3",
+     "reason": "open, unpaid",
+     "paid_cents": 0,
+     "due_cents": 3990,
+     "why": null
+    }
+   ],
+   "closed_owed_back": {
+    "error": "(error words)"
+   },
+   "owed_back_from": null,
+   "forced": [],
+   "settled_count": 0,
+   "discarded_count": 0,
+   "outstanding_auths": [],
+   "outstanding_refunds": [],
+   "outstanding_keyed": [],
+   "catering_pickup": {
+    "needs_tip": [],
+    "released": [],
+    "attention": [],
+    "totals": {
+     "card_cents": 0,
+     "card_tip_cents": 0,
+     "cash_cents": 0,
+     "cash_tip_cents": 0,
+     "pickup_tip_cents": 0,
+     "delivery_tip_cents": 0,
+     "count": 0
+    }
+   },
+   "auto_clockouts": {
+    "night": "2026-12-25",
+    "cutoff_at": 1798275600000,
+    "ran_at": 1798275600057,
+    "total": 0,
+    "by_rule": {
+     "last_check": 0,
+     "cutoff": 0,
+     "stale": 0
+    },
+    "items": [],
+    "stale": []
+   },
+   "refusals": {
+    "tonight": [],
+    "tonight_count": 0,
+    "held": [],
+    "held_count": 0,
+    "held_rows": 0,
+    "registers": [
+     {
+      "name": "Register A",
+      "refused": 0,
+      "waiting": 0,
+      "not_sent": 0,
+      "seen_at": 1797921755212,
+      "build": "sw:fake001"
+     },
+     {
+      "name": "Register B",
+      "refused": 8,
+      "waiting": 0,
+      "not_sent": 0,
+      "seen_at": 1798134637898,
+      "build": "sw:fake001"
+     },
+     {
+      "name": "Register C",
+      "refused": 8,
+      "waiting": 0,
+      "not_sent": 0,
+      "seen_at": 1798147265372,
+      "build": "sw:fake001"
+     }
+    ]
+   },
+   "refund_recheck": {
+    "due": 0,
+    "checked": 0,
+    "not_checked": 0,
+    "failed": 0,
+    "why": null,
+    "reopened": [],
+    "still_open": 0,
+    "timer_trouble": null
+   },
+   "gift_tie": {
+    "state": "off",
+    "live": false,
+    "checked_at": 1798275600060,
+    "words": "gift cards are switched off, and no check of this night had a gift card on it"
+   }
+  },
+  {
+   "service_day": "2026-12-25",
+   "closed_at": 1798275600061,
+   "closed_by": "auto",
+   "auto": true,
+   "preview": false,
+   "snapshot": {
+    "from": 1798192800000,
+    "to": 1798279200000,
+    "gross_cents": 0,
+    "comps_cents": 0,
+    "donations_cents": 0,
+    "donations_tender_cents": 0,
+    "comps_tender_cents": 0,
+    "discounts_cents": 0,
+    "net_sales_cents": 0,
+    "writeoffs_cents": 0,
+    "writeoffs_checks": 0,
+    "writeoffs_sales_cents": 0,
+    "writeoffs_tax_cents": 0,
+    "writeoffs_svc_cents": 0,
+    "tax_cents": 0,
+    "tax_collected_cents": 0,
+    "deposits_taken_cents": 0,
+    "gift_cards_sold_cents": 0,
+    "svc_cents": 0,
+    "svc_collected_cents": 0,
+    "tips_cents": 0,
+    "refunds_cents": 0,
+    "refunds_came_back_cents": 0,
+    "refunds_net_cents": 0,
+    "refunds_owed_cents": 0,
+    "refunds": [],
+    "collected_cents": 0,
+    "money_in_cents": 0,
+    "checks": 0,
+    "guests": 0,
+    "empty_checks": 0,
+    "avg_check_cents": 0,
+    "avg_guest_cents": 0,
+    "by_method": [],
+    "cash_refunds_cents": 0,
+    "paid_out_cents": 0,
+    "paid_in_cents": 0,
+    "cash_expected_cents": 0,
+    "keyed_refunds": [],
+    "refunds_cancelled": [],
+    "refunds_reopened": [],
+    "keyed_tenders": [],
+    "by_server": [],
+    "voids": {
+     "count": 0,
+     "total_cents": 0,
+     "list": []
+    },
+    "top_items": []
+   },
+   "open_at_close": [
+    {
+     "id": 9001,
+     "table": "T1",
+     "opened_at": 1797819418718,
+     "age_days": 5,
+     "paid_cents": 0,
+     "due_cents": 0,
+     "owed_back_cents": 0,
+     "owed_why": null
+    },
+    {
+     "id": 9002,
+     "table": "T1",
+     "opened_at": 1797819768087,
+     "age_days": 5,
+     "paid_cents": 0,
+     "due_cents": 1250,
+     "owed_back_cents": 0,
+     "owed_why": null
+    },
+    {
+     "id": 9003,
+     "table": "T2",
+     "opened_at": 1797879396687,
+     "age_days": 4,
+     "paid_cents": 0,
+     "due_cents": 2475,
+     "owed_back_cents": 0,
+     "owed_why": null
+    },
+    {
+     "id": 9004,
+     "table": "T3",
+     "opened_at": 1797879750606,
+     "age_days": 4,
+     "paid_cents": 0,
+     "due_cents": 3990,
+     "owed_back_cents": 0,
+     "owed_why": null
+    },
+    {
+     "id": 9005,
+     "table": "T1",
+     "opened_at": 1797986602295,
+     "age_days": 3,
+     "paid_cents": 0,
+     "due_cents": 0,
+     "owed_back_cents": 0,
+     "owed_why": null
+    },
+    {
+     "id": 9006,
+     "table": "T1",
+     "opened_at": 1797988202811,
+     "age_days": 3,
+     "paid_cents": 0,
+     "due_cents": 0,
+     "owed_back_cents": 0,
+     "owed_why": null
+    }
+   ],
+   "late_closeouts": [],
+   "review": [
+    {
+     "id": 9002,
+     "table": "T1",
+     "reason": "open, unpaid",
+     "paid_cents": 0,
+     "due_cents": 1250,
+     "why": null
+    },
+    {
+     "id": 9003,
+     "table": "T2",
+     "reason": "open, unpaid",
+     "paid_cents": 0,
+     "due_cents": 2475,
+     "why": null
+    },
+    {
+     "id": 9004,
+     "table": "T3",
+     "reason": "open, unpaid",
+     "paid_cents": 0,
+     "due_cents": 3990,
+     "why": null
+    }
+   ],
+   "closed_owed_back": [
+    {
+     "id": 9101,
+     "table": "T21",
+     "closed_at": 1798249320000,
+     "paid_cents": 5600,
+     "due_cents": -1250,
+     "owed_back_cents": 1250,
+     "why": "owes back $12.50: card refund not gone back yet",
+     "since": "2026-12-25"
+    },
+    {
+     "id": 9102,
+     "table": "T22",
+     "closed_at": 1798077900000,
+     "paid_cents": 4000,
+     "due_cents": -815,
+     "owed_back_cents": 815,
+     "why": null,
+     "since": "2026-12-23"
+    },
+    {
+     "id": 9103,
+     "since": "2026-12-24",
+     "error": "this check couldn't be read"
+    }
+   ],
+   "owed_back_from": 0,
+   "forced": [],
+   "settled_count": 0,
+   "discarded_count": 0,
+   "outstanding_auths": [],
+   "outstanding_refunds": [],
+   "outstanding_keyed": [],
+   "catering_pickup": {
+    "needs_tip": [],
+    "released": [],
+    "attention": [],
+    "totals": {
+     "card_cents": 0,
+     "card_tip_cents": 0,
+     "cash_cents": 0,
+     "cash_tip_cents": 0,
+     "pickup_tip_cents": 0,
+     "delivery_tip_cents": 0,
+     "count": 0
+    }
+   },
+   "auto_clockouts": {
+    "night": "2026-12-25",
+    "cutoff_at": 1798275600000,
+    "ran_at": 1798275600057,
+    "total": 0,
+    "by_rule": {
+     "last_check": 0,
+     "cutoff": 0,
+     "stale": 0
+    },
+    "items": [],
+    "stale": []
+   },
+   "refusals": {
+    "tonight": [],
+    "tonight_count": 0,
+    "held": [],
+    "held_count": 0,
+    "held_rows": 0,
+    "registers": [
+     {
+      "name": "Register A",
+      "refused": 0,
+      "waiting": 0,
+      "not_sent": 0,
+      "seen_at": 1797921755212,
+      "build": "sw:fake001"
+     },
+     {
+      "name": "Register B",
+      "refused": 8,
+      "waiting": 0,
+      "not_sent": 0,
+      "seen_at": 1798134637898,
+      "build": "sw:fake001"
+     },
+     {
+      "name": "Register C",
+      "refused": 8,
+      "waiting": 0,
+      "not_sent": 0,
+      "seen_at": 1798147265372,
+      "build": "sw:fake001"
+     }
+    ]
+   },
+   "refund_recheck": {
+    "due": 0,
+    "checked": 0,
+    "not_checked": 0,
+    "failed": 0,
+    "why": null,
+    "reopened": [],
+    "still_open": 0,
+    "timer_trouble": null
+   },
+   "gift_tie": {
+    "state": "off",
+    "live": false,
+    "checked_at": 1798275600060,
+    "words": "gift cards are switched off, and no check of this night had a gift card on it"
+   }
+  }
+ ]
+}

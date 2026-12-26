@@ -42,6 +42,12 @@ const ANS = {
   balance: { nights: [{ date: '2026-11-06', saved: true, install: null, at: 1793300000000, saved_by: 'Host A', saves: 1, ...SHEET, bank_adds: [], pools: { busser_cents: 30000, bar_cents: 20000, runner_cents: 17373 }, verdict: 'balanced', mismatch: [] }] },
   takeout: { v: 1, from: '2026-11-01', to: '2026-11-30', nights: [{ day: '2026-11-06', checks: 4, sales_cents: 15800, tips_cents: 1900 }, { day: '2026-11-07', checks: 2, sales_cents: 6100, tips_cents: 700 }], totals: { checks: 6, sales_cents: 21900, tips_cents: 2600 } },
 };
+// Owed back to guests takes no dates: its own route (Jarvis's contract 12/25), answered with a close dated inside this check's
+// clock, and an entry that couldn't be read (never $0, never in the total: check-owed-back.mjs)
+ANS.closeouts = { closeouts: [{ service_day: '2026-12-20', closed_at: new Date(2026, 11, 21, 3, 0, 0).getTime(), closed_by: 'auto', auto: true, preview: false,
+  closed_owed_back: [{ id: 9201, table: 'T4', closed_at: new Date(2026, 11, 20, 19, 15).getTime(), paid_cents: 6400, due_cents: -1250, owed_back_cents: 1250, why: 'owes back $12.50: card refund not gone back yet', since: '2026-12-20' },
+    { id: 9202, table: 'Bar', closed_at: new Date(2026, 11, 18, 20, 5).getTime(), paid_cents: 4000, due_cents: -815, owed_back_cents: 815, why: null, since: '2026-12-18' },
+    { id: 9203, since: '2026-12-19', error: "this check couldn't be read" }], owed_back_from: 0 }] };
 // Pickup tips' catering line comes from the catering server's feed (catering-feed.js v1), not the mini
 const feedDay = (day, pOrders, pTips, dOrders = 1, dTips = 999) => ({ day, orders: pOrders + dOrders, tip_cents: pTips + dTips, pickup: { orders: pOrders, tip_cents: pTips }, delivery: { orders: dOrders, tip_cents: dTips } });
 const CAT_FEED = { v: 1, from: '2026-11-01', to: '2026-11-30', capped: false, basis: 'day_out', generated_at: 1766000000000, orders: [], flags: [], left_out: { test: 0, party: 0 },
@@ -54,7 +60,10 @@ function make(range = { from: '2026-11-01', to: '2026-11-30', days: null, label:
   const asked = [], opened = [], files = [], alerts = [], printed = [], order = [];
   const win = { document: { html: '', write(h) { this.html += h; }, close() {} }, print() { printed.push(1); } };
   const env = {
-    posSrv: async (u) => { asked.push(u); const k = Object.keys(answers).find((k) => u.startsWith(PATHS[k] + '?'));
+    posSrv: async (u) => { asked.push(u);
+      // the report with no dates asks its own route, never a path from POS_REPORT_PATHS
+      if (u.startsWith('/api/reports/closeouts?')) return answers.closeouts ? { ok: true, status: 200, body: clone(answers.closeouts) } : { ok: false, status: 404, body: { error: 'not found' } };
+      const k = Object.keys(answers).find((k) => u.startsWith(PATHS[k] + '?'));
       return k ? { ok: true, status: 200, body: clone(answers[k]) } : { ok: false, status: 404, body: { error: 'not found' } }; },
     fetch: async (u) => { if (!/\/api\/reports\/catering-feed\?/.test(String(u))) throw new Error('nothing else is fetched'); const b = clone(CAT_FEED); return { ok: true, status: 200, json: async () => b }; },
     localStorage: { getItem: () => null, setItem() {} }, Date: FakeDate,
@@ -77,11 +86,16 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 
 // ── 1. every report ────────────────────────────────────────────────────────────────────────────────────────────────
 const P0 = make(), REPORTS = P0.w.POS_REPORTS;
+// a report with dates: an answer for each thing POS_REPORT_NEEDS says it asks for; the one with no dates (Owed back): its route's
+const hasAnswer = (r) => (r.noRange ? r.k === 'owedback' && 'closeouts' in ANS : (P0.w.POS_REPORT_NEEDS[r.k] || []).every((k) => k in ANS));
 ok('every report in the list (' + REPORTS.length + ') has a made-up answer here for what it asks the mini for',
-  REPORTS.length >= 12 && REPORTS.every((r) => (P0.w.POS_REPORT_NEEDS[r.k] || []).every((k) => k in ANS)), REPORTS.filter((r) => !(P0.w.POS_REPORT_NEEDS[r.k] || []).every((k) => k in ANS)).map((r) => r.k));
+  REPORTS.length >= 12 && REPORTS.every(hasAnswer), REPORTS.filter((r) => !hasAnswer(r)).map((r) => r.k));
 const CSVS = {};
 for (const rep of REPORTS) {
   const P = make(); P.w.open(rep.k); await tick();
+  // the dates a file is named for: the picked range, or (a report with no dates) the close it shows, from = to = that night
+  const DT = rep.noRange ? { title: '2026-12-20', from: '2026-12-20', to: '2026-12-20', file: '2026-12-20', line1: '"As of the Dec 20, 2026 close",2026-12-20,2026-12-20' }
+    : { title: '2026-11-01 to 2026-11-30', from: '2026-11-01', to: '2026-11-30', file: '2026-11-01-to-2026-11-30', line1: 'November,2026-11-01,2026-11-30' };
   const old = !!(P.w.posS.rep && P.w.posS.rep.tooOld);   // the three-month note (check-three-months.mjs): never drawn as a report
   const html = P.w.posS.rep && !old ? P.w.POS_REPORT_RENDER[rep.k](P.w.posS.rep) : '', head = P.w.head(), vis = textOf(html);
   const shown = vis.length > 60 && !/^(EMPTY|MISSING)/.test(vis) && !P.w.posS.repErr;
@@ -90,9 +104,9 @@ for (const rep of REPORTS) {
   P.w.pdf();
   const doc = P.win.document.html, body = doc.slice(doc.indexOf('<body>')), btext = textOf(body);
   ok(`${rep.name}: PDF — the print window, opened and printed once`, P.opened.length === 1 && P.printed.length === 1 && P.order[0] === 'open');
-  ok(`${rep.name}: PDF — titled with the restaurant, the report and its dates (the saved file’s name)`, doc.includes(`<title>Angeli's — ${rep.name.replace(/&/g, '&amp;')} — 2026-11-01 to 2026-11-30</title>`), doc.slice(0, 200));
+  ok(`${rep.name}: PDF — titled with the restaurant, the report and its dates (the saved file’s name)`, doc.includes(`<title>Angeli's — ${rep.name.replace(/&/g, '&amp;')} — ${DT.title}</title>`), doc.slice(0, 200));
   ok(`${rep.name}: PDF — says Angeli’s, the report, the range and when it was made`, btext.includes("Angeli's") && btext.includes(rep.k === 'sales' ? 'Net sales' : rep.k === 'accountant' ? 'Accountant report' : rep.name)
-    && btext.includes('2026-11-01') && btext.includes('2026-11-30') && /made [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}/.test(btext), btext.slice(0, 260));
+    && btext.includes(DT.from) && btext.includes(DT.to) && /made [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}/.test(btext), btext.slice(0, 260));
   ok(`${rep.name}: PDF — the same report the screen shows, buttons hidden`, body.includes(html) && /button,input,select\{display:none!important\}/.test(doc));
   ok(`${rep.name}: PDF — black on white: the accountant’s print layout for the Accountant report, every colour to black for the rest (Net sales too, now the nightly view)`, rep.k === 'accountant'
     ? doc.includes('.acct-cols{grid-template-columns:repeat(3,1fr);gap:8px}') && /size:letter landscape/.test(doc)
@@ -100,10 +114,10 @@ for (const rep of REPORTS) {
   P.w.csv();
   const f = P.files.at(-1) || {}, text = f.text || '', lines = text.replace(/^\ufeff/, '').split('\r\n'), slug = rep.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   CSVS[rep.k] = lines;
-  ok(`${rep.name}: CSV — one file, angelis-${slug}-2026-11-01-to-2026-11-30.csv, text/csv with a byte-order mark`, f.name === `angelis-${slug}-2026-11-01-to-2026-11-30.csv` && /^text\/csv/.test(f.type) && text.startsWith('\ufeff') && f.href === 'blob:test', [f.name, f.type]);
+  ok(`${rep.name}: CSV — one file, angelis-${slug}-${DT.file}.csv, text/csv with a byte-order mark`, f.name === `angelis-${slug}-${DT.file}.csv` && /^text\/csv/.test(f.type) && text.startsWith('\ufeff') && f.href === 'blob:test', [f.name, f.type]);
   ok(`${rep.name}: CSV — handed to the browser as a download: made, clicked, and only then let go`, P.order.join(' ') === 'open blob click revoke', P.order);
   ok(`${rep.name}: CSV — headed: the report, its dates, when it was made`, lines[0] === "Angeli's — " + rep.name || lines[0] === `"Angeli's — ${rep.name}"`, lines.slice(0, 3));
-  ok(`${rep.name}: CSV — …dates and made`, lines[1] === 'November,2026-11-01,2026-11-30' && /^made,"[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}/.test(lines[2]) && lines[3] === '', lines.slice(1, 4));
+  ok(`${rep.name}: CSV — …dates and made`, lines[1] === DT.line1 && /^made,"[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}/.test(lines[2]) && lines[3] === '', lines.slice(1, 4));
   // ⛔ nothing on the screen is lost: every word and every amount is in the file
   const csvText = text.replace(/""/g, '"'), words = [...new Set(vis.split(' ').filter((x) => x && x !== '—' && x !== '·'))];
   const lostWords = words.filter((x) => !csvText.includes(x) && !csvText.includes(x.replace(/^−/, '-')));
@@ -137,6 +151,10 @@ ok('Accountant: its lines as label · count · amount, a negative one a number a
   has('accountant', ['Net Sales', '', '395.95']) && has('accountant', ['Returns', '340', '-1,662.99']) && !(CSVS.accountant || []).some((l) => splitCsv(l).some((c) => /^−\$?[\d,]*\.?\d+%?$/.test(c))), (CSVS.accountant || []).filter((l) => /Returns|Net Sales|−[\d$]/.test(l)).slice(0, 6));
 ok('words in separate pieces never run together (“…2026-11-30 business day”), a mark right after a figure stays on it (“$612.63*”)',
   (CSVS.accountant || []).some((l) => splitCsv(l)[1]?.startsWith('Period from 2026-11-01 to 2026-11-30 business day:')) && has('labor', ['60.75 hrs · 2.25 OT', '$612.63* 16.1% of net sales']), [(CSVS.accountant || []).slice(0, 6), (CSVS.labor || [])[4]]);
+ok('Owed back to guests: the column heads, a row per check with an amount (check · table · closed · paid · owes back · listed since · why), the one that couldn’t be read a line of its own, and no $0.00',
+  has('owedback', ['CHECK', 'TABLE', 'CLOSED', 'PAID', 'OWES BACK', 'LISTED SINCE', 'WHY'])
+  && (CSVS.owedback || []).some((l) => { const c = splitCsv(l); return c.length === 7 && c[0] === '9201' && c[1] === 'T4' && c[3] === '$64.00' && c[4] === '$12.50' && c[5] === 'Dec 20, 2026' && c[6] === 'owes back $12.50: card refund not gone back yet'; })
+  && has('owedback', ["Chk 9203: couldn't be read (listed since Dec 19, 2026)"]) && !(CSVS.owedback || []).some((l) => /\$0\.00/.test(l)), CSVS.owedback);
 ok('Net sales: a name with markup characters arrives as typed (decoded once, never as markup)', has('sales', ['Test <Server> & "A"', '25 checks', '$2500.00']), (CSVS.sales || []).filter((l) => /Server/.test(l)));
 
 // ── 3. the edges ───────────────────────────────────────────────────────────────────────────────────────────────────
