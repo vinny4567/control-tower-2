@@ -8501,6 +8501,7 @@ Picking a date range automatically pulls the nightly <b>tip-out log</b> (restaur
 
 function renderViewport(){
   rqNameFlush();   // a delivery name typed into a box that is going away (Upcoming Orders) — save it first
+  usersPwWatch();  // a password just set on the Users screen shows only while that screen is open
   // Cmd+P prints the Xmas Eve sheet only while its tab is open, and only then sideways.
   document.body.classList.toggle('xmas-on',activeTab===XMAS);document.getElementById('xm-page').textContent=activeTab===XMAS?'@page{size:landscape;margin:8mm}':'';
   if(activeTab===XMAS){document.getElementById('viewport').innerHTML='<div class="xm" id="xm-body"></div>';xmPaint();return}
@@ -20757,6 +20758,31 @@ async function usersLoad(){
   }catch(e){usersS.err='No connection — try again.'}
   usersRedraw();
 }
+// A password Vinny just set shows on that person's card — Vinny 12/26, via Jarvis: "when im signed in as myself i want to
+// be able to see the passwords set for everyone". The server keeps only scrypt hashes, so only a password set on THIS
+// screen can be shown, and only once the server says it saved (pw_set: true). PAGE MEMORY ONLY: never localStorage,
+// sessionStorage, the board, a log, or any request but the save itself. Forgotten when he leaves this screen (renderViewport
+// → usersPwWatch) and when the page goes (pagehide: reload, sign-out, closing the tab). var, not let: renderViewport calls
+// usersPwWatch on every view, and a var is never "not yet declared".
+var usersPw={shown:new Map(),epoch:0,eye:false};
+function usersPwForget(){if(!usersPw)return;usersPw.shown.clear();usersPw.epoch++;usersPw.eye=false;if(usersS.draft)usersS.draft.password=''}
+function usersPwWatch(){if(!(activeTab===POS&&posS.sec==='users'))usersPwForget()}
+// pagehide: forget it AND take it off the page, so Back (which can bring this page back exactly as it was) can't show it,
+// or a password still typed in the box.
+function usersPwPageHide(){usersPwForget();
+  try{document.querySelectorAll('.users-pw-shown').forEach(e=>{e.outerHTML=usersPwHiddenHTML()});document.querySelectorAll('.uf-pw').forEach(i=>{i.value=''})}catch(e){}}
+window.addEventListener('pagehide',usersPwPageHide);
+function usersPwHiddenHTML(){return '<div class="users-pw-none" style="margin-top:4px;color:var(--text-muted);font-size:12px">Password set — it can’t be shown. To see it, set a new one (Edit).</div>'}
+function usersPwLine(u){const pw=usersPw.shown.get(u.id);if(pw==null)return usersPwHiddenHTML();
+  return `<div class="users-pw-shown" style="margin-top:6px;padding:6px 9px;border-radius:8px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.45);font-size:13px">Password set: <b style="font-family:ui-monospace,Menlo,monospace;font-size:14px;-webkit-user-select:all;user-select:all">${esc(pw)}</b> <span style="color:var(--text-muted);font-size:11px">— shown until you leave this screen</span></div>`}
+// The box stays type="text" as before, so Safari's password manager doesn't offer to save or fill it; it is hidden with
+// -webkit-text-security and 👁 shows what was typed. A browser without that style gets no 👁 and a plain box, as before.
+const USERS_PW_CAN_MASK=(()=>{try{return !!(window.CSS&&CSS.supports('-webkit-text-security','disc'))}catch(e){return false}})();
+function usersPwMask(){return USERS_PW_CAN_MASK&&!usersPw.eye}
+function usersPwEyeHTML(){return USERS_PW_CAN_MASK?`<button type="button" class="uf-pw-eye" onclick="usersPwEye()" aria-pressed="${usersPw.eye?'true':'false'}" style="${posBtn('#3f3f46')};padding:6px 10px;flex:0 0 auto">${usersPw.eye?'🙈 Hide':'👁 Show'}</button>`:''}
+function usersPwEye(){usersPw.eye=!usersPw.eye;   // in place, no redraw: what was typed stays in the box
+  document.querySelectorAll('.uf-pw').forEach(i=>i.style.setProperty('-webkit-text-security',usersPw.eye?'none':'disc'));
+  document.querySelectorAll('.uf-pw-eye').forEach(b=>{b.textContent=usersPw.eye?'🙈 Hide':'👁 Show';b.setAttribute('aria-pressed',usersPw.eye?'true':'false')})}
 function usersTabChoices(){const SP=wtUserTabSpecial(),sp=Object.keys(SP).map(id=>({id:String(id),label:SP[id][0]+' '+SP[id][1]}));
   const pn=(cfg.panels||[]).map(p=>({id:String(p.id),label:(p.emoji?p.emoji+' ':'')+(p.name||'Panel')}));
   // 📧 Reservations is the host stands' mailbox tab (panel 3, HOST_RES_PANEL: the Reservations inbox, read through the
@@ -20772,7 +20798,7 @@ function usersFormHTML(u){
   return `<div id="uf-${esc(id)}" style="${posCardCss};margin:10px 0;border:1px solid var(--accent)">
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
       <label style="font-size:12px;color:var(--text-dim)">Name<input class="uf-name" value="${esc(dr?dr.name:u?u.name:'')}" maxlength="40" style="${posInput};width:100%;margin-top:4px"></label>
-      <label style="font-size:12px;color:var(--text-dim)">${u?'New password (blank = keep)':'Password (10+ characters)'}<input class="uf-pw" type="text" value="${esc(dr?dr.password:'')}" autocomplete="off" autocapitalize="off" spellcheck="false" style="${posInput};width:100%;margin-top:4px"></label>
+      <label style="font-size:12px;color:var(--text-dim)">${u?'New password (blank = keep)':'Password (10+ characters)'}<span style="display:flex;gap:6px;margin-top:4px"><input class="uf-pw" type="text" value="${esc(dr?dr.password:'')}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="${posInput};width:100%;min-width:0;flex:1${usersPwMask()?';-webkit-text-security:disc':''}">${usersPwEyeHTML()}</span></label>
     </div>
     <div style="margin-top:12px;font-weight:800;font-size:13px">What they can do <span style="font-weight:600;color:#22c55e;font-size:11px">✓ checked by the server</span></div>
     ${self?'<div style="font-size:12px;color:var(--text-muted);margin:4px 0">You can’t change your own powers — sign in with the owner password to do that.</div>':''}
@@ -20794,7 +20820,7 @@ function usersHTML(){
   const rows=(L||[]).map(u=>usersS.edit===u.id?usersFormHTML(u):`<div style="${posCardCss};margin:8px 0;display:flex;gap:12px;align-items:flex-start;${u.disabled?'opacity:.55':''}">
       <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:15px">${esc(u.name)} ${u.disabled?chip('OFF','#7f1d1d'):''}</div>
         <div style="margin-top:4px">${u.perms.length?u.perms.map(p=>chip(pl[p]||p,p==='owner'?'#92400e':'')).join(''):'<span style="color:var(--text-muted);font-size:12px">no powers</span>'}</div>
-        <div style="margin-top:2px;color:var(--text-muted);font-size:12px">${u.perms.includes('owner')?'Every tab':(u.tabs.length?u.tabs.map(t=>esc(tl[t]||t)).join(' · '):'Dashboard only')}</div></div>
+        <div style="margin-top:2px;color:var(--text-muted);font-size:12px">${u.perms.includes('owner')?'Every tab':(u.tabs.length?u.tabs.map(t=>esc(tl[t]||t)).join(' · '):'Dashboard only')}</div>${usersPwLine(u)}</div>
       <button onclick="usersS.edit='${esc(u.id)}';usersS.adding=false;usersS.msg='';usersS.draft=null;usersRedraw()" style="${posBtn('#3f3f46')};padding:7px 12px">Edit</button></div>`).join('');
   return `<div style="max-width:860px">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="font-size:16px">Users</b>
@@ -20824,7 +20850,12 @@ async function usersSave(id){
   if(id==='new'&&v.password.length<10){usersS.msg='The password needs at least 10 characters.';return usersRedraw()}
   if(id!=='new'&&v.password&&v.password.length<10){usersS.msg='A new password needs at least 10 characters (or leave it blank).';return usersRedraw()}
   const body={name:v.name,tabs:v.tabs};if(!v.permsLocked)body.perms=v.perms;if(v.password)body.password=v.password;
+  // A new password takes the old one off this card first. The typed one shows only when the server says it saved
+  // (pw_set), for the same person, and only if he is still on this screen (the epoch moves when he leaves).
+  if(v.password)usersPw.shown.delete(id);
+  const ep=usersPw.epoch;
   try{const d=await usersPost(id==='new'?'/users':'/users/'+encodeURIComponent(id),body);
+    if(v.password&&d.pw_set===true&&ep===usersPw.epoch&&d.user&&typeof d.user.id==='string'&&(id==='new'||d.user.id===id))usersPw.shown.set(d.user.id,v.password);
     usersS.msg='✓ '+(id==='new'?'Added '+d.user.name+' — they can sign in now.':'Saved'+(d.signedOut?' — '+d.user.name+' is signed out and must sign in again.':'.'));
     usersS.edit=null;usersS.adding=false;usersS.draft=null;await usersLoad();
   }catch(e){usersS.msg=e.message;usersRedraw()}}
