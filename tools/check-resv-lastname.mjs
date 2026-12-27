@@ -17,7 +17,7 @@ class DOMParser {
     return { querySelectorAll: () => tds, body: { textContent: text(html.replace(/<br\s*\/?>/gi, '\n')) } };
   }
 }
-const T = new Function('DOMParser', grab(src, 'transformReservationEmail') + '\nreturn transformReservationEmail;')(DOMParser);
+const T = new Function('DOMParser', grab(src, 'resvRunOnSplit') + grab(src, 'resvDecode') + grab(src, 'resvFallbackFields') + grab(src, 'transformReservationEmail') + '\nreturn transformReservationEmail;')(DOMParser);
 const row = (l, v) => `<tr><td style="padding:4px 12px 4px 0;font-weight:bold">${l}</td><td style="padding:4px 0">${v}</td></tr>`;
 const OURS = '<table>' + row('Last Name:', 'Quillfeather') + row('Email:', 'guest@example.com') + row('Phone:', '(630) 555-0100')
   + row('Reservation Date:', '12/31/2026') + row('Time:', '7:30') + row('Guest Count:', '4') + row('Preferred Seating:', 'Dining Room , Patio') + '</table>';

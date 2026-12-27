@@ -19,7 +19,7 @@ class DOMParser {
     return { querySelectorAll: () => tds, body: { textContent: text(html.replace(/<br\s*\/?>/gi, '\n')) } };
   }
 }
-const api = new Function('DOMParser', grab(src, 'parseReservationFields') + grab(src, 'resReplyPrefill') + '\nreturn { resReplyPrefill };')(DOMParser);
+const api = new Function('DOMParser', grab(src, 'resvRunOnSplit') + grab(src, 'resvDecode') + grab(src, 'resvFallbackFields') + grab(src, 'parseReservationFields') + grab(src, 'resReplyPrefill') + '\nreturn { resReplyPrefill };')(DOMParser);
 
 const TABLE = '<table><tr><td>First Name:</td><td>Jen</td></tr><tr><td>Last Name:</td><td>Dosch</td></tr><tr><td>Reservation Date:</td><td>Saturday, December 19</td></tr><tr><td>Time:</td><td>6:30 PM</td></tr><tr><td>Guests:</td><td>4</td></tr></table>';
 ok('⛔ the website form\'s table → "All set for Saturday, December 19 at 6:30 PM, Thank You!"', api.resReplyPrefill(TABLE) === 'All set for Saturday, December 19 at 6:30 PM, Thank You!', api.resReplyPrefill(TABLE));
@@ -30,5 +30,12 @@ ok('nothing readable → "All set, Thank You!"', api.resReplyPrefill('hello ther
 const comp = grab(src, 'renderCompose');
 ok('⛔ the reply box uses it for "Reservation Confirmation" replies (not "Confirmed." any more)', /const prefill=\(isReply&&isReservation\)\?resReplyPrefill\(e\.body\|\|''\):'';/.test(comp) && !/'Confirmed\.'/.test(comp));
 ok('…only on a reply to a reservation email (forwards and other mail stay blank)', /const isReservation=\(e\.subject\|\|''\)\.toLowerCase\(\)\.includes\('reservation confirmation'\);/.test(comp));
-ok('the field reader is the Control Tower\'s, word for word', grab(src, 'parseReservationFields') === grab(ct, 'parseReservationFields'));
+// 12/26: its "Label: value" fallback now keeps fields that run together apart (resvFallbackFields, check-resv-runon.mjs);
+// everything else in the reader is still the Control Tower's, word for word.
+{
+  const wt = grab(src, 'parseReservationFields'), old = grab(ct, 'parseReservationFields');
+  const WT_FALLBACK = "  if(Object.keys(fields).length<2)resvFallbackFields(htmlBody,fields);   // fields that run together kept apart\n";
+  const ctFallback = (old.match(/  if\(Object\.keys\(fields\)\.length<2\)\{[\s\S]*?\n  \}\n/) || [''])[0];
+  ok('the field reader is the Control Tower\'s, word for word — but for its fallback, which keeps run-together fields apart (12/26)', !!ctFallback && wt.includes(WT_FALLBACK) && wt.replace(WT_FALLBACK, ctFallback) === old);
+}
 console.log(bad ? `\n${bad} FAILED` : '\nall ok'); process.exit(bad ? 1 : 0);

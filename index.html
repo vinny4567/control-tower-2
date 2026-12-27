@@ -1487,6 +1487,34 @@ function decodeB64(s){try{return atob((s||'').replace(/-/g,'+').replace(/_/g,'/'
 function extractBody(msg){const h=findPart(msg.payload,'text/html');if(h)return decodeB64(h.body.data);const t=findPart(msg.payload,'text/plain');if(t){const text=decodeB64(t.body.data);return '<pre style="white-space:pre-wrap;font-family:-apple-system,sans-serif;font-size:14px;color:#222;padding:18px;margin:0">'+text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</pre>'}return '<div style="padding:24px;color:#c4cdda;font-family:-apple-system,sans-serif">(no content)</div>'}
 // Reservation Confirmation emails come in with a label/value table. Strip the labels and
 // render just the values in a big clean card so you can read it at a glance.
+// ⛔ RESERVATION EMAILS WHOSE FIELDS RUN TOGETHER — the same rules as the order server's reservations-feed.js parseFields and
+// resv-mail.js customerEmail (keep them alike). A field label run straight on from the value before it starts a new field
+// ("…12/31/2026Time:8:00", "…@x.comPhone:"). 12/26: an email laid out with its labels in <strong> and no line between fields
+// read as ONE field — the whole booking in the date ("All set for 12/31/2026Time:8:00Guest Count:2…") — and the host stand's
+// reply went to "…comPhone" and bounced. Title Case, as forms write labels, and only straight after a non-space, so
+// "Last Name:", "Party Size:" and "update:" are not cut.
+function resvRunOnSplit(s,sep){return String(s).replace(/(\S)(?=(?:First Name|Last Name|Full Name|Name|E-?mail(?: Address)?|Phone(?: Number)?|Cell|Mobile|Telephone|Tel|Reservation Date|Date|Time|Guest Count|Number of Guests|Guests|Party Size|Party|Preferred Seating|Seating|Notes|Comments|Special Requests|Requests|Message|Additional Info|Additional Notes|Anything Else)\s{0,5}:)/g,'$1'+sep)}
+// Entities only (a '<' left in the text is escaped first, so no tag is made): &amp; &rsquo; &#39; …
+function resvDecode(s){try{const d=new DOMParser().parseFromString('<!doctype html><body>'+String(s).replace(/</g,'&lt;'),'text/html');return d.body?d.body.textContent:String(s)}catch(e){return String(s)}}
+// "Label: value" text: lines at <br> and block ends; within a line a field also starts at a tag before a label and where a
+// label runs on; the pieces after a label, up to the next one, are its value. Text before a line's first label is no field,
+// and a label with no value is not there (so it hides no other).
+function resvFallbackFields(htmlBody,fields){
+  for(const line of String(htmlBody||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|div|tr|li|h\d)>/gi,'\n').split(/\n+/)){
+    let key=null;
+    for(const piece of resvRunOnSplit(resvDecode(line.replace(/<[^<>]*>/g,'\u0001')),'\u0001').split('\u0001')){
+      const p=piece.replace(/\s+/g,' ').trim();
+      if(!p)continue;
+      const m=p.match(/^([a-zA-Z][^:]{1,80}):\s*(.*)$/);
+      if(m){key=m[1].trim().toLowerCase().replace(/\s+/g,' ');fields[key]=m[2]}
+      else if(key)fields[key]=fields[key]?fields[key]+' '+p:p;
+    }
+  }
+  for(const k of Object.keys(fields))if(!fields[k])delete fields[k];
+}
+// A capitalized word still run on past a domain's last label is cut off: com, Com and COM end an address, "comPhone" does
+// not. "coM" is left as typed.
+function resvTrimRunOn(a){const dot=a.lastIndexOf('.'),end=a.slice(dot+1);const m=end.match(/^(?:[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+)(?=[A-Z][a-z]{2})/);return m&&m[0].length>=2?a.slice(0,dot+1)+m[0]:a}
 function transformReservationEmail(htmlBody, subject){
   if(!htmlBody)return htmlBody;
   if(!subject||!subject.toLowerCase().includes('reservation confirmation'))return htmlBody;
@@ -1502,17 +1530,8 @@ function transformReservationEmail(htmlBody, subject){
     const value=tds[i+1].textContent.trim();
     if(label&&value)fields[label]=value;
   }
-  // Fallback: parse plain-text "Label: Value" lines
-  if(Object.keys(fields).length<2){
-    const lines=(doc.body?doc.body.textContent:'').split(/\n+/);
-    lines.forEach(line=>{
-      const m=line.match(/^([a-zA-Z][^:]{1,80}):\s*(.+)$/);
-      if(m){
-        const label=m[1].trim().toLowerCase().replace(/\s+/g,' ');
-        fields[label]=m[2].trim();
-      }
-    });
-  }
+  // Fallback: plain-text "Label: Value" lines, fields that run together kept apart (resvFallbackFields)
+  if(Object.keys(fields).length<2)resvFallbackFields(htmlBody,fields);
   const get=(...keys)=>{for(const k of keys){for(const fk of Object.keys(fields)){if(fk.includes(k))return fields[fk]}}return ''};
   const firstName=get('first name');
   const lastName=get('last name');
@@ -1573,7 +1592,8 @@ function renderSentBody(body){
 function extractCustomerEmail(body,senderEmail){
   if(!body)return null;
   // Strip HTML to plain text for parsing
-  const text=body.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+  // …and a field label run straight on is cut off, so it is not read as the end of the address (resvRunOnSplit)
+  const text=resvRunOnSplit(body.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>'),' ');
   const senderAddr=(senderEmail.match(/<([^>]+)>/)?.[1]||senderEmail).toLowerCase().trim();
   // Look for labeled email fields (Email:, Customer Email:, Reply-To:, From:)
   const labeled=[
@@ -1581,10 +1601,10 @@ function extractCustomerEmail(body,senderEmail){
     /\bemail\s*[:\-]\s*([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/i,
     /\breply[\s\-]?to\s*[:\-]?\s*([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/i,
   ];
-  for(const re of labeled){const m=text.match(re);if(m&&m[1]&&m[1].toLowerCase()!==senderAddr)return m[1]}
+  for(const re of labeled){const m=text.match(re);if(m&&m[1]){const a=resvTrimRunOn(m[1]);if(a.toLowerCase()!==senderAddr)return a}}
   // Fallback: first email in body that isn't the sender or angelisreservations system addresses
   const all=text.match(/[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g)||[];
-  for(const addr of all){const a=addr.toLowerCase();if(a!==senderAddr&&!a.includes('noreply')&&!a.includes('no-reply')&&!a.includes('angelisreservations')&&!a.includes('angeliscatering'))return addr}
+  for(const found of all){const addr=resvTrimRunOn(found),a=addr.toLowerCase();if(a!==senderAddr&&!a.includes('noreply')&&!a.includes('no-reply')&&!a.includes('angelisreservations')&&!a.includes('angeliscatering'))return addr}
   return null;
 }
 async function loadGmailTab(){
@@ -1822,16 +1842,7 @@ function parseReservationFields(htmlBody){
     const value=tds[i+1].textContent.trim();
     if(label&&value)fields[label]=value;
   }
-  if(Object.keys(fields).length<2){
-    const lines=(doc.body?doc.body.textContent:'').split(/\n+/);
-    lines.forEach(line=>{
-      const m=line.match(/^([a-zA-Z][^:]{1,80}):\s*(.+)$/);
-      if(m){
-        const label=m[1].trim().toLowerCase().replace(/\s+/g,' ');
-        fields[label]=m[2].trim();
-      }
-    });
-  }
+  if(Object.keys(fields).length<2)resvFallbackFields(htmlBody,fields);   // fields that run together kept apart
   const get=(...keys)=>{for(const k of keys){for(const fk of Object.keys(fields)){if(fk.includes(k))return fields[fk]}}return ''};
   const firstName=get('first name'),lastName=get('last name');
   return {

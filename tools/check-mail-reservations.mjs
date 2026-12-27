@@ -15,7 +15,7 @@ const block = (start, end) => { const i = src.indexOf(start); const j = src.inde
 // ── reply address ──
 let replyTo;
 try {
-  replyTo = new Function('mailx', `${line('const MAIL_OWN_ADDR=')}\n${grab('extractCustomerEmail')}\n${grab('mailIsOwnAddr')}\n${grab('mailReplyDefaultTo')}\nreturn mailReplyDefaultTo;`)(
+  replyTo = new Function('mailx', `${line('const MAIL_OWN_ADDR=')}\n${grab('resvRunOnSplit')}\n${grab('resvTrimRunOn')}\n${grab('extractCustomerEmail')}\n${grab('mailIsOwnAddr')}\n${grab('mailReplyDefaultTo')}\nreturn mailReplyDefaultTo;`)(
     { accts: [{ email: 'angeliscatering1478@gmail.com' }, { email: 'angelisreservations1478@gmail.com' }, { email: 'inbox@example.net' }] });
 } catch (e) { replyTo = () => 'threw: ' + e.message; }
 const R = (m) => { try { return replyTo(m); } catch (e) { return 'threw: ' + e.message; } };
