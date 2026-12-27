@@ -1583,7 +1583,7 @@ function renderSentBody(body){
       doc.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));
       doc.querySelectorAll('p,div,pre,li,tr,h1,h2,h3').forEach(el=>el.append('\n'));
       body=(doc.body?doc.body.textContent:'')||'';
-    }catch(e){ body=body.replace(/<[^>]+>/g,''); }
+    }catch(e){ body=body.replace(/<[^<>]*>/g,''); }
   }
   body=body
     .replace(/\n*\s*-{2,}\s*(Original|Forwarded) message[\s\S]*/i,'')   // our app's quote separator + everything after
@@ -1595,20 +1595,21 @@ function renderSentBody(body){
 }
 function extractCustomerEmail(body,senderEmail){
   if(!body)return null;
-  // Strip HTML to plain text for parsing
+  // Strip HTML to plain text for parsing, with a tag pattern that stops at '<' and addresses bounded as resv-mail.js's ADDR
+  // is: unbounded, a crafted 200 KB email froze this page for about a minute (12/26, tools/check-wt-resv-redos.mjs)
   // …and a field label run straight on is cut off, so it is not read as the end of the address (resvRunOnSplit); <wbr>
   // only marks where a long word may wrap, so it is no break ("pat@exam<wbr>ple.com" is one address)
-  const text=resvRunOnSplit(body.replace(/<wbr\s*\/?>/gi,'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>'),' ');
+  const text=resvRunOnSplit(body.replace(/<wbr\s*\/?>/gi,'').replace(/<[^<>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>'),' ');
   const senderAddr=(senderEmail.match(/<([^>]+)>/)?.[1]||senderEmail).toLowerCase().trim();
   // Look for labeled email fields (Email:, Customer Email:, Reply-To:, From:)
   const labeled=[
-    /\bcustomer\s*e?mail\s*[:\-]?\s*([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/i,
-    /\bemail\s*[:\-]\s*([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/i,
-    /\breply[\s\-]?to\s*[:\-]?\s*([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/i,
+    /\bcustomer\s{0,5}e?mail\s{0,5}[:\-]?\s{0,5}([a-zA-Z0-9._%+\-]{1,64}@[a-zA-Z0-9.\-]{1,255}\.[a-zA-Z]{2,24})/i,
+    /\bemail\s{0,5}[:\-]\s{0,5}([a-zA-Z0-9._%+\-]{1,64}@[a-zA-Z0-9.\-]{1,255}\.[a-zA-Z]{2,24})/i,
+    /\breply[\s\-]?to\s{0,5}[:\-]?\s{0,5}([a-zA-Z0-9._%+\-]{1,64}@[a-zA-Z0-9.\-]{1,255}\.[a-zA-Z]{2,24})/i,
   ];
   for(const re of labeled){const m=text.match(re);if(m&&m[1]){const a=resvTrimRunOn(m[1]);if(a.toLowerCase()!==senderAddr)return a}}
   // Fallback: first email in body that isn't the sender or angelisreservations system addresses
-  const all=text.match(/[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g)||[];
+  const all=text.match(/[a-zA-Z0-9._%+\-]{1,64}@[a-zA-Z0-9.\-]{1,255}\.[a-zA-Z]{2,24}/g)||[];
   for(const found of all){const addr=resvTrimRunOn(found),a=addr.toLowerCase();if(a!==senderAddr&&!a.includes('noreply')&&!a.includes('no-reply')&&!a.includes('angelisreservations')&&!a.includes('angeliscatering'))return addr}
   return null;
 }
@@ -1706,7 +1707,7 @@ async function sendCompose(){
   const subject=isReply?'Re: '+baseSubject:'Fwd: '+baseSubject;
   const from=gmailUserEmail;
   if(!from){gmailTab.sendStatus={text:'Loading your email address — try again in a sec',kind:'error'};if(activeTab===3)renderViewport();fetchGmailProfile();return}
-  const quotedBody=isReply?`\n\n--- Original message from ${e.from} on ${e.date} ---\n${e.body.replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').substring(0,2000)}`:`\n\n--- Forwarded message from ${e.from} on ${e.date} ---\nSubject: ${e.subject}\nTo: ${e.to}\n\n${e.body.replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').substring(0,2000)}`;
+  const quotedBody=isReply?`\n\n--- Original message from ${e.from} on ${e.date} ---\n${e.body.replace(/<[^<>]*>/g,'').replace(/&nbsp;/g,' ').substring(0,2000)}`:`\n\n--- Forwarded message from ${e.from} on ${e.date} ---\nSubject: ${e.subject}\nTo: ${e.to}\n\n${e.body.replace(/<[^<>]*>/g,'').replace(/&nbsp;/g,' ').substring(0,2000)}`;
   const headers=[`From: ${from}`,`To: ${to}`,`Subject: ${subject}`,'Content-Type: text/plain; charset=UTF-8','MIME-Version: 1.0'];
   if(isReply&&e.messageIdHeader){headers.push(`In-Reply-To: ${e.messageIdHeader}`);headers.push(`References: ${e.messageIdHeader}`)}
   const mime=headers.join('\r\n')+'\r\n\r\n'+body+quotedBody;
@@ -2941,7 +2942,7 @@ function mailIsOwnAddr(a){
 function mailReplyDefaultTo(m){
   const from=String(m.fromAddr||m.from||'').trim();
   if(!mailIsOwnAddr(from))return from;
-  const subj=String(m.subject||'').match(/([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})\s*$/);
+  const subj=String(m.subject||'').match(/([a-zA-Z0-9._%+\-]{1,64}@[a-zA-Z0-9.\-]{1,255}\.[a-zA-Z]{2,24})\s*$/);
   if(subj&&!mailIsOwnAddr(subj[1]))return subj[1];
   const body=extractCustomerEmail(String(m.html||m.text||''),from);
   if(body&&!mailIsOwnAddr(body))return body;
