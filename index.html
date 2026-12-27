@@ -1497,20 +1497,24 @@ function resvRunOnSplit(s,sep){return String(s).replace(/(\S)(?=(?:First Name|La
 // Entities only (a '<' left in the text is escaped first, so no tag is made): &amp; &rsquo; &#39; …
 function resvDecode(s){try{const d=new DOMParser().parseFromString('<!doctype html><body>'+String(s).replace(/</g,'&lt;'),'text/html');return d.body?d.body.textContent:String(s)}catch(e){return String(s)}}
 // "Label: value" text: lines at <br> and block ends; within a line a field also starts at a tag before a label and where a
-// label runs on; the pieces after a label, up to the next one, are its value. Text before a line's first label is no field,
-// and a label with no value is not there (so it hides no other).
+// label runs on; the text after a label, up to the next one, is its value, spaced as it was sent (<wbr> is no break). Text
+// before a line's first label is no field, and a label with no value is not there (so it hides no other). The first label
+// of a line sets its field (a later line wins); a label later in a line whose field already has a value is part of the
+// text before it ("Notes: Anniversary!Time: flexible" keeps Time 8:00). The server's parseFields reads the same way.
 function resvFallbackFields(htmlBody,fields){
+  const own=k=>Object.prototype.hasOwnProperty.call(fields,k);
   for(const line of String(htmlBody||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|div|tr|li|h\d)>/gi,'\n').split(/\n+/)){
-    let key=null;
-    for(const piece of resvRunOnSplit(resvDecode(line.replace(/<[^<>]*>/g,'\u0001')),'\u0001').split('\u0001')){
-      const p=piece.replace(/\s+/g,' ').trim();
-      if(!p)continue;
-      const m=p.match(/^([a-zA-Z][^:]{1,80}):\s*(.*)$/);
-      if(m){key=m[1].trim().toLowerCase().replace(/\s+/g,' ');fields[key]=m[2]}
-      else if(key)fields[key]=fields[key]?fields[key]+' '+p:p;
+    let cur=null,first=true;
+    const commit=()=>{const v=cur.val.replace(/\s+/g,' ').trim();if(v)fields[cur.key]=v};
+    for(const piece of resvRunOnSplit(resvDecode(line.replace(/<wbr\s*\/?>/gi,'').replace(/<[^<>]*>/g,'\u0001')),'\u0001').split('\u0001')){
+      const m=/^\s*([a-zA-Z][^:]{1,80}):([\s\S]*)$/.exec(piece);
+      const key=m&&m[1].trim().toLowerCase().replace(/\s+/g,' ');
+      if(m&&(first||!(own(key)||(cur&&cur.key===key&&cur.has)))){if(cur)commit();cur={key,val:m[2],has:/\S/.test(m[2])}}
+      else if(cur){cur.val+=piece;cur.has=cur.has||/\S/.test(piece)}
+      if(/\S/.test(piece))first=false;
     }
+    if(cur)commit();
   }
-  for(const k of Object.keys(fields))if(!fields[k])delete fields[k];
 }
 // A capitalized word still run on past a domain's last label is cut off: com, Com and COM end an address, "comPhone" does
 // not. "coM" is left as typed.
@@ -1592,8 +1596,9 @@ function renderSentBody(body){
 function extractCustomerEmail(body,senderEmail){
   if(!body)return null;
   // Strip HTML to plain text for parsing
-  // …and a field label run straight on is cut off, so it is not read as the end of the address (resvRunOnSplit)
-  const text=resvRunOnSplit(body.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>'),' ');
+  // …and a field label run straight on is cut off, so it is not read as the end of the address (resvRunOnSplit); <wbr>
+  // only marks where a long word may wrap, so it is no break ("pat@exam<wbr>ple.com" is one address)
+  const text=resvRunOnSplit(body.replace(/<wbr\s*\/?>/gi,'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>'),' ');
   const senderAddr=(senderEmail.match(/<([^>]+)>/)?.[1]||senderEmail).toLowerCase().trim();
   // Look for labeled email fields (Email:, Customer Email:, Reply-To:, From:)
   const labeled=[

@@ -13,8 +13,8 @@ const grab = (s, name) => { const i = s.indexOf('function ' + name + '('); if (i
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", rsquo: '\u2019', nbsp: ' ' };
 class DOMParser {
   parseFromString(html) {
-    const text = (h) => h.replace(/<[^>]+>/g, '').replace(/&(#39|[a-z]+);/g, (m, e) => (ENT[e] !== undefined ? ENT[e] : m));
-    const tds = [...html.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => ({ textContent: text(m[1]) }));
+    const text = (h) => h.replace(/<[^<>]*>/g, '').replace(/&(#39|[a-z]+);/g, (m, e) => (ENT[e] !== undefined ? ENT[e] : m));
+    const tds = [...html.matchAll(/<td\b[^<>]*>((?:(?!<td\b)[\s\S])*?)<\/td>/gi)].map((m) => ({ textContent: text(m[1]) }));
     return { querySelectorAll: () => tds, body: { textContent: text(html.replace(/<br\s*\/?>/gi, '\n')) } };
   }
 }
@@ -56,8 +56,49 @@ const nt = W.parseReservationFields('<p>Thanks for booking!</p><p>A note: <b>Fir
 ok('a label after a tag starts its own field even behind other text with a colon ("A note: <b>First Name:</b>…")', nt.fullName === 'Robin Madeup' && nt.date === '12/31/2026', nt);
 const u = W.parseReservationFields('<p><b>Name:</b>Sam Madeup<b>Reservation Date:</b>12/31/2026<b>Occasion:</b>Birthday</p>');
 ok('a tag before a label the list does not know ("Occasion:") ends the field before it too', u.date === '12/31/2026' && u.fullName === 'Sam Madeup', u);
+// Jarvis's review 12/26: three ways the run-on reading misread what the old reader read right (the server reads alike)
+const wb = W.parseReservationFields('<p><b>Name:</b>Sam Madeup<b>Email:</b>pat@exam<wbr>ple.com<b>Reservation Date:</b>12/31/2026<b>Ti<wbr>me:</b>8:00<b>Guest Co<wbr/>unt:</b>2</p>');
+ok('<wbr> is no break: a label or an address with one inside reads whole', wb.time === '8:00' && wb.guests === '2' && wb.email === 'pat@example.com' && wb.date === '12/31/2026', wb);
+const ew = [W.extractCustomerEmail('<p><b>Email:</b>pat@exam<wbr>ple.com<b>Phone:</b>630-555-0100</p>', FROM), W.extractCustomerEmail('<p>Email: robin@made<wbr/>up.example.com</p>', FROM), W.extractCustomerEmail('<p>Email: robin@made<wbr />up.example.com</p>', FROM)];
+ok('…and so does the reply address (<wbr>, <wbr/>, <wbr />)', ew[0] === 'pat@example.com' && ew[1] === 'robin@madeup.example.com' && ew[2] === 'robin@madeup.example.com', ew);
+const SD = '<p><b>Name:</b>Sam<b>Reservation Date:</b>12/31<span>/2026</span><b>Time:</b>8:00</p>', sd = W.parseReservationFields(SD);
+ok('a date split by an inline tag reads whole (12/31<span>/2026</span>), and the reply says it', sd.date === '12/31/2026' && sd.time === '8:00' && W.resReplyPrefill(SD) === 'All set for 12/31/2026 at 8:00, Thank You!', [sd, W.resReplyPrefill(SD)]);
+const sp = W.parseReservationFields('<p>Name: Sam</p><p>Time: <b>8:00</b> PM</p><p>Notes: <i>Window</i> seat &amp; <b>cake</b>!</p>');
+ok('text between tags is spaced as it was sent', sp.time === '8:00 PM' && sp.notes === 'Window seat & cake!', sp);
+const r1 = W.parseReservationFields('<p><b>Name:</b>Sam<b>Reservation Date:</b>12/31/2026<b>Time:</b>8:00<b>Notes:</b>Anniversary!Time: flexible</p>');
+ok('a label inside a later note does not replace its field (one line)', r1.time === '8:00' && r1.notes === 'Anniversary!Time: flexible', r1);
+const r2 = W.parseReservationFields('Name: Sam<br>Reservation Date: 12/31/2026<br>Time: 8:00<br>Notes: Anniversary!Time: flexible');
+ok('…nor in a line-per-field email, where the old reader kept 8:00', r2.time === '8:00' && r2.notes === 'Anniversary!Time: flexible', r2);
+const r3 = W.parseReservationFields('<div>First Name:RobinReservation Date:12/31/2026Time:8:00Notes:Anniversary!Time: flexible</div>');
+ok('…nor in text that runs together', r3.time === '8:00' && r3.date === '12/31/2026' && r3.notes === 'Anniversary!Time: flexible', r3);
+const r4 = W.parseReservationFields('<p><b>Time:</b>8:00<b>Notes:</b>Call first!Notes: thanks</p>');
+ok('…nor a note repeating its own label', r4.time === '8:00' && r4.notes === 'Call first!Notes: thanks', r4);
+const r5 = W.parseReservationFields('Date: Sat, Dec 26, 2026 at 5:21 PM<br>Name: Sam<br>Date: 12/31/2026<br>Time: 8:00');
+ok('a label starting a later line still wins, as before (a forwarded header\'s "Date:" above the form\'s)', r5.date === '12/31/2026' && r5.time === '8:00', r5);
+const r6 = W.parseReservationFields('<p><b>Name:</b>Sam<b>Time:</b><b>Reservation Date:</b>12/31/2026<b>Time:</b>8:00</p>');
+ok('a label with no value does not hold its field against a later one', r6.time === '8:00' && r6.date === '12/31/2026', r6);
+const r7 = W.parseReservationFields('Name: Sam<br>Notes: Window seat<br>Notes:<br>Time: 8:00');
+ok('an empty repeat of a label does not wipe its value, as before', r7.notes === 'Window seat' && r7.time === '8:00', r7);
+const r8 = W.parseReservationFields('Time: 8:00<br>Notes: Call first!Notes: thanks');
+ok('…nor when the note\'s own label repeats in text run on from it', r8.time === '8:00' && r8.notes === 'Call first!Notes: thanks', r8);
+const r9 = W.parseReservationFields('<p>Name: Sam</p><p>Notes: Window <b>seat</b> please</p>');
+ok('…the space after a label\'s first words is kept too', r9.notes === 'Window seat please', r9);
+const r10 = W.parseReservationFields('Name: Sam<br>\n   Time: 8:00');
+ok('a label after spaces at the start of a line is still a label, as before', r10.time === '8:00' && r10.fullName === 'Sam', r10);
 const ent = W.parseReservationFields('Name: Sam Madeup<br>Date: 12/31/2026<br>Message: We&rsquo;re 2 &amp; a baby, 2 < 3');
 ok('entities decode as before (&rsquo; &amp;), and a lone "<" stays text', ent.notes === 'We\u2019re 2 & a baby, 2 < 3', ent.notes);
 const ours = '<table><tr><td>Last Name:</td><td>Madeup</td></tr><tr><td>Email:</td><td>robin.madeup@example.com</td></tr><tr><td>Reservation Date:</td><td>12/31/2026</td></tr><tr><td>Time:</td><td>8:00</td></tr></table>';
 ok('our own form\'s table and plain lines read as before', W.resReplyPrefill(ours) === 'All set for 12/31/2026 at 8:00, Thank You!' && W.resReplyPrefill('Name: Bob<br>Date: 12/20/2026<br>Time: 7:00 PM') === 'All set for 12/20/2026 at 7:00 PM, Thank You!' && W.extractCustomerEmail(ours, FROM) === 'robin.madeup@example.com');
+// ⛔ A crafted email must not stall the host iPad: the server's guard (check-reservations-feed), on this reader. (The stand-in
+// parser above uses linear patterns too, so the time measured is the page's own.)
+{
+  let worst = 0, worstName = '';
+  for (const [name, s] of Object.entries({ 'unclosed <a x': '<a x'.repeat(75000), 'open tds': '<td>x'.repeat(60000),
+    'repeated run-on label': 'Time:x'.repeat(50000), 'repeated tag label': '<b>Time:</b>x'.repeat(23000),
+    'a note, then its label again and again': 'Notes:hi' + '!Notes: x'.repeat(33000), 'wbr storm': 'a<wbr>'.repeat(50000) })) {
+    const t = Date.now(); W.parseReservationFields(s); const d = Date.now() - t;
+    if (d > worst) { worst = d; worstName = name; }
+  }
+  ok('⛔ the reader on 300 KB of crafted HTML: under 1 s', worst < 1000, { worst, worstName });
+}
 console.log(bad ? `\n${bad} FAILED` : '\nall ok'); process.exit(bad ? 1 : 0);
