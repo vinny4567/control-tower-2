@@ -218,6 +218,20 @@ const kept = W.box().value === PW;
 W.F.go('dashboard'); W.F.go('pos', 'users');
 ok('a password typed into a save that failed is cleared from the box once he leaves the screen', kept && W.forms() === 1 && W.box().value === '' && !W.html.includes(PW), W.box() && W.box().value);
 
+// 👁 left pressed doesn't outlive the visit either (Jarvis's pin J8, 12/26): back to dots and "👁 Show"
+W = world();
+await W.F.usersLoad();
+W.edit('u_1'); W.box().value = PW;
+W.F.run(W.eye().attrs.onclick);
+const pressed = W.eye().textContent === '🙈 Hide' && W.box().styleProps['-webkit-text-security'] === 'none';
+W.F.go('pos', 'users');
+ok('(setup) 👁 pressed: a redraw while he stays on the screen keeps it as he left it (plain box, 🙈 Hide)',
+  pressed && W.forms() === 1 && !/-webkit-text-security/.test(W.box().attrs.style) && W.eye().textContent === '🙈 Hide' && W.eye().attrs['aria-pressed'] === 'true', W.box() && W.box().attrs.style);
+W.F.go('dashboard'); W.F.go('pos', 'users');
+ok('⭐ 👁 left pressed when he leaves: coming back, the box is dots again and the button says 👁 Show (not pressed)',
+  W.forms() === 1 && /-webkit-text-security:disc/.test(W.box().attrs.style) && W.eye().textContent === '👁 Show' && W.eye().attrs['aria-pressed'] === 'false',
+  { style: W.box() && W.box().attrs.style, eye: W.eye() && W.eye().textContent });
+
 // ── the page going away (reload, sign-out, closing the tab) ──────────────────────────────────────────────────────
 W = await shownWorld();
 W.edit('u_2'); W.box().value = PW2;
