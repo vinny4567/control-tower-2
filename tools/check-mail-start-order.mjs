@@ -29,6 +29,7 @@ const ctx = { confirms: [], sent: [] };
 new Function('ctx', `
   ${line(/const MAIL_SUB_LABELS=\[[\s\S]*?\]\];/)}
   ${line(/const MAIL_MONTHS=\[[^\]]+\];/)}
+  ${grab('mailNoTags')}${grab('mailTagRuns')}${grab('mailDropScriptStyle')}
   ${grab('mailIsSubmission')}${grab('mailPlain')}${grab('mailSubRowsFromHtml')}${grab('mailSubRowsFromText')}
   ${grab('mailCleanSub')}${grab('mailParseSubmission')}
   ${grab('mailBodyOnly')}${grab('mailFindDate')}${grab('mailParseFreeform')}${grab('mailOrderMsg')}

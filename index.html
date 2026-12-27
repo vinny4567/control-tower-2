@@ -1583,7 +1583,7 @@ function renderSentBody(body){
       doc.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));
       doc.querySelectorAll('p,div,pre,li,tr,h1,h2,h3').forEach(el=>el.append('\n'));
       body=(doc.body?doc.body.textContent:'')||'';
-    }catch(e){ body=body.replace(/<[^<>]*>/g,''); }
+    }catch(e){ body=mailNoTags(body); }
   }
   body=body
     .replace(/\n*\s*-{2,}\s*(Original|Forwarded) message[\s\S]*/i,'')   // our app's quote separator + everything after
@@ -1707,7 +1707,7 @@ async function sendCompose(){
   const subject=isReply?'Re: '+baseSubject:'Fwd: '+baseSubject;
   const from=gmailUserEmail;
   if(!from){gmailTab.sendStatus={text:'Loading your email address — try again in a sec',kind:'error'};if(activeTab===3)renderViewport();fetchGmailProfile();return}
-  const quotedBody=isReply?`\n\n--- Original message from ${e.from} on ${e.date} ---\n${e.body.replace(/<[^<>]*>/g,'').replace(/&nbsp;/g,' ').substring(0,2000)}`:`\n\n--- Forwarded message from ${e.from} on ${e.date} ---\nSubject: ${e.subject}\nTo: ${e.to}\n\n${e.body.replace(/<[^<>]*>/g,'').replace(/&nbsp;/g,' ').substring(0,2000)}`;
+  const quotedBody=isReply?`\n\n--- Original message from ${e.from} on ${e.date} ---\n${mailNoTags(e.body).replace(/&nbsp;/g,' ').substring(0,2000)}`:`\n\n--- Forwarded message from ${e.from} on ${e.date} ---\nSubject: ${e.subject}\nTo: ${e.to}\n\n${mailNoTags(e.body).replace(/&nbsp;/g,' ').substring(0,2000)}`;
   const headers=[`From: ${from}`,`To: ${to}`,`Subject: ${subject}`,'Content-Type: text/plain; charset=UTF-8','MIME-Version: 1.0'];
   if(isReply&&e.messageIdHeader){headers.push(`In-Reply-To: ${e.messageIdHeader}`);headers.push(`References: ${e.messageIdHeader}`)}
   const mime=headers.join('\r\n')+'\r\n\r\n'+body+quotedBody;
@@ -2307,7 +2307,9 @@ function jarvisFirstName(m){
   let first=(disp.split(/\s+/)[0]||'').replace(/[^A-Za-z'’-]/g,'');
   if(!first||first.length<2){
     // fall back to the sign-off ("Best regards,\nChris Barnes")
-    const sig=/(?:regards|thanks|thank you|sincerely|best)[,!]?\s*\n+\s*([A-Z][a-z]+)/i.exec(mailPlain(m)||'');
+    // the spaces and line breaks before the name read one way only: \s*\n+\s* could split them up every way there is,
+    // and a crafted email with thousands of blank lines took minutes (12/26, tools/check-wt-mail-redos.mjs)
+    const sig=/(?:regards|thanks|thank you|sincerely|best)[,!]?[^\S\n]*\n\s*([A-Z][a-z]+)/i.exec(mailPlain(m)||'');
     if(sig)first=sig[1];
   }
   if(!first)return '';
@@ -2711,6 +2713,22 @@ function mailLinksStale(th){const soon=Date.now()/1000+3600;return ((th&&th.mess
 // ── Start Order ───────────────────────────────────────────────────────
 // The catering form on the website emails a submission in a fixed shape. Read it
 // back out so a new ticket can start already filled in.
+// ⛔ A crafted email must not freeze the Email tab (12/26, tools/check-wt-mail-redos.mjs). Each of these gives exactly what
+// the open pattern beside it gave, on any email; it only stops looking where nothing more can match. No tag closes after
+// the last '>', and once an opening tag has no closing after it, no later one has. Looking again from every '<' took
+// seconds on 300 KB, and mailPlain runs whenever a thread is opened (the Start order button).
+function mailNoTags(s){const k=s.lastIndexOf('>');return s.slice(0,k+1).replace(/<[^>]+>/g,'')+s.slice(k+1)}   // s.replace(/<[^>]+>/g,'')
+function mailTagRuns(s,open,close){   // s.match(/<open>[\s\S]*?<close>/gi)||[]
+  const o=new RegExp(open,'gi'),c=new RegExp(close,'gi'),got=[];
+  for(let m;(m=o.exec(s));){c.lastIndex=o.lastIndex;if(!c.exec(s))break;got.push(s.slice(m.index,c.lastIndex));o.lastIndex=c.lastIndex}
+  return got}
+function mailDropScriptStyle(h){   // h.replace(/<(script|style)[\s\S]*?<\/\1>/gi,'')
+  const open=/<(script|style)/gi,shut={};let kept='',at=0;
+  for(let o;(o=open.exec(h));){const t=o[1].toLowerCase();if(shut[t])continue;
+    const c=new RegExp('<\\/'+t+'>','gi');c.lastIndex=open.lastIndex;
+    if(!c.exec(h)){shut[t]=1;continue}
+    kept+=h.slice(at,o.index);at=open.lastIndex=c.lastIndex}
+  return kept+h.slice(at)}
 function mailIsSubmission(m){
   if(!m)return false;
   const subj=String(m.subject||'');
@@ -2719,10 +2737,9 @@ function mailIsSubmission(m){
 function mailPlain(m){
   if(!m)return '';
   if(m.text&&m.text.trim())return m.text;
-  return String(m.html||'')
-    .replace(/<(script|style)[\s\S]*?<\/\1>/gi,'')
+  return mailNoTags(mailDropScriptStyle(String(m.html||''))
     .replace(/<\/(tr|div|p|h\d|li)>/gi,'\n').replace(/<br\s*\/?>/gi,'\n')
-    .replace(/<\/t[dh]>/gi,'\t').replace(/<[^>]+>/g,'')
+    .replace(/<\/t[dh]>/gi,'\t'))
     .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>')
     .replace(/&#39;|&rsquo;/g,'’').replace(/&quot;/g,'"')}
 // The website mails these as an HTML table AND a plain-text copy. The text copy is
@@ -2734,14 +2751,14 @@ const MAIL_SUB_LABELS=[['name',/^name$/i],['email',/^e-?mail$/i],['phone',/^(pho
   ['notes',/^additional food.*$|^requests$/i],['when',/^best time to call$/i]];
 function mailSubRowsFromHtml(html){
   const out={};
-  const rows=String(html||'').match(/<tr[\s\S]*?<\/tr>/gi)||[];
+  const rows=mailTagRuns(String(html||''),'<tr','<\\/tr>');
   rows.forEach(tr=>{
-    const cells=(tr.match(/<t[dh][\s\S]*?<\/t[dh]>/gi)||[]).map(c=>
-      c.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'')
+    const cells=mailTagRuns(tr,'<t[dh]','<\\/t[dh]>').map(c=>
+      c.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'')   // a cell ends in '>', so this one was never slow
        .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>')
        .replace(/&#39;|&rsquo;/g,'’').replace(/&quot;/g,'"').trim());
     if(cells.length<2)return;
-    const label=cells[0].replace(/\s*:\s*$/,'').replace(/\s+/g,' ').trim();
+    const label=cells[0].replace(/(?<!\s)\s*:\s*$/,'').replace(/\s+/g,' ').trim();   // (?<!\s): tried where spaces start, not inside them (12/26)
     const hit=MAIL_SUB_LABELS.find(([,re])=>re.test(label));
     if(hit&&!out[hit[0]])out[hit[0]]=cells.slice(1).join(' ').trim();
   });
@@ -2754,7 +2771,8 @@ function mailSubRowsFromText(t){
   const NEXT='(?:'+names.map(sp).join('|')+')\\s*:';
   const out={};
   const grab=(label,key)=>{
-    const re=new RegExp(sp(label)+'\\s*:\\s*([\\s\\S]*?)(?=\\s*'+NEXT+'|$)','i');
+    // the value is trimmed, so it can run up to the next label itself: \s* before NEXT was looked across from every spot
+    const re=new RegExp(sp(label)+'\\s*:\\s*([\\s\\S]*?)(?='+NEXT+'|$)','i');
     const mm=re.exec(t); if(mm&&!out[key])out[key]=mm[1].trim();
   };
   grab('Name','name');grab('Email','email');grab('Phone','phone');
@@ -2766,12 +2784,14 @@ function mailSubRowsFromText(t){
 // Whatever the layout did to them, each field ends up as just that field.
 function mailCleanSub(r){
   const one=(v)=>String(v||'').replace(/\s+/g,' ').trim();
-  const email=(one(r.email).match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)||[''])[0];
+  // ⛔ an address's name part is at most 64 characters (RFC 5321; resv-mail.js's ADDR too), and trailing junk is cut from
+  // where it starts: open-ended, both made a crafted email quadratic (12/26, tools/check-wt-mail-redos.mjs)
+  const email=(one(r.email).match(/[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+/)||[''])[0];
   const phone=(one(r.phone).match(/\+?\d?\s*\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/)||[''])[0].trim();
   // a name is a name — cut it at whatever label ran into it
   let name=one(r.name).split(/\b(?:e-?mail|phone|date of event|checkbox list|requests|best time)\b\s*:/i)[0];
-  name=name.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g,'').replace(/\+?\d?\s*\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g,'')
-           .replace(/\s{2,}/g,' ').replace(/[\s,;:-]+$/,'').trim().slice(0,60);
+  name=name.replace(/[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+/g,'').replace(/\+?\d?\s*\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g,'')
+           .replace(/\s{2,}/g,' ').replace(/(?<![\s,;:-])[\s,;:-]+$/,'').trim().slice(0,60);
   const dtxt=one(r.date);
   const dm=dtxt.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
   let date='';
@@ -2806,8 +2826,10 @@ function mailParseSubmission(m){
 const MAIL_MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 function mailBodyOnly(t){
   // the customer's own words: cut the quoted thread ("On … wrote:" / "-----Original Message")
-  const cut=String(t||'').split(/\n\s*(?:On\s[^\n]{0,200}?wrote:|-{2,}\s*Original Message|From:\s[^\n]*\n\s*Sent:)/i)[0];
-  return cut.replace(/\r/g,'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+  // cut at the LAST line break before the marker: the blank lines between go with the trim, and \n\s* looked across
+  // all of them again from every line break (12/26)
+  const cut=String(t||'').split(/\n[^\S\n]*(?:On\s[^\n]{0,200}?wrote:|-{2,}\s*Original Message|From:\s[^\n]*\n\s*Sent:)/i)[0];
+  return cut.replace(/\r/g,'').replace(/(?<![ \t])[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 // "December 2nd", "Dec. 2", "Tuesday, December 2, 2026", "12/2", "12/2/26" → YYYY-MM-DD. A date
 // with no year is the NEXT one on or after the day the email was sent (an order is never for a
