@@ -83,7 +83,7 @@ console.log('\n3. Mondays');
 {
   const banquet = { date: '12/28/2026', savedAt: '2026-12-29T04:00:00Z', draft: false, servers: [{ name: 'Server Golf', tips: 350, remaining: 350 }], bartenders: [{ name: 'Bar Bravo', hours: 4, tipReceived: 30 }], bussers: [], runners: [], pools: { runner: 0, bar: 30, busser: 0 }, party: [], partyTotal: 0, direct: [] };
   ok('⭐ a Monday banquet saved by hand is NOT flagged', !check([banquet], IN).byDay['12/28']);
-  ok('⛔ a Monday with only a backup draft (paid when a date has no final) is flagged', (check([{ ...banquet, draft: true }], IN).byDay['12/28'] || []).includes('a Monday with only a backup draft, never saved'));
+  ok('⛔ a Monday with only a backup draft is flagged, and the flag says nothing is pulled from it (sweep G, 12/27)', (check([{ ...banquet, draft: true }], IN).byDay['12/28'] || []).includes('a Monday with only a backup draft, never saved: nothing is pulled from it'));
   ok('⛔ a Monday saved automatically is flagged', (check([{ ...banquet, autoSaved: true }], IN).byDay['12/28'] || []).includes('a Monday saved automatically, not by hand'));
   // the hand-saved banquet at 10 PM, then the old catch-up's copy of Sunday at 12:05 AM: tipsPull pays the NEWER final
   const sun = night('12/27/2026', 500, 400, { savedAt: '2026-12-28T03:00:00Z' });
@@ -109,7 +109,7 @@ console.log('\n3b. Christmas Day is a closed day too (Jarvis, 12/24)');
   ok('…and the twin rule rightly does not call it a copy', !(r.byDay['12/25'] || []).some((w) => /same people/.test(w)) && !r.byDay['12/24'], r.byDay);
   const hand = { date: '12/25/2026', savedAt: '2026-12-26T02:00:00Z', draft: false, servers: [{ name: 'Server Golf', tips: 300, remaining: 300 }], bartenders: [], bussers: [], runners: [], pools: {}, party: [], partyTotal: 0, direct: [] };
   ok('⭐ a 12/25 saved by hand (a Christmas event) is not flagged', !check([eve, hand], IN).byDay['12/25']);
-  ok('⛔ a 12/25 with only a backup draft is flagged', (check([eve, { ...hand, draft: true }], IN).byDay['12/25'] || []).includes('Christmas Day with only a backup draft, never saved'));
+  ok('⛔ a 12/25 with only a backup draft is flagged', (check([eve, { ...hand, draft: true }], IN).byDay['12/25'] || []).includes('Christmas Day with only a backup draft, never saved: nothing is pulled from it'));
   ok('the days around it are not closed days: an auto-saved 12/24 is not flagged for that alone', !check([night('12/24/2026', 1, 2, { autoSaved: true })], IN).byDay['12/24']);
 }
 

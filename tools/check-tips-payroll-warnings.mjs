@@ -7,7 +7,8 @@
 //    Now every status says so first, in red (never "in sync"), the check-before-payroll banner carries a red line, and
 //    nothing on the sheet is touched, until a good read. Wedding HOURS too (section 10), on the status line only: a
 //    refused hours read said "✓ in sync" on a manual ↻ and nothing at all on an automatic pull.
-// G  A night with only a draft in the log (if it pays somebody) is flagged.
+// G  A night with only a draft in the log (if it pays somebody) is flagged, and the export names it. Since 12/27 the pull
+//    takes nothing from a draft: that is the pay change, pinned in tools/check-tips-draft-night.mjs.
 // F  Once any night in view is split, a night whose busser pool is not fully split is flagged, with the amount.
 // B  A period that loses or doubles a day around a clock change says which.
 // None of these change what is pulled, saved or paid. The fixes that do (A-G) wait for Vinny's yes.
@@ -253,7 +254,7 @@ console.log('\n4. tipsPullWeddings: a refused or failed read of wedding tips');
 const DAYS = []; for (let d = new Date(2026, 11, 21); d <= new Date(2027, 0, 3); d.setDate(d.getDate() + 1)) DAYS.push((d.getMonth() + 1) + '/' + d.getDate());
 const IN = Object.fromEntries(DAYS.map((lb) => [lb, true]));
 const check = new Function(grab('tipsCheckNights') + '; return tipsCheckNights;')();
-const DRAFT = 'only a draft in the log, not saved yet: its numbers can still change';
+const DRAFT = 'only a draft in the log: nothing is pulled from it until the night is saved in the tip-out calculator';
 console.log('\n5. A night with only a draft in the log (sweep G)');
 {
   const tue = night('12/22/2026', 120, { draft: true, savedAt: '2026-12-23T02:30:00Z' });
@@ -263,13 +264,13 @@ console.log('\n5. A night with only a draft in the log (sweep G)');
   const empty = { ...tue, servers: [{ name: 'Server Alpha', tips: 0, remaining: 0 }], runners: [] };
   ok('a draft that pays nobody is not flagged', !check([empty], IN).byDay['12/22'], check([empty], IN).byDay);
   const mon = check([night('12/28/2026', 90, { draft: true })], IN).byDay['12/28'] || [];
-  ok('a Monday draft keeps its own wording, once (not both)', mon.length === 1 && mon[0] === 'a Monday with only a backup draft, never saved', mon);
+  ok('a Monday draft keeps its own wording, once (not both)', mon.length === 1 && mon[0] === 'a Monday with only a backup draft, never saved: nothing is pulled from it', mon);
   const xmas = check([night('12/25/2026', 90, { draft: true })], IN).byDay['12/25'] || [];
-  ok('…and so does a Christmas Day draft', xmas.length === 1 && xmas[0] === 'Christmas Day with only a backup draft, never saved', xmas);
+  ok('…and so does a Christmas Day draft', xmas.length === 1 && xmas[0] === 'Christmas Day with only a backup draft, never saved: nothing is pulled from it', xmas);
   ok('a practice draft is skipped, as tipsPull skips it', !check([{ ...tue, practice: true }], IN).byDay['12/22']);
   const p = (await pulls([{ answer: { status: 200, body: { log: [tue] } } }])).after[0];
   ok('⛔ the pull\'s status says it, in amber', p.last && p.last.s.includes('⚠ check before payroll: 12/22 — ' + DRAFT) && p.last.c === '#fbbf24', p.last);
-  ok('⭐ …and the draft is still pulled exactly as before (display only)', ((p.cells['Server Alpha'] || {})['12/22'] || {}).p === 120, p.cells);
+  ok('⛔ …and nothing is pulled from the draft (sweep G, 12/27: tools/check-tips-draft-night.mjs)', !Object.keys(p.cells).some((n) => (p.cells[n] || {})['12/22']), p.cells);
 }
 
 // ── 6. tipsCheckBanner: the busser pool (F) and the clock change (B) ────────────────────────────────────────────────
@@ -301,7 +302,7 @@ console.log('\n6. A busser pool that is not fully split (sweep F)');
   ok('⭐ three shares of $33.33 for a $100 pool are rounding, not a gap', !thirds.byDay['12/1'] && !thirds.period.length, thirds);
   const cent = bannerOf({ ...F, cells: { 'Busser Pool': { '12/1': { u: 100 } } }, split: { '12/1': { 'Cal Busser': 99.99 } } });
   ok('⛔ …but one share a cent short of its pool is a gap', JSON.stringify(cent.byDay['12/1']) === JSON.stringify(['busser pool $100.00, split $99.99: $0.01 not split']), cent.byDay);
-  const log = bannerOf({ ...F, checkNights: { byDay: { '12/3': ['only a draft in the log, not saved yet: its numbers can still change'], '11/27': ['x'] }, lines: [] } });
+  const log = bannerOf({ ...F, checkNights: { byDay: { '12/3': [DRAFT], '11/27': ['x'] }, lines: [] } });
   ok('the log\'s flags come first on a night, and a date not on screen shows nothing', JSON.stringify(log.byDay['12/3']) === JSON.stringify([DRAFT, 'busser pool $95.00, split $70.00: $25.00 not split']) && !log.byDay['11/27'], log.byDay);
 }
 const CLOCK = (miss, ch, twice = '') => 'this period crosses the clock change on ' + ch + ': ' + miss + ' is missing from the sheet, so its tip-outs and wedding tips are not pulled or exported' + (twice ? ', and ' + twice + ' is shown twice' : '');
@@ -458,11 +459,11 @@ console.log('\n10. tipsPullWeddingHours: a refused or failed read of wedding hou
 // ── 11. tipsDownloadCsv: the export names the busser pool it pays to no one (F, display only) ───────────────────────
 // RUN: the real tipsDownloadCsv and the real tipsCheckBanner, both ways the file is saved (straight into Payroll/ in
 // Chrome, or a download). What the file holds is not touched: tipsPaychexCsv is a stub here.
-async function exportOf({ start, end, cells = {}, split = {}, skipped = [], picker = false }) {
+async function exportOf({ start, end, cells = {}, split = {}, skipped = [], picker = false, checkNights = null }) {
   const ctx = { status: [] };
   await new Function('ctx', `
     return (async () => {
-      let tipsState={start:new Date(${start}),end:new Date(${end}),cells:${JSON.stringify(cells)},busserSplitByDay:${JSON.stringify(split)},checkNights:null,logReadErr:null,wedReadErr:null};
+      let tipsState={start:new Date(${start}),end:new Date(${end}),cells:${JSON.stringify(cells)},busserSplitByDay:${JSON.stringify(split)},checkNights:${JSON.stringify(checkNights)},logReadErr:null,wedReadErr:null};
       ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipDayLabel')}${grab('tipBusserPoolDay')}${grab('tipMoney')}${grab('tipISO')}
       ${HAS_BANNER ? grab('tipsCheckBanner') : ''}
       const tipsPaychexCsv=()=>({csv:'header\\n',people:['Cal Busser','Dee Busser'],skipped:${JSON.stringify(skipped)}});
@@ -496,6 +497,17 @@ console.log('\n11. The export names the busser pool it pays to no one (sweep F, 
   ok('(control) every pool split in full: the line is as it was, in green', whole && whole.s === 'CSV downloaded to Downloads' + HINT && whole.c === '#34d399', whole);
   const none = await exportOf({ ...F, split: {} });
   ok('(control) before any night is split, no pool line (the same rule as the banner)', none && none.s === 'CSV downloaded to Downloads' + HINT && none.c === '#34d399', none);
+  // G (12/27): nothing is pulled from a night that is only a draft, so the line that says the file is saved names it
+  const PLAIN = { ...F, split: {} }, ck = (...drafts) => ({ byDay: {}, lines: [], drafts });
+  const GN = (nights) => ' — ⚠ nothing pulled for ' + nights + ': only a draft in the tip-out calculator, not saved';
+  const g1 = await exportOf({ ...PLAIN, checkNights: ck('12/3') });
+  ok('⛔ a download names a night that is only a draft, in amber', g1 && g1.s === 'CSV downloaded to Downloads' + GN('12/3') + HINT && g1.c === '#fbbf24', g1);
+  const g2 = await exportOf({ ...PLAIN, picker: true, checkNights: ck('12/3', '12/5') });
+  ok('⛔ …and so does a save straight into Payroll/, every such night', g2 && g2.s === 'Saved to Payroll/11-30 to 12-13/ ✓ — 2 people' + GN('12/3, 12/5') && g2.c === '#fbbf24', g2);
+  const g3 = await exportOf({ ...F, picker: true, skipped: ['Ann Nobody'], checkNights: ck('12/3') });
+  ok('…after the people left off and the pool that is not split', g3 && g3.s === 'Saved to Payroll/11-30 to 12-13/ ✓ — 2 people — left off, no Paychex ID on Staff: Ann Nobody' + FN + GN('12/3') && g3.c === '#fbbf24', g3);
+  const g4 = await exportOf({ ...PLAIN, checkNights: ck('11/27', '12/14') });
+  ok('⭐ a night that is not on this sheet is not named (it is not in this file\'s dates)', g4 && g4.s === 'CSV downloaded to Downloads' + HINT && g4.c === '#34d399', g4);
 }
 
 // ── G2 is display only: every tipsPull run above, again on the page without G2 (Jarvis's condition, 12/24) ─────────

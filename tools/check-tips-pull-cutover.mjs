@@ -129,9 +129,9 @@ async function suite(code, label) {
   // ── 2c. DEFENCE IN DEPTH: with tipsPull's up-front practice skip taken away, a practice POS
   //       entry must STILL book direct → Paid — the cutover gate itself refuses practice nights
   {
-    const SKIP = "log.forEach(e=>{if(!e||!e.date||e.practice)return;";
+    const SKIP = "log.forEach(e=>{if(!e||!e.date||e.practice||e.draft)return;";
     if (!code.includes(SKIP)) throw new Error('practice-skip anchor missing');
-    const ctx = await run([night({ source: 'pos', practice: true })], code.replace(SKIP, "log.forEach(e=>{if(!e||!e.date)return;"));
+    const ctx = await run([night({ source: 'pos', practice: true })], code.replace(SKIP, "log.forEach(e=>{if(!e||!e.date||e.draft)return;"));
     r.gateServer = C(ctx, 'Ann Alpha', '11/3');
     r.gateBusser = C(ctx, 'Bo Busser', '11/3');
   }

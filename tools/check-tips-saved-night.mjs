@@ -6,8 +6,8 @@
 // Jarvis's Tips sweep G: the Tips tab pulls a night's numbers into EMPTY cells only, and every save keeps what is on the
 // sheet. So a mid-service draft pulled while the tab was open, then kept by an unrelated save (a hand edit, the wedding
 // pull), is never replaced by the final: in the sweep, Ana keeps the draft's $120 instead of the final's $165, and Rob,
-// whom the final dropped, keeps $30. Stopping new freezes is G (waiting on Vinny). Finding the nights ALREADY frozen
-// needs this: tipsPull notes what each saved (final) night would put in a blank sheet, and the check-before-payroll box
+// whom the final dropped, keeps $30. New freezes stopped on 12/27 (G: the pull takes nothing from a draft,
+// tools/check-tips-draft-night.mjs). Finding the nights ALREADY frozen needs this: tipsPull notes what each saved (final) night would put in a blank sheet, and the check-before-payroll box
 // lists every night where the sheet differs, "differs from the saved night (changed by hand, or the night was saved again after it was pulled)".
 //
 // Jarvis's conditions, each pinned below:
@@ -115,15 +115,15 @@ const mon = entry('12/21/2026', '2026-12-22T03:00:00Z', { bartenders: [{ name: '
 const draft = entry('12/22/2026', '2026-12-23T02:20:00Z', { draft: true, servers: [{ name: 'Ana Example', remaining: 120 }], runners: [{ name: 'Rob Sample', tipReceived: 30 }] });
 const final = entry('12/22/2026', '2026-12-23T04:05:00Z', { servers: [{ name: 'Ana Example', remaining: 165 }], runners: [{ name: 'Sid Runner', tipReceived: 25 }] });
 
-console.log('\n1. The sweep\'s G night: a draft frozen by a save, then the final');
+console.log('\n1. The sweep\'s G night: a draft frozen by a save before 12/27, then the final');
 const G = await sheet([
-  { log: [mon, draft], auto: true },          // Tue 12/22 8:30 PM: the tab is open during service, the draft is pulled
+  { log: [mon, draft], auto: true },          // Tue 12/22 8:30 PM: the tab is open during service
   { edit: ['Bea Test', '12/21', 'u', 38] },   // his hand correction ($35 → $38): its save keeps the draft's numbers too
   { log: [mon, final], auto: true },          // 12/28, payroll: "Save to Log" replaced the draft with the final
-]);
+], { preCells: { 'Ana Example': { '12/22': { p: 120 } }, 'Rob Sample': { '12/22': { u: 30 } } } });   // frozen by the page before 12/27
 {
   const [open, edit, pay] = G;
-  ok('(harness) while the tab was open the draft was pulled: Ana 12/22 Paid $120, Rob Unpaid $30', cell(open, 'Ana Example', '12/22').p === 120 && cell(open, 'Rob Sample', '12/22').u === 30, open.cells);
+  ok('(harness) the sheet already holds the draft\'s numbers: Ana 12/22 Paid $120, Rob Unpaid $30', cell(open, 'Ana Example', '12/22').p === 120 && cell(open, 'Rob Sample', '12/22').u === 30, open.cells);
   ok('⭐ a night whose chosen entry is a draft is not compared (the draft flag already covers it)', !open.differs.length && !(open.savedNights || {})['12/22'], open.differs);
   ok('⭐ a final night that matches the sheet says nothing: 12/21 Bea $35 = $35', !open.differs.some((d) => d.lb === '12/21'), open.differs);
   ok('⛔ his hand correction shows at once: 12/21 Bea $38 on the sheet, $35 saved', JSON.stringify(edit.differs) === JSON.stringify([{ lb: '12/21', t: WHY + 'Bea Test, Unpaid $38.00 on the sheet, $35.00 in the saved night' }]), edit.differs);
