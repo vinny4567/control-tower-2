@@ -341,7 +341,15 @@ const hrs = (w, who, job) => ((w.st().hours[who] || {})[job] || {}).h;
   ok('⛔ …and nothing says it "counts as 16.5h": that guess, and the 14 h one, give way to the mini\'s own line', JSON.stringify(rules(cap)) === '["forgotOut","posCapped"]' && JSON.stringify(rules({ inTime: '06:00', outTime: '22:30', long: true, spanH: 16.5, capped: true })) === '["posCapped"]');
   ok('…still clocked in: "18.25 h since clock-in 5:00pm, still clocked in", counting 16.00', (row({ inTime: '17:00', outTime: '', long: true, spanH: 18.25, capped: true }).find((v) => v.rule === 'posCapped') || {}).detail === '18.25 h since clock-in 5:00pm, still clocked in');
   const okd = { inTime: '08:00', outTime: '02:30', long: true, spanH: 18.5, okBy: 'Pat Testmanager' }, y = row(okd);
-  ok('⛔ one approved in full is one settled line that names who: no "clocked out BEFORE clocking in", no "nobody clocked them out"', y.length === 1 && y[0].rule === 'posApproved' && y[0].sev === 'ok' && y[0].detail === '18.5 h from clock-in 8:00am to clock-out 2:30am, approved in full by Pat Testmanager' && y[0].why === 'so it counts as punched');
+  ok('⛔ one approved in full is one settled line that names who: no "clocked out BEFORE clocking in", no "nobody clocked them out"', y.length === 1 && y[0].rule === 'posApproved' && y[0].sev === 'ok' && y[0].detail === '18.5 h from clock-in 8:00am to clock-out 2:30am, approved in full by Pat Testmanager' && y[0].why === 'so all of it counts');
+  // Who approved it AND whose clock-out it was, on the one line about that shift. "So it counts as punched" could not stand after
+  // that second half (12/27: Jarvis's nit), so it says what holds for both: all of it counts.
+  const mini = (auto) => row({ ...okd, auto }), said = (auto) => mini(auto).map((v) => v.sev + ' ' + v.detail + ' — ' + v.why), OK18 = 'ok 18.5 h from clock-in 8:00am to clock-out 2:30am, approved in full by Pat Testmanager';
+  ok('⛔ approved, but the clock-out was the mini\'s: its one green line says both', JSON.stringify(said('cutoff')) === JSON.stringify([OK18 + ', clock-out by the mini (at the cutoff) — so all of it counts'])
+    && JSON.stringify(said('last_check')) === JSON.stringify([OK18 + ', clock-out by the mini (after the last check) — so all of it counts']), [said('cutoff'), said('last_check')]);
+  ok('…a rule this page does not know: said, with no reason made up', JSON.stringify(said('mini')) === JSON.stringify([OK18 + ', clock-out by the mini — so all of it counts']), said('mini'));
+  ok('⛔ one that needs a real clock-out time keeps its own red line, and the green one does not say it again', JSON.stringify(mini('stale').map((v) => v.rule)) === '["autoStale","posApproved"]' && !/by the mini/.test(mini('stale')[1].detail), said('stale'));
+  ok('a punched one says nothing about the mini', !/by the mini/.test(y[0].detail));
   const hhmm = (h) => String(Math.floor(h) % 24).padStart(2, '0') + ':' + (h % 1 ? '30' : '00'); let red = 0, low = 0, n = 0;
   for (let i = 0; i < 24; i += 0.5) for (let o = 0; o < 24; o += 0.5) for (const auto of [undefined, 'cutoff', 'last_check']) { n++; const t = { inTime: hhmm(i), outTime: hhmm(o), long: true, spanH: 18, auto };
     if (row({ ...t, okBy: 'Pat' }).some((v) => v.sev !== 'ok')) red++; if (!row({ ...t, capped: true }).some((v) => v.sev === 'high')) low++; }
@@ -361,6 +369,9 @@ const hrs = (w, who, job) => ((w.st().hours[who] || {})[job] || {}).h;
   ok('⛔ the approved one is not one of the things to check: it is listed after them, in green', rows === +n + 1 && html.lastIndexOf('approved in full by Pat Testmanager') > html.lastIndexOf('it counts 16.00') && /#34d399">18\.5 h from clock-in/.test(html));
   const only = H(w.checkAll([], w.st().punches.filter((p) => p.okBy)));
   ok('⛔ with nothing else on the sheet it is still "clean", with that line under it', only.includes('✓ Time sheets look clean') && only.includes('approved in full by Pat Testmanager') && !/to check on the time sheets|#f87171|#fbbf24/.test(only));
+  const cut = JSON.parse(JSON.stringify(REAL1)); cut.shifts.forEach((s) => { if (s.approved_by) { s.auto = true; s.auto_rule = 'cutoff'; } });
+  const w2 = await pullReal(cut), both = strip(H(w2.checkAll([], w2.st().punches))).filter((x) => /approved in full by/.test(x));
+  ok('⛔ through the real pull: the approved shift\'s clock-out was the mini\'s, and its green line says so', both.length === 1 && both[0].endsWith('approved in full by Pat Testmanager, clock-out by the mini (at the cutoff)'), both);
   ok('(control) no checks at all: "clean", and nothing under it', H([]).includes('✓ Time sheets look clean') && !H([]).includes('approved in full'));
 }
 

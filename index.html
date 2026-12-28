@@ -8216,7 +8216,7 @@ const TS_RULES={
   tooLong:     {sev:'warn',  why:'a very long shift — worth a look'},
   posLong:     {sev:'high',  why:'the register says this shift ran over 16 hours, usually a missed clock-out: fix the clock-out at the register before payroll'},
   posCapped:   {sev:'high',  why:'it counts 16.00 until a manager fixes the clock-out or approves the full span on the register’s time card, then pull the hours again'},
-  posApproved: {sev:'ok',    why:'so it counts as punched'},
+  posApproved: {sev:'ok',    why:'so all of it counts'},
   autoStale:   {sev:'high',  why:'the clock-in was over 24 hours old when the mini closed it, so it pays almost nothing: set the real clock-out time on the register’s time card, then pull the hours again'},
   autoCutoff:  {sev:'high',  why:'clocked out by the mini, not punched: if they left earlier, set the real time on the register’s time card, then pull the hours again'},
   autoFiled:   {sev:'warn',  why:'clocked out by the mini, not punched: if it is wrong, set the real time on the register’s time card, then pull the hours again'},
@@ -8260,8 +8260,10 @@ function tsCheckRow(r,where,seenKey){
   // One still clocked in is flagged too once it passes 16 h (its span then runs to now), and is said that way.
   // How it counts is the mini's word too (Vinny's B): 16.00 until a manager settles it, or in full once one approved it.
   const settled=r.long===true&&!!r.okBy,capped=r.long===true&&!settled&&r.capped===true;
+  // An approved one the mini clocked out says so on its own row: the mini's line about it is not said beside it (answered).
+  const byMini=settled&&r.auto&&r.auto!=='stale'?', clock-out by the mini'+(POS_AUTO_SAY.how[r.auto]?' ('+POS_AUTO_SAY.how[r.auto]+')':''):'';
   if(r.long===true)add(settled?'posApproved':capped?'posCapped':'posLong',(r.spanH?r.spanH+' h':'over 16 h')+(hasOut?' from clock-in '+tsFmt(r.inTime)+' to clock-out '+tsFmt(r.outTime):' since clock-in '+tsFmt(r.inTime)+', still clocked in')
-    +(settled?', approved in full by '+r.okBy:''));
+    +(settled?', approved in full by '+r.okBy+byMini:''));
   if(seenKey){const k=nm+'|'+r.date+'|'+(r.inTime||'');if(seenKey[k])add('duplicate',tsFmt(r.inTime)+' entered '+(seenKey[k]+1)+' times');seenKey[k]=(seenKey[k]||0)+1;}
   // What the mini's word answers is not said again as a guess: a capped shift does not "count as 16.5h", and the times of
   // one a manager approved in full are right.
