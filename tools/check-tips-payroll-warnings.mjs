@@ -349,7 +349,7 @@ function world({ start = '2026,11,21', end = '2027,0,3', cells = {}, split = {},
     ${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}
     ${HAS_BANNER ? grab('tipsCheckBanner') : ''}
     ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}
-    ${grab('tipsHTML')}
+    ${grab('tipsPullSaidHTML')}${grab('tipsHTML')}
     ctx.html=tipsHTML;
   `)(ctx);
   return ctx.html();

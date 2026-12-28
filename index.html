@@ -6978,7 +6978,9 @@ function tipsMergeMicros(people,split,byDay,opt){
 async function tipsImportTimesheet(input){
   const f=input&&input.files&&input.files[0];if(!f){return;}
   input.value='';
-  tipsSetStatus('Reading '+f.name+'…','var(--text-dim)');
+  const from=tipISO(tipsState.start),to=tipISO(tipsState.end);
+  const say=(t,c)=>{tipsPullSay(from,to,t,c,'import');tipsSetStatus(t,c);};   // the status line, and the box that keeps it
+  tipsPullSay(from,to,'','','import');tipsSetStatus('Reading '+f.name+'…','var(--text-dim)');
   const gen=tipsGen;   // which fortnight this import is about — the parse and the log fetch take seconds
   try{
     const buf=await f.arrayBuffer();
@@ -6986,7 +6988,7 @@ async function tipsImportTimesheet(input){
     const lines=await tipsExtractPdfLines(buf);
     const {people,shifts,punches}=tipsParseMicros(lines);
     tipsState.punches=punches;   // kept so the time-sheet checks still run without re-importing
-    if(!Object.keys(people).length){tipsSetStatus('⚠ no employees found — is this the MICROS time-card PDF?','#f87171');return;}
+    if(!Object.keys(people).length){say('⚠ no employees found — is this the MICROS time-card PDF?','#f87171');return;}
     // TIPS_LOG_KEY is a function. This one call site was left calling it WITHOUT the
     // parentheses when the key moved out of the page and into localStorage, so the request
     // went out with the function's source text as its key, came back 401, and `.log` was
@@ -7005,7 +7007,7 @@ async function tipsImportTimesheet(input){
     const stot=Object.values(split).reduce((a,b)=>a+b,0),nb=Object.keys(split).length;
     // An import that worked out no split must not erase the one already there. Passing an
     // empty split through is how a good period gets wiped by a bad read.
-    if(gen!==tipsGen){tipsSetStatus('⚠ nothing filled in — the dates changed while the timesheet was being read. Import it again.','#fbbf24');return;}
+    if(gen!==tipsGen){say('⚠ nothing filled in — the dates changed while the timesheet was being read. Import it again.','#fbbf24');return;}
     const n=tipsMergeMicros(people,split,byDay,nb?undefined:{keepSplit:true});
     if(nb&&tipsState.pullWarn)tipsState.pullWarn.split='';   // every night's split was just worked out from the log
     tipsSaveHoursSoon();   // (no tipsSaveEmpIds — the import no longer touches the old ID list)
@@ -7013,15 +7015,15 @@ async function tipsImportTimesheet(input){
     // Say why when there is no split — this failed silently for weeks behind a cheerful
     // "imported 58 employees" and the bussers simply read as zero.
     if(nb){
-      tipsSetStatus('✓ imported '+n+' employees + busser split $'+stot.toFixed(2)+' across '+nb+' — saved',' #34d399');
+      say('✓ imported '+n+' employees + busser split $'+stot.toFixed(2)+' across '+nb+' — saved','#34d399');
     }else if(logErr){
-      tipsSetStatus('✓ imported '+n+' employees — but the busser split could NOT be worked out: '+logErr+' (check the Schedule key)','#f87171');
+      say('✓ imported '+n+' employees — but the busser split could NOT be worked out: '+logErr+' (check the Schedule key)','#f87171');
     }else if(!shifts.length){
-      tipsSetStatus('✓ imported '+n+' employees — but no busser clock-in lines were found in this PDF, so there is no split','#fbbf24');
+      say('✓ imported '+n+' employees — but no busser clock-in lines were found in this PDF, so there is no split','#fbbf24');
     }else{
-      tipsSetStatus('✓ imported '+n+' employees — busser shifts found, but the tip-out log has no busser pool on those nights, so there is nothing to split','#fbbf24');
+      say('✓ imported '+n+' employees — busser shifts found, but the tip-out log has no busser pool on those nights, so there is nothing to split','#fbbf24');
     }
-  }catch(e){tipsSetStatus('⚠ import failed: '+(e&&e.message||e),'#f87171');}
+  }catch(e){say('⚠ import failed: '+(e&&e.message||e),'#f87171');}
 }
 // ── HOURS STRAIGHT OFF THE REGISTER ──────────────────────────────────────────
 //
@@ -7149,25 +7151,27 @@ async function tipsPullFromPos(){
     say('✓ hours for '+n+' employee'+(n===1?'':'s')+' pulled from the register — rates and tips untouched'+staleNote+longNote+filedNote+tipNote+clashNote+splitNote,autoS.stale?'#f87171':(longS.count||autoS.filed||clash.length||splitWarn)?'#fbbf24':'#34d399');
   }
 }
-// THE PULL'S OWN LINE STAYS (Jarvis 12/27). Every save and redraw writes over the status line: the pull's message lasted
-// about half a second there before "Saved ✓", and the line was blank at one second, warnings included. So it is also kept
-// here, by its dates (one fortnight's line never shows on another), and drawn under the pull button until the next pull of
-// those dates starts, or its ✕. On this page only: ✕ saves nothing, so an old page can't write its hours over newer ones.
-// The line's colour is the box's edge: in one colour throughout, a red line would paint its "✓ approved in full" red too.
-function tipsPullSay(from,to,t,c){
-  const said=tipsState.pullSaid||(tipsState.pullSaid={}),k=from+' → '+to;
-  if(t)said[k]={t:String(t),c,at:Date.now()};else delete said[k];
+// WHAT A PULL OR A TIMESHEET IMPORT SAID STAYS (Jarvis 12/27). Every save and redraw writes over the status line: their
+// messages lasted about half a second there before "Saved ✓", and the line was blank at one second, warnings included. So
+// each is also kept here, by which of the two said it and its dates (one fortnight's line never shows on another), and drawn
+// under the buttons until the next one of its kind for those dates starts, or its ✕. On this page only: ✕ saves nothing, so
+// an old page can't write its hours over newer ones. The line's colour is the box's edge: in one colour throughout, a red
+// line would paint its "✓ approved in full" red too.
+function tipsPullSay(from,to,t,c,what='pull'){
+  const said=tipsState.pullSaid||(tipsState.pullSaid={}),k=what+' '+from+' → '+to;
+  if(t)said[k]={what,t:String(t),c,at:Date.now()};else delete said[k];
   const el=document.getElementById('tips-pull-said');if(el)el.innerHTML=tipsPullSaidHTML();
 }
 function tipsPullSaidHTML(){
-  const s=(tipsState.pullSaid||{})[tipISO(tipsState.start)+' → '+tipISO(tipsState.end)];if(!s)return '';
-  return `<div data-pull-said style="display:flex;align-items:flex-start;gap:12px;box-sizing:border-box;width:860px;max-width:100%;border:1px solid var(--border);border-left:4px solid ${s.c};background:var(--surface);border-radius:10px;padding:9px 6px 9px 13px;margin-bottom:12px">
+  const said=tipsState.pullSaid||{},dates=' '+tipISO(tipsState.start)+' → '+tipISO(tipsState.end);
+  // The import's button is on both views, the pull's only on Hours. The newest is first, nearest the buttons.
+  return ((tipsState.view||'tips')==='hours'?['import','pull']:['import']).map(w=>said[w+dates]).filter(Boolean).sort((a,b)=>b.at-a.at).map(s=>`<div data-pull-said="${s.what}" style="display:flex;align-items:flex-start;gap:12px;box-sizing:border-box;width:860px;max-width:100%;border:1px solid var(--border);border-left:4px solid ${s.c};background:var(--surface);border-radius:10px;padding:9px 6px 9px 13px;margin-bottom:12px">
     <div style="flex:1;min-width:0;font-size:12.5px;line-height:1.5;color:var(--text)">
-      <div style="font-size:11px;color:var(--text-muted)">Register pull, ${esc(docTime(s.at))}</div>
+      <div style="font-size:11px;color:var(--text-muted)">${s.what==='import'?'Timesheet import':'Register pull'}, ${esc(docTime(s.at))}</div>
       ${s.t.split('  ·  ').map(x=>`<div>${esc(x)}</div>`).join('')}
     </div>
-    <button onclick="tipsPullSay(tipISO(tipsState.start),tipISO(tipsState.end),'')" title="Hide this message" aria-label="Hide this message" style="flex:none;background:none;border:0;color:var(--text-dim);font-size:15px;line-height:1;padding:8px 12px;cursor:pointer">✕</button>
-  </div>`;
+    <button onclick="tipsPullSay(tipISO(tipsState.start),tipISO(tipsState.end),'','','${s.what}')" title="Hide this message" aria-label="Hide this message" style="flex:none;background:none;border:0;color:var(--text-dim);font-size:15px;line-height:1;padding:8px 12px;cursor:pointer">✕</button>
+  </div>`).join('');
 }
 // …and the two things nothing else on the screen says are saved with the period by the pull, like the punches
 // tipsAutoOuts reads, so they outlast that line and are there on a later visit, until a pull no longer finds them: two
@@ -8603,6 +8607,7 @@ function tipsHTML(){
       ${tipsStatusSpan()}
       <span style="margin-left:auto;font-size:12px;color:var(--text-dim)">picking dates pulls the tip-out log + weddings automatically · click a cell to edit</span>
     </div>
+    <div id="tips-pull-said">${tipsPullSaidHTML()}</div>
     ${(()=>{const shown=ckB.lbs.filter(lb=>ckDays[lb]&&ckDays[lb].length),per=ckB.period,dif=ckB.differs||[];if(!shown.length&&!per.length&&!dif.length)return '';
       const copy=shown.some(lb=>ckDays[lb].some(w=>/^(same people|a Monday|Christmas Day)/.test(w)));
       const nights=shown.length?`${per.length?'<div style="margin-top:4px">':' — '}${shown.map(lb=>`<b>${esc(lb)}</b>: ${esc(ckDays[lb].join('; '))}`).join(' · ')}. These nights are pulled as saved; nothing was changed.${copy?" A closed day with another night's people and amounts is usually that night filed twice.":''}${per.length?'</div>':''}`:'';

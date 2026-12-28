@@ -248,7 +248,7 @@ function world(checkNights) {
     ${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}
     ${src.includes('function tipsCheckBanner(') ? grab('tipsCheckBanner') : ''}
     ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}
-    ${grab('tipsHTML')}
+    ${grab('tipsPullSaidHTML')}${grab('tipsHTML')}
     ctx.html=tipsHTML;
   `)(ctx);
   return ctx.html();

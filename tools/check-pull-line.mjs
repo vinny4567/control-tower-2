@@ -3,11 +3,12 @@
 // status line that every save and redraw writes over: "Saved ✓" replaced it after about half a second and the time-sheet
 // scan's redraw blanked it at one second. The last two of those were written nowhere else. Now the line stays under the
 // button until the next pull of those dates or its ✕, and those two are saved with the period. Display only: no hours,
-// tips or busser split change.
+// tips or busser split change. The timesheet import ends with a line of its own, on both views, which went the same way
+// ("…the busser split could NOT be worked out" was up for 0.6 s): section H.
 //
 //     node tools/check-pull-line.mjs
 //
-// RUN, not read: the real pull, save, scan, date change, load, import and Hours screen, lifted out of index.html, on a
+// RUN, not read: the real pull, save, scan, date change, load, import and both views, lifted out of index.html, on a
 // model of the page in which a redraw rebuilds the status line, as it does in a browser. fixture-labor-real.json is a real
 // answer from the mini's code for made-up people. This repo is public.
 process.env.TZ = 'America/Chicago';
@@ -36,12 +37,14 @@ NEW.forEach((n) => ok(n + ' is on the page', has(n)));
 
 const START = /^let tipsState=\{.*\};$/m.exec(src)[0];   // the page's own starting state
 const CONTAINER = '<div id="tips-pull-said">', AFTER = '<div data-keep-x="hours-grid"', KEY = 'ct_hours_2026_12_7';
+const inside = (h) => { const i = h.indexOf(CONTAINER); let d = 0; if (i >= 0) for (const m of h.slice(i).matchAll(/<(\/?)div\b/g)) { d += m[1] ? -1 : 1; if (!d) return [i + CONTAINER.length, i + m.index]; } return null; };   // where the container's own HTML starts and ends
 function world({ labor = REAL, log = [], store = {} } = {}) {
   const ctx = { store, pushed: [], timers: [], statuses: [], reads: 0, fetches: 0, moneyBefore: null };
   ctx.register = async () => ({ ok: true, status: 200, body: copy(labor) });
   ctx.log = async () => ({ ok: true, status: 200, json: async () => ({ log: copy(log) }) });
+  ctx.readPdf = async () => [];
   ctx.sheets = Promise.resolve();   // the wedding sheets the scan reads: held back until ctx.sheets resolves
-  new Function('ctx', `
+  new Function('ctx', 'inside', `
     function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
     let staffS={people:{},aliases:{}},tipsGen=1,tsScanAt=0,tipsHoursSaveTimer=null,tipsPulledAt=0;
     ${START}Object.assign(tipsState,{start:new Date(2026,11,7),end:new Date(2026,11,20),view:'hours',loaded:true});
@@ -49,8 +52,8 @@ function world({ labor = REAL, log = [], store = {} } = {}) {
     const document={getElementById:(id)=>{
       if(id==='pos-body')return {set innerHTML(h){screen.html=h;const m=/<span id="tips-status"[^>]*>([^<]*)<\\/span>/.exec(h);line.textContent=m?m[1]:'';}};
       if(id==='tips-status')return line;
-      const i=screen.html.indexOf('${CONTAINER}'),j=screen.html.indexOf('${AFTER}');
-      if(id==='tips-pull-said'&&i>=0)return {set innerHTML(h){screen.html=screen.html.slice(0,i)+'${CONTAINER}'+h+'</div>'+screen.html.slice(j);}};
+      const at=inside(screen.html);
+      if(id==='tips-pull-said'&&at)return {set innerHTML(h){screen.html=screen.html.slice(0,at[0])+h+screen.html.slice(at[1]);}};
       return null;}};
     const setTimeout=(f,ms)=>{ctx.timers.push({f,ms});return ctx.timers.length;},clearTimeout=(n)=>{if(n)ctx.timers[n-1]=null;};
     const TIPS_LOG_URL='https://log',WED_TS_FEED='https://feed',TIPS_LOG_KEY=()=>'k',TIP_RANGE_LS='r',KV_FAIL={failed:1};
@@ -59,10 +62,10 @@ function world({ labor = REAL, log = [], store = {} } = {}) {
     const kvPush=(k,v)=>{const w=JSON.parse(JSON.stringify(v));ctx.pushed.push({k,v:w});ctx.store[k]=w;};
     const kvGet=async(k)=>ctx.store[k]?{v:JSON.parse(JSON.stringify(ctx.store[k]))}:null;
     const tipsActive=()=>true,posRedrawKeepScroll=(f)=>f(),tipRangeRemember=()=>{};
-    const tipsHTML=()=>!tipsState.loaded?'Loading tips…':tipsState.view==='hours'?hoursHTML():'<div>the Tips view</div>'+tipsStatusSpan();
     const tipsFetchIgnore=async()=>{},tipMigrateCells=()=>false,tipCleanAdds=()=>false,tipsPull=async()=>{},tipsPullWeddings=async()=>{},tipsPullWeddingHours=async()=>{};
-    const staffDisplayMark=()=>'',tipsToggleHTML=()=>'',tipsImportBtnHTML=()=>'',tipsCsvBtnHTML=()=>'',tipsExtractPdfLines=async()=>[],tipsParseMicros=()=>JSON.parse(JSON.stringify(ctx.pdf));
+    const staffDisplayMark=()=>'',staffFlagHTML=()=>'',tipsToggleHTML=()=>'',tipsCsvBtnHTML=()=>'',tipsExtractPdfLines=async()=>ctx.readPdf(),tipsParseMicros=()=>JSON.parse(JSON.stringify(ctx.pdf));
     const TIP_NAME_ALIASES={},TIP_ROSTER_CANON={};
+    ${['TIP_SECTIONS', 'TIP_SEC_LABEL', 'TIP_SECTION_FROM_DEPT', 'TIP_DEPT_CHOICES', 'STAFF_DEPARTMENTS'].map(line).join('')}
     ${grabLast('tipMoney')}${line('TIP_HAND_SEC')}${grabConst('TS_RULES')}${grabConst('POS_LONG_SAY')}${grabConst('POS_AUTO_SAY')}
     ${all(['docTime', 'kvFailed', 'kvGetOrLegacy', 'tipParseISO', 'tipCurrentPeriod', 'tipPeriodKey', 'tipHoursKey', 'tipLegacyKey', 'tipsInit', 'tipsReload', 'tipsSetStart', 'tipsSetEnd', 'tipsSaveBlocked',
     'tipsRedraw', 'tipsKeptErrs', 'tipsStatusSpan', 'tipsSaveHoursSoon', 'tipCanon', 'tipNormKey', 'tipEnsureRange', 'tipDays', 'tipISO', 'tipDayLabel', 'staffKeyOf', 'staffResolveForTips', 'staffDisplayName',
@@ -70,21 +73,24 @@ function world({ labor = REAL, log = [], store = {} } = {}) {
     'posLongHow', 'posLongShifts', 'posLongMark', 'posFlagged', 'posAutoRule', 'posAutoShifts', 'tipsAutoOuts', 'tipsAutoOutHTML', 'tipsAutoMark',
     'tsDec', 'tsLen', 'tsFmt', 'tsCheckRow', 'tsCheckAll', 'tsChecksHTML', 'tsFetchWeddingRows', 'tsRestaurantRows', 'tipsScanTimesheets',
     'tipBusserSplit', 'tipBusserSplitPeople', 'tipRowTotals', 'tipId', 'tipPaychexId', 'tipIdBadgeHTML', 'tipHours', 'tipPersonKey', 'tipGroupNames', 'tipRegisterGroups', 'tipGroupTotals',
-    'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHoursPosPay', 'tipHoursPersonTot', 'tipHoursGroupTot', 'hoursHTML'].concat(NEW.filter(has)))}
+    'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHoursPosPay', 'tipHoursPersonTot', 'tipHoursGroupTot', 'hoursHTML',
+    'tipsImportBtnHTML', 'tipsHTML', 'tipsCheckBanner', 'staffEmployed', 'staffFlagIgnored', 'tipNotAPerson', 'tipPersonHasHoursThisPeriod', 'tipBaseSection', 'tipEffSection', 'tipBusserDay', 'tipBusserPoolDay', 'tipStaffLive',
+    'tipPersonHasTipsThisPeriod', 'tipSectionPeople', 'tipHasTips', 'tipsGrandTotals', 'tipCell', 'tipCellComps', 'tipNum', 'tipCompsHTML', 'tipGroupFor', 'tipGroupDayCell'].concat(NEW.filter(has)))}
     ${grab('tipsSetStatus').replace('function tipsSetStatus(s,c){', 'function tipsSetStatus(s,c){ctx.statuses.push({s:String(s),c});')}
     ctx.pull=tipsPullFromPos;ctx.st=()=>tipsState;ctx.screen=()=>screen.html;ctx.line=()=>line.textContent;ctx.redraw=tipsRedraw;ctx.reload=tipsReload;ctx.setStart=tipsSetStart;ctx.setEnd=tipsSetEnd;
-    ctx.saveHours=tipsSaveHoursSoon;ctx.importPdf=()=>tipsImportTimesheet({files:[{name:'t.pdf',arrayBuffer:async()=>0}],value:'x'});ctx.click=(code)=>eval(code);
+    ctx.saveHours=tipsSaveHoursSoon;ctx.importPdf=(files)=>tipsImportTimesheet({files:files||[{name:'t.pdf',arrayBuffer:async()=>0}],value:'x'});ctx.click=(code)=>eval(code);
     tipsRedraw();
-  `)(ctx);
+  `)(ctx, inside);
   ctx.settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
   ctx.fire = () => { const t = ctx.timers.splice(0).filter(Boolean); t.forEach((x) => x.f()); return t.length; };   // the half-second save
   // what is on the screen
-  ctx.boxHTML = () => { const h = ctx.screen(), i = h.indexOf(CONTAINER); return i < 0 ? '' : h.slice(i + CONTAINER.length, h.indexOf(AFTER)); };
-  ctx.box = () => cells(ctx.boxHTML());                                    // ["Register pull, 10:15 PM", each part of the line, "✕"]
-  ctx.said = () => ctx.box().slice(1, -1);
-  ctx.edge = () => (/border-left:4px solid ([^;]+);/.exec(ctx.boxHTML()) || [])[1];
+  ctx.boxes = () => { const h = ctx.screen(), at = inside(h); return at ? h.slice(...at).split('<div data-pull-said').slice(1).map((x) => ({ what: (/^="(\w+)"/.exec(x) || [0, 'pull'])[1], html: '<div data-pull-said' + x })) : []; };
+  ctx.boxHTML = (what = 'pull') => ctx.boxes().filter((b) => b.what === what).map((b) => b.html).join('');
+  ctx.box = (what) => cells(ctx.boxHTML(what));                            // ["Register pull, 10:15 PM", each part of the line, "✕"]
+  ctx.said = (what) => ctx.box(what).slice(1, -1);
+  ctx.edge = (what) => (/border-left:4px solid ([^;]+);/.exec(ctx.boxHTML(what)) || [])[1];
   ctx.kept = () => { const m = /<div data-pull-warn[\s\S]*?<\/div><\/div>/.exec(ctx.screen()); return m ? cells(m[0]) : []; };
-  ctx.hide = () => { const m = /<button onclick="([^"]*)" title="Hide this message"/.exec(ctx.boxHTML()); if (m) ctx.click(plain(m[1])); return !!m; };
+  ctx.hide = (what) => { const m = /<button onclick="([^"]*)" title="Hide this message"/.exec(ctx.boxHTML(what)); if (m) ctx.click(plain(m[1])); return !!m; };
   ctx.last = () => ctx.statuses[ctx.statuses.length - 1];
   ctx.savedWarn = (k = KEY) => (ctx.store[k] || {}).pullWarn;
   return ctx;
@@ -245,6 +251,84 @@ console.log('\nG. no hours, tips or split change');
   ok('⛔ the hours saved are the mini\'s counted hours, with or without the warnings', Object.keys(counted).length === 7 && Object.keys(counted).every((n) => Math.round(Object.values(a.hours[n]).reduce((s, j) => s + j.h, 0) * 100) / 100 === counted[n]) && same(a.hours, b.hours) && same(a.hours, c.hours));
   ok('⛔ the split is the mini\'s for its night and as it was for the others; a log that can\'t be read changes none of it', same(a.busserSplit, { 'Bo Busser': 42.5 }) && same(a.busserSplitByDay, { '12/9': { 'Bo Busser': 30 }, '12/15': { 'Bo Busser': 12.5 } }) && same(b.busserSplit, a.busserSplit) && same(c.busserSplit, { 'Bo Busser': 30 }) && same(c.busserSplitByDay, { '12/9': { 'Bo Busser': 30 } }), [a.busserSplit, c.busserSplit]);
   ok('⛔ the saved record is the one it always was, plus pullWarn', same(Object.keys(a).sort(), ['busserSplit', 'busserSplitByDay', 'empIds', 'hours', 'hoursOut', 'pullWarn', 'punches']) && same({ ...b, pullWarn: 0 }, { ...a, pullWarn: 0 }), Object.keys(a));
+}
+
+// ── H. the timesheet import's own line ───────────────────────────────────────────────────────────────────────────────
+console.log('\nH. the timesheet import\'s line');
+const PDF = { people: { 7: { name: 'Bo Busser', jobs: { Busser: { reg: 10, ot: 0, rate: 9 } } } }, shifts: [{ md: '12/16', name: 'Bo Busser', after330: 5 }], punches: [] };
+const LOG16 = [{ date: '12/16/2026', savedAt: '2026-12-17T05:00:00Z', pools: { busser: 40 } }];
+const down = (error) => async () => ({ ok: false, status: 500, json: async () => (error ? { error } : {}) });
+const NOT = '✓ imported 1 employees — but the busser split could NOT be worked out: the tip-out log answered 500 (check the Schedule key)';
+{
+  const w = world(); w.pdf = PDF; w.log = down(); w.st().view = 'tips'; w.redraw();
+  ok('before any import: no box on either view', same(w.boxes(), []) && w.screen().includes('data-keep-x="tips-grid"'));
+  await w.importPdf();
+  ok('the import says the busser split could not be worked out, and why', w.last().s === NOT, w.last());
+  w.fire();
+  ok('"Saved ✓" takes the status line half a second later', w.line() === 'Saved ✓', w.line());
+  ok('⛔ …and the box on the Tips view still says it, word for word', same(w.said('import'), [NOT]), w.boxes());
+  ok('…with what it was and when, in the line\'s own colour (red)', /^Timesheet import, \d{1,2}:\d{2}\s?[AP]M$/.test(w.box('import')[0] || '') && w.edge('import') === '#f87171', [w.box('import')[0], w.edge('import')]);
+  const at = inside(w.screen()) || [0, 0];
+  ok('it sits under the import button and over the sheet', at[0] > w.screen().indexOf('Import timesheet<input') && at[1] < w.screen().indexOf('data-keep-x="tips-grid"') && w.screen().includes('Import timesheet<input'));
+  w.redraw(); ok('⛔ a redraw leaves it', w.line() === '' && same(w.said('import'), [NOT]));
+  w.st().view = 'hours'; w.redraw();
+  ok('⛔ the Hours view has the same button, and the same box', w.screen().includes('Import timesheet<input') && same(w.said('import'), [NOT]) && w.boxes().length === 1, w.boxes());
+}
+{
+  // every way an import can end, on the view it is pressed on
+  const ways = [
+    ['a good one', { log: LOG16 }, '✓ imported 1 employees + busser split $40.00 across 1 — saved', '#34d399', true],
+    ['the log answers with a reason', { answers: down('a <b>bad</b> key') }, '✓ imported 1 employees — but the busser split could NOT be worked out: a <b>bad</b> key (check the Schedule key)', '#f87171', true],
+    ['the log can\'t be reached', { answers: async () => { throw new Error('Failed to fetch'); } }, '✓ imported 1 employees — but the busser split could NOT be worked out: Failed to fetch (check the Schedule key)', '#f87171', true],
+    ['no busser lines in the PDF', { pdf: { ...PDF, shifts: [] } }, '✓ imported 1 employees — but no busser clock-in lines were found in this PDF, so there is no split', '#fbbf24', true],
+    ['no pool on those nights', {}, '✓ imported 1 employees — busser shifts found, but the tip-out log has no busser pool on those nights, so there is nothing to split', '#fbbf24', true],
+    ['not a timesheet', { pdf: { people: {}, shifts: [], punches: [] } }, '⚠ no employees found — is this the MICROS time-card PDF?', '#f87171', false],
+    ['a PDF that can\'t be read', { read: async () => { throw new Error('Invalid <i>PDF</i>'); } }, '⚠ import failed: Invalid <i>PDF</i>', '#f87171', false],
+  ];
+  for (const [what, o, says, colour, saves] of ways) for (const view of ['tips', 'hours']) {
+    const w = world({ log: o.log || [] }); w.pdf = o.pdf || PDF; if (o.answers) w.log = o.answers; if (o.read) w.readPdf = o.read;
+    w.st().view = view; w.redraw(); await w.importPdf(); w.redraw(); const n = w.fire(); w.redraw();
+    ok('⛔ ' + what + ' (' + view + '): the line stays, in its colour, escaped', w.last().s === (saves ? 'Saved ✓' : says) && same(w.said('import'), [says]) && w.edge('import') === colour && !/<[bi]>/.test(w.boxHTML('import')) && n === (saves ? 1 : 0) && w.pushed.length === n, [w.box('import'), w.edge('import'), n]);
+  }
+}
+{
+  // the import's line and the pull's: each its own
+  const w = world({ labor: busy, log: LOG16 }), tick = () => new Promise((r) => setTimeout(r, 4)); w.pdf = PDF;
+  await w.pull(); w.fire(); await w.settle(); const pulled = w.said(); await tick();
+  await w.importPdf(); w.fire(); await w.settle(); const GOOD = ['✓ imported 1 employees + busser split $40.00 across 1 — saved'];
+  ok('⛔ an import after a pull: both lines, the newest first', pulled.length > 4 && same(w.said(), pulled) && same(w.said('import'), GOOD) && same(w.boxes().map((b) => b.what), ['import', 'pull']), w.boxes().map((b) => b.what));
+  let answer; const real = w.register; w.register = () => new Promise((r) => { answer = r; });
+  await tick(); const again = w.pull(); await w.settle();
+  ok('⛔ the next pull clears its own line, not the import\'s', same(w.said(), []) && same(w.said('import'), GOOD), w.boxes().map((b) => b.what));
+  answer(await real()); await again; w.fire(); await w.settle();
+  ok('…and its new line goes first', same(w.boxes().map((b) => b.what), ['pull', 'import']) && w.said().length > 4 && same(w.said('import'), GOOD), w.boxes().map((b) => b.what));
+  w.st().view = 'tips'; w.redraw();
+  ok('⛔ the Tips view shows the import\'s and not the pull\'s: its button is not there', same(w.boxes().map((b) => b.what), ['import']) && !w.screen().includes('Pull hours from POS</button>'), w.boxes().map((b) => b.what));
+  let read; w.readPdf = () => new Promise((r) => { read = r; });
+  const had = same(w.said('import'), GOOD), next = w.importPdf(); await w.settle();
+  ok('⛔ the old line is gone the moment the next import starts', had && same(w.boxes(), []) && w.line() === 'Parsing the timesheet…', [w.box('import'), w.line()]);
+  read([]); await next; w.fire(); w.st().view = 'hours'; w.redraw();
+  ok('…and the pull\'s is still on Hours', w.said().length > 4 && same(w.said('import'), GOOD));
+  await w.importPdf([]); ok('choosing no file changes nothing', same(w.said('import'), GOOD) && w.said().length > 4 && w.fire() === 0);
+  const state = () => JSON.stringify({ ...w.st(), pullSaid: 0 }), before = { state: state(), pushed: w.pushed.length, fetches: w.fetches, reads: w.reads, kept: w.kept(), pull: w.said() };
+  const hid = w.hide('import'); w.redraw();
+  ok('⛔ ✕ on the import\'s hides that one only, for good', hid && same(w.box('import'), []) && same(w.said(), before.pull) && before.pull.length > 4, w.boxes().map((b) => b.what));
+  ok('⛔ …and saves nothing, reads nothing and changes nothing else', hid && w.fire() === 0 && w.pushed.length === before.pushed && w.fetches === before.fetches && w.reads === before.reads && state() === before.state && same(w.kept(), before.kept));
+  w.readPdf = async () => []; await w.importPdf(); w.fire(); const both = w.boxes().length; w.hide(); w.redraw();
+  ok('⛔ ✕ on the pull\'s hides that one only', both === 2 && same(w.box(), []) && same(w.said('import'), GOOD), w.boxes().map((b) => b.what));
+}
+{
+  // its dates
+  const w = world({ log: LOG16 }); w.pdf = PDF; w.st().view = 'tips'; w.redraw(); await w.importPdf(); w.fire(); const mine = w.said('import');
+  w.setStart('2026-12-21'); w.setEnd('2027-01-03'); await w.settle();
+  ok('⛔ another pay period does not show it', mine.length === 1 && w.screen().includes(CONTAINER) && same(w.boxes(), []));
+  let read; w.readPdf = () => new Promise((r) => { read = r; });
+  const slow = w.importPdf(); await w.settle(); w.setStart('2026-12-07'); w.setEnd('2026-12-20'); await w.settle();
+  ok('⛔ …and back on its own dates it is there', mine.length === 1 && same(w.said('import'), mine), w.box('import'));
+  const n = w.pushed.length; read([]); await slow; w.redraw();
+  ok('⛔ dates changed while the PDF was being read: nothing saved, and the line on these dates is left alone', w.fire() === 0 && w.pushed.length === n && mine.length === 1 && same(w.said('import'), mine) && w.last().s.startsWith('⚠ nothing filled in — the dates changed'), w.box('import'));
+  w.setStart('2026-12-21'); w.setEnd('2027-01-03'); await w.settle();
+  ok('⛔ …the dates it was chosen for say so', same(w.said('import'), ['⚠ nothing filled in — the dates changed while the timesheet was being read. Import it again.']) && w.edge('import') === '#fbbf24', w.box('import'));
 }
 
 console.log('\n' + (bad ? bad + ' FAILED' : 'all good'));

@@ -244,7 +244,7 @@ function world({ cells = {}, savedNights = null, hoursOut = {} } = {}) {
     ${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}
     ${grab('tipsCheckBanner')}
     ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}
-    ${grab('tipsHTML')}
+    ${grab('tipsPullSaidHTML')}${grab('tipsHTML')}
     ctx.html=tipsHTML;
   `)(ctx);
   return ctx.html();
