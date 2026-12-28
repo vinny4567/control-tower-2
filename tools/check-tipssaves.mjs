@@ -131,7 +131,7 @@ function longRead(name, { bumpDuring }) {
     'tipsSaveHoursSoon', 'tipsSaveEmpIds', 'tipsHTML', 'activeTab', 'TIPS', 'document', 'esc', 'tipMoney',
     'tipsState', 'tipsExtractPdfLines', 'tipsParseMicros', 'tipsComputeBusserSplit', 'tipsLoadPdfjs',
     'fetch', 'TIPS_LOG_URL', 'TIPS_LOG_KEY', 'tipsScanTimesheets', 'tipsRerender', 'tipsActive',
-    'tipsPosPersonName', 'tipDays', 'tipDayLabel', 'tipsApplyPosSplit', 'posLongHow', 'posLongShifts', 'posAutoRule', 'posAutoShifts',
+    'tipsPosPersonName', 'tipDays', 'tipDayLabel', 'tipsApplyPosSplit', 'tipsPullSay', 'posLongHow', 'posLongShifts', 'posAutoRule', 'posAutoShifts',
     `let tipsGen; Object.defineProperty(this,'x',{});
      ${body.replace(/\btipsGen\b/g, 'env.gen')}
      return ${name};`
@@ -152,6 +152,7 @@ function longRead(name, { bumpDuring }) {
     async () => [], () => ({ people: {}, shifts: [], punches: [] }), () => ({ split: {}, byDay: {}, posNights: [] }), async () => {},
     async () => ({ ok: true, json: async () => ({ log: [] }) }), '', () => '', () => {}, () => {}, () => false,
     (eid, n) => n, () => [], (d) => '', () => { seen.applied = (seen.applied || 0) + 1; },
+    () => {},   // tipsPullSay: the line that stays is check-pull-line.mjs's
     ...new Function(src.slice(src.indexOf('const POS_LONG_SAY='), src.indexOf('};', src.indexOf('const POS_LONG_SAY=')) + 2) + lift('posFlagged') + '\n' + lift('posLongHow') + '\n' + lift('posLongShifts') + '\nreturn [posLongHow,posLongShifts];')(),   // the real ones: the pull names a shift over 16 h with them
     ...new Function(src.slice(src.indexOf('const POS_AUTO_SAY='), src.indexOf('}};', src.indexOf('const POS_AUTO_SAY=')) + 3) + lift('posFlagged') + '\n' + lift('posAutoRule') + '\n' + lift('posAutoShifts') + '\nreturn [posAutoRule,posAutoShifts];')());   // and these: a clock-out the mini filed
   return { run: fn, seen, env };

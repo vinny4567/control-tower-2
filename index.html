@@ -6741,7 +6741,7 @@ function tipCanon(name){const k=tipNormKey(name);if(!k)return String(name||'').t
 // aliases once, so MICROS spellings like "Priscill Lagace" keep landing on the right
 // person. Nothing writes it; tipRosterFixPriscilla (which used to) is retired.
 const TIPS_ROSTER_KEY='ct_tips_roster';
-let tipsState={start:null,end:null,cells:{},adds:{},expanded:{},hours:{},hoursOut:{},empIds:{},busserSplit:{},busserSplitByDay:{},view:'tips',loaded:false,loading:false};
+let tipsState={start:null,end:null,cells:{},adds:{},expanded:{},hours:{},hoursOut:{},empIds:{},busserSplit:{},busserSplitByDay:{},pullSaid:{},pullWarn:{},view:'tips',loaded:false,loading:false};
 let tipsGen=0;   // bumped on every (re)load; guards against two period-loads racing and crossing data
 // ⛔ NO ACTION IN TIPS OR STAFF MAY MOVE THE SCROLL — Vinny, 11/20/26: "make sure it doesnt
 // snap me back up after pressing something in the dropdown, that seems to be a reoccuring
@@ -7007,6 +7007,7 @@ async function tipsImportTimesheet(input){
     // empty split through is how a good period gets wiped by a bad read.
     if(gen!==tipsGen){tipsSetStatus('⚠ nothing filled in — the dates changed while the timesheet was being read. Import it again.','#fbbf24');return;}
     const n=tipsMergeMicros(people,split,byDay,nb?undefined:{keepSplit:true});
+    if(nb&&tipsState.pullWarn)tipsState.pullWarn.split='';   // every night's split was just worked out from the log
     tipsSaveHoursSoon();   // (no tipsSaveEmpIds — the import no longer touches the old ID list)
     if(tipsActive())tipsRedraw();
     // Say why when there is no split — this failed silently for weeks behind a cheerful
@@ -7043,7 +7044,8 @@ async function tipsPullFromPos(){
   if(!posS.srv){tipsSetStatus('⚠ no register server set — POS tab → Connections','#f87171');return;}
   const from=tipISO(tipsState.start),to=tipISO(tipsState.end);
   if(!from||!to){tipsSetStatus('⚠ pick a date range first','#f87171');return;}
-  tipsSetStatus('Reading the register, '+from+' → '+to+'…','var(--text-dim)');
+  const say=(t,c)=>{tipsPullSay(from,to,t,c);tipsSetStatus(t,c);};   // the status line, and the box that keeps it
+  tipsPullSay(from,to,'');tipsSetStatus('Reading the register, '+from+' → '+to+'…','var(--text-dim)');
   // WHICH fortnight this read is about. The register call takes seconds; click another
   // date inside it and the rows coming back describe the period he LEFT. The saves below
   // would refuse (they carry the same guard), but the grid on screen would already be
@@ -7051,17 +7053,17 @@ async function tipsPullFromPos(){
   const gen=tipsGen;
   let r;
   try{r=await posSrv('/api/reports/labor?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));}
-  catch(e){tipsSetStatus('⚠ could not reach the register: '+(e&&e.message||e),'#f87171');return;}
+  catch(e){say('⚠ could not reach the register: '+(e&&e.message||e),'#f87171');return;}
   if(r.status===404){
-    tipsSetStatus('⚠ this mini does not serve /api/reports/labor yet','#fbbf24');return;}
-  if(!r.ok){tipsSetStatus('⚠ the register answered '+r.status+(r.body&&r.body.error?(' — '+r.body.error):''),'#f87171');return;}
+    say('⚠ this mini does not serve /api/reports/labor yet','#fbbf24');return;}
+  if(!r.ok){say('⚠ the register answered '+r.status+(r.body&&r.body.error?(' — '+r.body.error):''),'#f87171');return;}
   const rows=(r.body&&r.body.people)||[];
   // TWO PEOPLE, ONE NAME. A check records the server as free text, so when two
   // employees share a display name their on-check tips cannot be told apart — the mini
   // attributes the lot to one row and names the clash here. Payroll has to know, or
   // somebody's tips are quietly on somebody else's cheque.
   const clash=(r.body&&r.body.tip_name_collisions)||[];
-  if(!rows.length){tipsSetStatus('The register has no hours in '+from+' → '+to+' — nobody punched, or these dates are before the clock went live','var(--text-dim)');return;}
+  if(!rows.length){say('The register has no hours in '+from+' → '+to+' — nobody punched, or these dates are before the clock went live','var(--text-dim)');return;}
 
   // Into the same shape the timesheet parser produces, so ONE merge fills this grid
   // and the two sources can never drift apart in how they land.
@@ -7100,10 +7102,9 @@ async function tipsPullFromPos(){
   const hm=(ms)=>{if(ms==null||ms==='')return '';const d=new Date(+ms);if(isNaN(d))return '';return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
   const mdOf=(sh)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(sh.date||''));if(m)return (+m[2])+'/'+(+m[3]);const t=sh.in!=null?sh.in:sh.out;const d=new Date(+t);return isNaN(d)?'':(d.getMonth()+1)+'/'+d.getDate();};
   // A shift the mini flags as over 16 h (POS-UI #15) keeps the flag, its span and how it counts (16.00, or in full and who
-  // approved it) on its punch, so the time-sheet checks
-  // name it beside their own 14 h check, which cannot see a shift that runs past a day: a punch keeps only a date and
-  // HH:MM, so 5pm → 6pm eleven days later reads as 1 h. Saved with the punches, so it is still there on a later visit,
-  // and a pull after the clock-out is fixed brings that shift back without it.
+  // approved it) on its punch, so the time-sheet checks name it beside their own 14 h check, which cannot see a shift that
+  // runs past a day: a punch keeps only a date and HH:MM, so 5pm → 6pm eleven days later reads as 1 h. Saved with the
+  // punches, so it is still there on a later visit, and a pull after the clock-out is fixed brings that shift back without it.
   const posPunches=posShifts.map(sh=>{const p={name:nameFor(sh.emp_id,sh.name),job:sh.job||'',date:mdOf(sh),inTime:hm(sh.in),outTime:hm(sh.out),src:'pos'};
     if(sh.long===true){p.long=true;const sp=+sh.span_hours;if(isFinite(sp)&&sp>0)p.spanH=Math.round(sp*100)/100;
       const how=posLongHow(sh);if(how==='capped')p.capped=true;else if(how==='approved')p.okBy=String(sh.approved_by||'a manager');}
@@ -7117,18 +7118,19 @@ async function tipsPullFromPos(){
   catch(e){logErr=(e&&e.message)||String(e);}
   const inPeriod={};tipDays().forEach(d=>inPeriod[tipDayLabel(d)]=true);
   const ps=logErr?{byDay:{},posNights:[]}:tipsComputeBusserSplit([],log,inPeriod,nameFor);
-  if(gen!==tipsGen){tipsSetStatus('⚠ nothing filled in — the dates changed while the register was being read. Press it again.','#fbbf24');return;}
+  if(gen!==tipsGen){say('⚠ nothing filled in — the dates changed while the register was being read. Press it again.','#fbbf24');return;}
   const n=tipsMergeMicros(people,{},{},{keepRates:true,keepSplit:true,exactNames:true});
   if(ps.posNights.length)tipsApplyPosSplit(ps.byDay,ps.posNights);
   const posDates=new Set(posPunches.map(p=>p.date));
   tipsState.punches=(tipsState.punches||[]).filter(p=>p.src!=='pos'&&!posDates.has(p.date)).concat(posPunches);   // MICROS punches stay for nights the register has none
+  tipsState.pullWarn={names:clash.slice(),split:logErr||''};   // the two things only this pull's line says: tipsPullWarnHTML keeps them
   tipsSaveHoursSoon();   // (no tipsSaveEmpIds — the register's employee number is not a Paychex ID)
   if(tipsActive())tipsRedraw();
   if(typeof tipsScanTimesheets==='function')tipsScanTimesheets(true);
   // An unpunched shift is somebody's pay being wrong, and it has to be LOUD — a
   // manager who does not hear about it signs off a period that is short a night.
   const tipNote=posTips?('  ·  register also recorded '+tipMoney(posTips/100)+' in charge tips (not filled in — the tip sheet still owns those)'):'';
-  const clashNote=clash.length?('  ·  ⚠ two people share the name '+clash.slice(0,3).map(esc).join(', ')+(clash.length>3?' …':'')+' — their on-check tips could not be split, verify by hand'):'';
+  const clashNote=clash.length?('  ·  ⚠ two people share the name '+clash.slice(0,3).join(', ')+(clash.length>3?' …':'')+' — their on-check tips could not be split, verify by hand'):'';
   const splitNote=logErr?('  ·  ⚠ busser split not updated — '+logErr)
     :ps.posNights.length?('  ·  busser split from the register for '+ps.posNights.length+' night'+(ps.posNights.length>1?'s':''))
     :Object.keys(tipsState.busserSplit||{}).length?''
@@ -7139,13 +7141,43 @@ async function tipsPullFromPos(){
   // caps, the full span for an approved one (Vinny's B). Nothing here works them out from the punches.
   const longNote=[longS.cappedText,longS.lookText].filter(Boolean).map(t=>'  ·  ⚠ '+t).join('')+(longS.approvedText?'  ·  ✓ '+longS.approvedText:'');
   // (M1) …and so is a clock-out the mini filed itself. One that needs a real time goes first, in red: the hours just
-  // filled in hold almost nothing for it. tipsAutoOutHTML keeps both on the Hours view after this line is gone.
+  // filled in hold almost nothing for it. tipsAutoOutHTML keeps both on the Hours view after this line is dismissed.
   const staleNote=autoS.stale?('  ·  ⚠ '+autoS.staleText):'',filedNote=autoS.filed?('  ·  ⚠ '+autoS.filedText):'';
   if(warn.length){
-    tipsSetStatus('✓ '+n+' from the register — ⚠ '+warn.length+' unfinished shift'+(warn.length>1?'s':'')+': '+warn.slice(0,3).join('; ')+(warn.length>3?' …':'')+staleNote+longNote+filedNote+tipNote+clashNote+splitNote,autoS.stale?'#f87171':'#fbbf24');
+    say('✓ '+n+' from the register — ⚠ '+warn.length+' unfinished shift'+(warn.length>1?'s':'')+': '+warn.slice(0,3).join('; ')+(warn.length>3?' …':'')+staleNote+longNote+filedNote+tipNote+clashNote+splitNote,autoS.stale?'#f87171':'#fbbf24');
   }else{
-    tipsSetStatus('✓ hours for '+n+' employee'+(n===1?'':'s')+' pulled from the register — rates and tips untouched'+staleNote+longNote+filedNote+tipNote+clashNote+splitNote,autoS.stale?'#f87171':(longS.count||autoS.filed||clash.length||splitWarn)?'#fbbf24':'#34d399');
+    say('✓ hours for '+n+' employee'+(n===1?'':'s')+' pulled from the register — rates and tips untouched'+staleNote+longNote+filedNote+tipNote+clashNote+splitNote,autoS.stale?'#f87171':(longS.count||autoS.filed||clash.length||splitWarn)?'#fbbf24':'#34d399');
   }
+}
+// THE PULL'S OWN LINE STAYS (Jarvis 12/27). Every save and redraw writes over the status line: the pull's message lasted
+// about half a second there before "Saved ✓", and the line was blank at one second, warnings included. So it is also kept
+// here, by its dates (one fortnight's line never shows on another), and drawn under the pull button until the next pull of
+// those dates starts, or its ✕. On this page only: ✕ saves nothing, so an old page can't write its hours over newer ones.
+// The line's colour is the box's edge: in one colour throughout, a red line would paint its "✓ approved in full" red too.
+function tipsPullSay(from,to,t,c){
+  const said=tipsState.pullSaid||(tipsState.pullSaid={}),k=from+' → '+to;
+  if(t)said[k]={t:String(t),c,at:Date.now()};else delete said[k];
+  const el=document.getElementById('tips-pull-said');if(el)el.innerHTML=tipsPullSaidHTML();
+}
+function tipsPullSaidHTML(){
+  const s=(tipsState.pullSaid||{})[tipISO(tipsState.start)+' → '+tipISO(tipsState.end)];if(!s)return '';
+  return `<div data-pull-said style="display:flex;align-items:flex-start;gap:12px;box-sizing:border-box;width:860px;max-width:100%;border:1px solid var(--border);border-left:4px solid ${s.c};background:var(--surface);border-radius:10px;padding:9px 6px 9px 13px;margin-bottom:12px">
+    <div style="flex:1;min-width:0;font-size:12.5px;line-height:1.5;color:var(--text)">
+      <div style="font-size:11px;color:var(--text-muted)">Register pull, ${esc(docTime(s.at))}</div>
+      ${s.t.split('  ·  ').map(x=>`<div>${esc(x)}</div>`).join('')}
+    </div>
+    <button onclick="tipsPullSay(tipISO(tipsState.start),tipISO(tipsState.end),'')" title="Hide this message" aria-label="Hide this message" style="flex:none;background:none;border:0;color:var(--text-dim);font-size:15px;line-height:1;padding:8px 12px;cursor:pointer">✕</button>
+  </div>`;
+}
+// …and the two things nothing else on the screen says are saved with the period by the pull, like the punches
+// tipsAutoOuts reads, so they outlast that line and are there on a later visit, until a pull no longer finds them: two
+// people who share a name, and a busser split the pull could not bring up to date (also cleared by a timesheet import that
+// works the whole split out again). Words only: nobody's hours, tips or split change here.
+function tipsPullWarnHTML(){
+  const w=tipsState.pullWarn||{},names=[].concat(w.names||[]),say=[
+    names.length?'two people share the name '+names.join(', ')+' — their on-check tips could not be split, verify by hand':'',
+    w.split?'busser split not updated at the last register pull ('+w.split+'): the bussers’ shares here are from before it. Press Pull hours from POS again.':''].filter(Boolean);
+  return say.length?`<div data-pull-warn style="border:1px solid rgba(251,191,36,.3);background:rgba(251,191,36,.05);border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:12.5px;font-weight:700;line-height:1.5;color:#fbbf24">${say.map(x=>`<div>⚠ ${esc(x)}</div>`).join('')}</div>`:'';
 }
 function tipsPosBtnHTML(){
   const on=!!posS.srv;
@@ -7298,7 +7330,7 @@ function tipsSaveHoursSoon(){
   clearTimeout(tipsHoursSaveTimer);
   tipsHoursSaveTimer=setTimeout(()=>{
     if(gen!==tipsGen)return;   // the period moved under us — this save is no longer about anything on screen
-    try{kvPush(key,{hours:tipsState.hours,empIds:tipsState.empIds,busserSplit:tipsState.busserSplit,busserSplitByDay:tipsState.busserSplitByDay,punches:tipsState.punches||[],hoursOut:tipsState.hoursOut||{}},Date.now());tipsSetStatus('Saved ✓','var(--text-dim)');}
+    try{kvPush(key,{hours:tipsState.hours,empIds:tipsState.empIds,busserSplit:tipsState.busserSplit,busserSplitByDay:tipsState.busserSplitByDay,punches:tipsState.punches||[],hoursOut:tipsState.hoursOut||{},pullWarn:tipsState.pullWarn||{}},Date.now());tipsSetStatus('Saved ✓','var(--text-dim)');}
     catch(e){tipsSetStatus('⚠ not saved','#f87171');}
   },600);
   tipsSetStatus('Saving…','var(--text-dim)');
@@ -7753,6 +7785,7 @@ async function tipsInit(){
   tipsState.hours=(rh&&rh.v&&rh.v.hours)?rh.v.hours:{};   // emp-IDs never change → remembered globally across periods
 tipsState.empIds=(rh&&rh.v&&rh.v.empIds)?rh.v.empIds:{};   // carried through the period's hours save untouched — NEVER read as an ID (Staff is the only source)
 tipsState.busserSplit=(rh&&rh.v&&rh.v.busserSplit)?rh.v.busserSplit:{};tipsState.busserSplitByDay=(rh&&rh.v&&rh.v.busserSplitByDay)?rh.v.busserSplitByDay:{};tipsState.punches=(rh&&rh.v&&rh.v.punches)?rh.v.punches:[];tipsState.hoursOut=(rh&&rh.v&&rh.v.hoursOut)?rh.v.hoursOut:{};   // per-person + per-night busser pool split, and who he took out by hand
+tipsState.pullWarn=(rh&&rh.v&&rh.v.pullWarn)?rh.v.pullWarn:{};   // what the last register pull warned about (tipsPullWarnHTML)
   let _mig=tipMigrateCells();if(tipCleanAdds())_mig=true;if(_mig)tipsSaveSoon();   // upgrade legacy {v,upt,wed} cells + heal stale adds
   tipsState.loaded=true;tipsState.loading=false;
   if(tipsActive())tipsRedraw();
@@ -7784,7 +7817,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tipsActiv
 function tipsReload(){tipsGen++;tipsState.loaded=false;tipsState.loading=false;tipsState.cells={};tipsState.adds={};
   // The busser split belongs to a period as much as the cells do. Leaving it behind meant
   // last fortnight's shares sat on the new one until the load finished overwriting them.
-  tipsState.hours={};tipsState.busserSplit={};tipsState.busserSplitByDay={};tipsState.punches=[];tipsState.checks=null;tipsState.hoursOut={};
+  tipsState.hours={};tipsState.busserSplit={};tipsState.busserSplitByDay={};tipsState.punches=[];tipsState.checks=null;tipsState.hoursOut={};tipsState.pullWarn={};
   tipsRedraw();tipsInit();}
 // FREE DATES — Vinny 12/01: "for the tips date picker, let me freely select dates instead of it
 // jumping to a 2 week period". A picked From or To is kept exactly; the other end is left alone.
@@ -8401,7 +8434,7 @@ function hoursHTML(){
   if(!names.length)body=`<tr><td colspan="7" style="padding:34px;text-align:center;color:var(--text-dim);line-height:1.6">No hours or tips yet — pick a date range to pull weddings, and give me the MICROS timesheet.</td></tr>`;
   return `
   <div style="height:100%;overflow-y:auto;padding:2px 2px 56px">
-    ${tipsAutoOutHTML(autoOuts)}${_checks}
+    ${tipsAutoOutHTML(autoOuts)}${tipsPullWarnHTML()}${_checks}
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
       ${tipsToggleHTML('hours')}
       <div style="display:flex;align-items:center;gap:6px">
@@ -8418,6 +8451,7 @@ function hoursHTML(){
       <span id="tips-csv-left" style="font-size:12px"></span>
       ${tipsCsvBtnHTML()}
     </div>
+    <div id="tips-pull-said">${tipsPullSaidHTML()}</div>
     <div data-keep-x="hours-grid" style="overflow-x:auto;border:1px solid var(--border);border-radius:12px;width:860px;max-width:100%">
       <table style="border-collapse:collapse;font-size:13px;width:100%">
         <thead><tr style="background:var(--surface)">

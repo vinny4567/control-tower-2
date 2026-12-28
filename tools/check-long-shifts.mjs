@@ -167,7 +167,7 @@ function world({ labor, state = {}, from = [2026, 10, 16], to = [2026, 10, 29], 
     ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipISO')}${grab('tipDayLabel')}
     ${grab('staffKeyOf')}${grab('staffResolveForTips')}
     ${grab('tipsStaffByEmpId')}${grab('tipsPosPersonName')}${grab('tipsComputeBusserSplit')}${grab('tipsApplyPosSplit')}
-    ${grab('tipsMergeMicros')}${LONG_SRC}${AUTO_SRC}${grab('tipsPullFromPos')}
+    ${grab('tipsMergeMicros')}${LONG_SRC}${AUTO_SRC}${grab('tipsPullFromPos')}const document={getElementById:()=>null};${grab('tipsPullSay')}
     ${grabConst('TS_RULES')}
     ${grab('tsDec')}${grab('tsLen')}${grab('tsFmt')}${grab('tsCheckRow')}${grab('tsCheckAll')}
     ctx.pull=tipsPullFromPos;ctx.check=tsCheckRow;ctx.checkAll=tsCheckAll;ctx.st=()=>tipsState;ctx.rules=TS_RULES;ctx.len=tsLen;

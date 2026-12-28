@@ -104,7 +104,7 @@ const R = new Function(HTMLESC + src.match(/const posRepMoney=.*;/)[0] + `
 }
 
 // ── C–E. the Tips tab: the real pull, save, scan and Hours screen, from the button to what is on the screen after ─────
-const HOURS_FNS = ['tipsAutoOuts', 'tipsAutoOutHTML', 'tipsAutoMark'].filter(has);
+const HOURS_FNS = ['tipsAutoOuts', 'tipsAutoOutHTML', 'tipsAutoMark', 'docTime', 'tipsPullSay', 'tipsPullSaidHTML', 'tipsPullWarnHTML'].filter(has);   // the last four: the pull's lasting line, check-pull-line.mjs's
 function world({ labor, staff = {}, saved = null, wedding = [] }) {
   const ctx = { status: [], timers: [], pushed: [], labor };
   new Function('ctx', HTMLESC + `
@@ -129,10 +129,12 @@ function world({ labor, staff = {}, saved = null, wedding = [] }) {
     'tipBusserSplit', 'tipBusserSplitPeople', 'tipRowTotals', 'tipId', 'tipPaychexId', 'tipIdBadgeHTML', 'tipHours', 'tipPersonKey', 'tipGroupNames', 'tipRegisterGroups', 'tipGroupTotals',
     'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHoursPosPay', 'tipHoursPersonTot', 'tipHoursGroupTot', 'hoursHTML'])}${LONG}${AUTO}${all(HOURS_FNS)}
     ${grab('tipsSetStatus').replace('function tipsSetStatus(s,c){', 'function tipsSetStatus(s,c){ctx.status.push({s:String(s),c});')}
-    ctx.pull=tipsPullFromPos;ctx.check=tsCheckRow;ctx.checkAll=tsCheckAll;ctx.rules=TS_RULES;ctx.st=()=>tipsState;ctx.html=()=>hoursHTML();ctx.screen=()=>vp.innerHTML;ctx.line=line;
+    ctx.pull=tipsPullFromPos;ctx.check=tsCheckRow;ctx.checkAll=tsCheckAll;ctx.rules=TS_RULES;ctx.st=()=>tipsState;ctx.html=()=>hoursHTML();ctx.screen=()=>vp.innerHTML;ctx.redraw=tipsRedraw;ctx.line=line;
   `)(ctx);
-  // press the button, then let everything it started finish: the save half a second later, and the time-sheet scan
-  ctx.press = async () => { await ctx.pull(); ctx.said = ctx.status[ctx.status.length - 1]; for (let i = 0; i < 40; i++) await null; while (ctx.timers.length) ctx.timers.shift()(); for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r)); };
+  // press the button, then let everything it started finish: the save half a second later, and the time-sheet scan. Since
+  // 12/27 the pull's own line stays on the screen after that (check-pull-line.mjs), in the same words as the banner, so it is
+  // dismissed here: what the screens below say is the banner's, the checks' and the sheet's own. ctx.after = before that.
+  ctx.press = async () => { await ctx.pull(); ctx.said = ctx.status[ctx.status.length - 1]; for (let i = 0; i < 40; i++) await null; while (ctx.timers.length) ctx.timers.shift()(); for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r)); ctx.after = ctx.screen(); ctx.st().pullSaid = {}; ctx.redraw(); };
   return ctx;
 }
 const pressed = async (labor, more = {}) => { const w = world({ labor, ...more }); await w.press(); return w; };
@@ -182,7 +184,7 @@ console.log('\nD. the time-sheet checks');
 console.log('\nE. the Hours screen, after the pull, the save and the scan have all finished');
 {
   const html = live.screen(), c = strip(html), at = (x) => html.indexOf(x), head = 'needs a real clock-out time</div>';
-  ok('(control) the save did run, and the screen was drawn again after it: the pull\'s own line is gone', live.pushed.length === 1 && live.status.some((x) => x.s === 'Saved ✓') && !strip(html).some((x) => x.startsWith('✓ hours for')));
+  ok('(control) the save did run, the scan drew the screen again after it, and the pull\'s own line is not on it', live.after.includes('to check on the time sheets') && live.pushed.length === 1 && live.status.some((x) => x.s === 'Saved ✓') && !c.some((x) => x.startsWith('✓ hours for')));
   ok('⛔ the shift that needs a real time is STILL on the screen, above the checks and the pull button', at(head) > 0 && at(head) < at('to check on the time sheets') && at(head) < at('Pull hours from POS</button>'), [at(head), at('to check on the time sheets'), at('Pull hours from POS</button>')]);
   ok('⛔ …hard to miss: a red box, large, naming who, the night and the clock-in', /border:2px solid #f87171/.test(html) && /font-size:17px;font-weight:800;color:#f87171">⚠ 1 shift needs a real clock-out time/.test(html) && c.includes('Eve Testserver 12/19 (in at 5:00pm)'));
   ok('⛔ …what to do about it: the register\'s time card, then this pull again', c.some((x) => /so the hours below hold almost nothing for it\. Set the real time on the register’s time card, then press Pull hours from POS again\.$/.test(x)));
