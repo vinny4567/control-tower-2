@@ -35,6 +35,8 @@ const strip = (h) => h.replace(/<[^>]+>/g, '|').replace(/\s+/g, ' ').split('|').
 ok('posLongShifts is on the page', has('posLongShifts'));
 const LONG_SRC = has('posLongShifts') ? grab('posLongShifts') : 'function posLongShifts(){return {count:0,items:[],text:""};}\n';
 const P = new Function(LONG_SRC + 'return posLongShifts;')();
+// The report and the pull also name the clock-outs the mini filed itself (check-auto-clockout.mjs): the real functions, lifted beside it.
+const AUTO_SRC = has('posAutoShifts') ? grabConst('POS_AUTO_SAY') + '\n' + grab('posFlagged') + grab('posAutoRule') + grab('posAutoShifts') : '';
 const LOOK = 'over 16 h need a look: fix the clock-out at the register before payroll';
 const SUB = 'Those hours are counted as punched in the table below, so the totals include them until the clock-out is fixed.';
 // POS-UI 12/23: what ships now only FLAGS a long shift; its hours still count as punched. No surface may say otherwise.
@@ -103,7 +105,7 @@ const R = new Function(`
   const posRepMissing=(w,t)=>'MISSING:'+w;
   const posRange=()=>({to:'2026-12-14'}),posBizToday=()=>'2026-12-20';
   const posStat=(label,value,sub)=>'STAT|'+label+'|'+value+'|'+sub;
-  ${grab('posLabHrs')}${grab('posLabOt')}${grab('posLabPay')}${grab('posLabPct')}${grab('posLabNet')}${grab('posLabPctColor')}${LONG_SRC}
+  ${grab('posLabHrs')}${grab('posLabOt')}${grab('posLabPay')}${grab('posLabPct')}${grab('posLabNet')}${grab('posLabPctColor')}${LONG_SRC}${AUTO_SRC}
   ${grab('posRepLabor')}${grab('posNsLaborHTML')}
   return {posRepLabor,posNsLaborHTML};`)();
 {
@@ -153,7 +155,7 @@ function world({ labor, state = {} }) {
     ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipISO')}${grab('tipDayLabel')}
     ${grab('staffKeyOf')}${grab('staffResolveForTips')}
     ${grab('tipsStaffByEmpId')}${grab('tipsPosPersonName')}${grab('tipsComputeBusserSplit')}${grab('tipsApplyPosSplit')}
-    ${grab('tipsMergeMicros')}${LONG_SRC}${grab('tipsPullFromPos')}
+    ${grab('tipsMergeMicros')}${LONG_SRC}${AUTO_SRC}${grab('tipsPullFromPos')}
     ${grabConst('TS_RULES')}
     ${grab('tsDec')}${grab('tsLen')}${grab('tsFmt')}${grab('tsCheckRow')}${grab('tsCheckAll')}
     ctx.pull=tipsPullFromPos;ctx.check=tsCheckRow;ctx.checkAll=tsCheckAll;ctx.st=()=>tipsState;ctx.rules=TS_RULES;ctx.len=tsLen;

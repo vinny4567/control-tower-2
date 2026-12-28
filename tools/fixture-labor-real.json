@@ -1,0 +1,325 @@
+{
+ "from": "2026-12-07",
+ "to": "2026-12-20",
+ "totals": {
+  "hours": 80.35,
+  "regular": 80.35,
+  "ot": 0,
+  "pay": 94350,
+  "payComplete": true,
+  "people": 7,
+  "openShifts": 0,
+  "longShifts": 3,
+  "cappedShifts": 2,
+  "approvedShifts": 1,
+  "autoShifts": 4,
+  "staleShifts": 1
+ },
+ "tip_name_collisions": [],
+ "people": [
+  {
+   "emp_id": 1,
+   "name": "Eve Testserver",
+   "jobs": [
+    {
+     "job": "Server",
+     "num": 200,
+     "regular": 5.02,
+     "ot": 0,
+     "rate_cents": 1000,
+     "rate_source": "job",
+     "pay_cents": 5020
+    }
+   ],
+   "hours": 5.02,
+   "regular": 5.02,
+   "ot": 0,
+   "pay_cents": 5020,
+   "open_shifts": 0,
+   "long_shifts": 0,
+   "capped_shifts": 0,
+   "approved_shifts": 0,
+   "auto_shifts": 1,
+   "stale_shifts": 1,
+   "charge_tips_cents": 0
+  },
+  {
+   "emp_id": 2,
+   "name": "Fay Testserver",
+   "jobs": [
+    {
+     "job": "Server",
+     "num": 200,
+     "regular": 6.83,
+     "ot": 0,
+     "rate_cents": 1000,
+     "rate_source": "job",
+     "pay_cents": 6830
+    }
+   ],
+   "hours": 6.83,
+   "regular": 6.83,
+   "ot": 0,
+   "pay_cents": 6830,
+   "open_shifts": 0,
+   "long_shifts": 0,
+   "capped_shifts": 0,
+   "approved_shifts": 0,
+   "auto_shifts": 1,
+   "stale_shifts": 0,
+   "charge_tips_cents": 0
+  },
+  {
+   "emp_id": 3,
+   "name": "Gus Testcook",
+   "jobs": [
+    {
+     "job": "Cook",
+     "num": 104,
+     "regular": 12,
+     "ot": 0,
+     "rate_cents": 1500,
+     "rate_source": "job",
+     "pay_cents": 18000
+    }
+   ],
+   "hours": 12,
+   "regular": 12,
+   "ot": 0,
+   "pay_cents": 18000,
+   "open_shifts": 0,
+   "long_shifts": 0,
+   "capped_shifts": 0,
+   "approved_shifts": 0,
+   "auto_shifts": 1,
+   "stale_shifts": 0,
+   "charge_tips_cents": 0
+  },
+  {
+   "emp_id": 4,
+   "name": "Hal Testserver",
+   "jobs": [
+    {
+     "job": "Server",
+     "num": 200,
+     "regular": 6,
+     "ot": 0,
+     "rate_cents": 1000,
+     "rate_source": "job",
+     "pay_cents": 6000
+    }
+   ],
+   "hours": 6,
+   "regular": 6,
+   "ot": 0,
+   "pay_cents": 6000,
+   "open_shifts": 0,
+   "long_shifts": 0,
+   "capped_shifts": 0,
+   "approved_shifts": 0,
+   "auto_shifts": 0,
+   "stale_shifts": 0,
+   "charge_tips_cents": 0
+  },
+  {
+   "emp_id": 5,
+   "name": "Ida Testcook",
+   "jobs": [
+    {
+     "job": "Cook",
+     "num": 104,
+     "regular": 16,
+     "ot": 0,
+     "rate_cents": 1500,
+     "rate_source": "job",
+     "pay_cents": 24000
+    }
+   ],
+   "hours": 16,
+   "regular": 16,
+   "ot": 0,
+   "pay_cents": 24000,
+   "open_shifts": 0,
+   "long_shifts": 1,
+   "capped_shifts": 1,
+   "approved_shifts": 0,
+   "auto_shifts": 1,
+   "stale_shifts": 0,
+   "charge_tips_cents": 0
+  },
+  {
+   "emp_id": 6,
+   "name": "Jon Testserver",
+   "jobs": [
+    {
+     "job": "Server",
+     "num": 200,
+     "regular": 18.5,
+     "ot": 0,
+     "rate_cents": 1000,
+     "rate_source": "job",
+     "pay_cents": 18500
+    }
+   ],
+   "hours": 18.5,
+   "regular": 18.5,
+   "ot": 0,
+   "pay_cents": 18500,
+   "open_shifts": 0,
+   "long_shifts": 1,
+   "capped_shifts": 0,
+   "approved_shifts": 1,
+   "auto_shifts": 0,
+   "stale_shifts": 0,
+   "charge_tips_cents": 0
+  },
+  {
+   "emp_id": 7,
+   "name": "Kay Testserver",
+   "jobs": [
+    {
+     "job": "Server",
+     "num": 200,
+     "regular": 16,
+     "ot": 0,
+     "rate_cents": 1000,
+     "rate_source": "job",
+     "pay_cents": 16000
+    }
+   ],
+   "hours": 16,
+   "regular": 16,
+   "ot": 0,
+   "pay_cents": 16000,
+   "open_shifts": 0,
+   "long_shifts": 1,
+   "capped_shifts": 1,
+   "approved_shifts": 0,
+   "auto_shifts": 0,
+   "stale_shifts": 0,
+   "charge_tips_cents": 0
+  }
+ ],
+ "shifts": [
+  {
+   "emp_id": 3,
+   "name": "Gus Testcook",
+   "date": "2026-12-15",
+   "in": 1797368400000,
+   "out": 1797411600000,
+   "job": "Cook",
+   "hours": 12,
+   "edited": false,
+   "open": false,
+   "broken": false,
+   "long": false,
+   "auto": true,
+   "auto_rule": "cutoff"
+  },
+  {
+   "emp_id": 2,
+   "name": "Fay Testserver",
+   "date": "2026-12-15",
+   "in": 1797372000000,
+   "out": 1797396600000,
+   "job": "Server",
+   "hours": 6.83,
+   "edited": false,
+   "open": false,
+   "broken": false,
+   "long": false,
+   "auto": true,
+   "auto_rule": "last_check"
+  },
+  {
+   "emp_id": 4,
+   "name": "Hal Testserver",
+   "date": "2026-12-15",
+   "in": 1797375600000,
+   "out": 1797397200000,
+   "job": "Server",
+   "hours": 6,
+   "edited": false,
+   "open": false,
+   "broken": false,
+   "long": false
+  },
+  {
+   "emp_id": 6,
+   "name": "Jon Testserver",
+   "date": "2026-12-16",
+   "in": 1797429600000,
+   "out": 1797496200000,
+   "job": "Server",
+   "hours": 18.5,
+   "edited": false,
+   "open": false,
+   "broken": false,
+   "long": true,
+   "span_hours": 18.5,
+   "approved_by": "Pat Testmanager",
+   "approved_at": 1797526800000
+  },
+  {
+   "emp_id": 5,
+   "name": "Ida Testcook",
+   "date": "2026-12-16",
+   "in": 1797438600000,
+   "out": 1797498000000,
+   "job": "Cook",
+   "hours": 16,
+   "edited": false,
+   "open": false,
+   "broken": false,
+   "long": true,
+   "span_hours": 16.5,
+   "capped": true,
+   "auto": true,
+   "auto_rule": "cutoff"
+  },
+  {
+   "emp_id": 7,
+   "name": "Kay Testserver",
+   "date": "2026-12-18",
+   "in": 1797606000000,
+   "out": 1797669900000,
+   "job": "Server",
+   "hours": 16,
+   "edited": false,
+   "open": false,
+   "broken": false,
+   "long": true,
+   "span_hours": 17.75,
+   "capped": true
+  },
+  {
+   "emp_id": 1,
+   "name": "Eve Testserver",
+   "date": "2026-12-18",
+   "in": 1797634800000,
+   "out": 1797652800000,
+   "job": "Server",
+   "hours": 5,
+   "edited": false,
+   "open": false,
+   "broken": false,
+   "long": false
+  },
+  {
+   "emp_id": 1,
+   "name": "Eve Testserver",
+   "date": "2026-12-19",
+   "in": 1797721200000,
+   "out": 1797721260000,
+   "job": "Server",
+   "hours": 0.02,
+   "edited": false,
+   "open": false,
+   "broken": false,
+   "long": false,
+   "auto": true,
+   "auto_rule": "stale",
+   "needs_real_out": true
+  }
+ ]
+}

@@ -73,7 +73,7 @@ function world({ people = {}, aliases = {}, cells = {}, hours = {}, empIds = {},
     ${grab('tipPaychexId')}${grab('tipIdBadgeHTML')}${grab('csvEsc')}${grab('tipHours')}
     ${grab('tipPersonKey')}${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}${grab('tipEditTarget')}${grab('tipCellEditGroup')}${grab('tipSetDept')}
     ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}${grab('tipsCheckBanner')}${grab('tipsHTML')}${grab('tipsPaychexCsv')}${grab('tipCellEdit')}${grab('tipEditSet')}${grab('tipRefreshCell')}${grab('tipRefreshRow')}${grab('tipsUpdateGrand')}
-    ${grab('hoursSrc')}${grab('isRestEmp')}${grab('tipHoursPosPay')}${grab('tipHoursPersonTot')}${grab('tipHoursGroupTot')}${grab('hoursHTML')}
+    ${grab('hoursSrc')}${grab('isRestEmp')}${grab('tipHoursPosPay')}${grab('tipHoursPersonTot')}${grab('tipHoursGroupTot')}${grabConst('POS_AUTO_SAY')}${grab('tipsAutoOuts')}${grab('tipsAutoOutHTML')}${grab('tipsAutoMark')}${grab('hoursHTML')}
     ${grab('tipNormKey')}${grab('tipHoursDelPerson')}${grab('tipHoursDelGroup')}
     ${grabConst('TIP_HAND_SEC')}${grab('tipHandSrc')}${grab('tipHoursSetPos')}${grab('tipHoursInput')}${grab('tipHoursInputHand')}${grab('tipHoursDelPos')}${grab('tipRestSide')}${grab('tipsMergeMicros')}
     function tipHoursGrandAll(){}

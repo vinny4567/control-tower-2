@@ -20,13 +20,15 @@ const grab = (name) => {
   throw new Error('unbalanced ' + name);
 };
 const moneyLine = src.match(/const posRepMoney=.*;/)[0];
+const autoSay = src.slice(src.indexOf('const POS_AUTO_SAY='), src.indexOf('}};', src.indexOf('const POS_AUTO_SAY=')) + 3);   // the report also names the clock-outs the mini filed (check-auto-clockout.mjs)
 const L = new Function(`
   function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   ${moneyLine}
   const posCardCss='card';
   const posRepEmpty=(m)=>'EMPTY:'+m;
   const posRepMissing=(w,t)=>'MISSING:'+w;
-  ${grab('posLabHrs')}${grab('posLabOt')}${grab('posLabPay')}${grab('posLabPct')}${grab('posLabNet')}${grab('posLabPctColor')}${grab('posLongShifts')}${grab('posRepLabor')}
+  ${grab('posLabHrs')}${grab('posLabOt')}${grab('posLabPay')}${grab('posLabPct')}${grab('posLabNet')}${grab('posLabPctColor')}${grab('posLongShifts')}
+  ${autoSay}${grab('posFlagged')}${grab('posAutoRule')}${grab('posAutoShifts')}${grab('posRepLabor')}
   return {posLabHrs,posLabOt,posLabPay,posRepLabor};`)();
 
 let bad = 0;

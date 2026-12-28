@@ -913,7 +913,7 @@ const M=[
     tsub("  const p=staffResolveForTips(name);\n  const staff=String((p&&p.paychex_id)||'').trim();",
          "  const p=staffS.people[staffKeyOf(name)];\n  const staff=String((p&&p.paychex_id)||'').trim();"),true],
   ['NAMES 7 · ⛔ hoursHTML stops resolving the per-person row label — reverts to the raw stored spelling','check-tips-staffnames.mjs',
-    tsub("<span style=\"white-space:nowrap\">${esc(disp.name)}${staffDisplayMark(disp.matched,name)}</span>${addBtn(name,asrc)}",
+    tsub("<span style=\"white-space:nowrap\">${esc(disp.name)}${staffDisplayMark(disp.matched,name)}${tipsAutoMark(autoOuts,g.members)}</span>${addBtn(name,asrc)}",
          "<span style=\"white-space:nowrap\">${esc(name)}</span>${addBtn(name,asrc)}"),true],
   ['NAMES 8 · ⛔ the Paychex CSV prints the RAW name again, not the Staff-resolved one','check-tips-staffnames.mjs',
     tsub("const dispName=staffDisplayName(name).name;\n    rows.forEach((row,i)=>{const base=i===0;\n      lines.push([COMPANY,wid,csvEsc(dispName),",
