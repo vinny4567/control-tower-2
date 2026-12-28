@@ -7557,10 +7557,14 @@ function tipParseISO(ds){const p=(ds||'').split('-');return p.length===3?new Dat
 // already typed into it sits under the old one — so when the new key is empty,
 // read the old one instead. The old doc is only ever READ; the next edit saves
 // the full payload under the new key and from then on the new key wins.
-// A start-minus-one-day candidate can never collide with another real period
-// (they are 14 days apart), and in the CDT half of the year it simply misses.
-function tipLegacyKey(prefix){tipEnsureRange();const s=tipsState.start,d=new Date(s.getFullYear(),s.getMonth(),s.getDate()-1);return prefix+d.getFullYear()+'_'+(d.getMonth()+1)+'_'+d.getDate();}
-async function kvGetOrLegacy(key,legacy){const r=await kvGet(key);if(r&&r.v&&Object.keys(r.v).length)return r;const l=await kvGet(legacy);return (l&&l.v&&Object.keys(l.v).length)?l:r;}
+// ⛔ ONLY THAT ONE FORTNIGHT, Nov 2–15 2026 (Jarvis's Tips sweep C; Vinny's Work on now, 12/27). It used to try the day
+// before ANY start. That was safe while every range started on a pay period's Monday. Since free dates (12/01) a look at
+// one Sunday on its own is saved under that Sunday, and the next pay period, still empty, loaded it as its own: the
+// Sunday was paid in both periods, with no column on screen to show it. Every other start has no old key (null).
+// A read that FAILED is not an empty sheet either: it goes back as the failure, so tipsInit stops instead of loading (and
+// then saving) an older sheet over the one it could not read.
+function tipLegacyKey(prefix){tipEnsureRange();return tipISO(tipsState.start)==='2026-11-02'?prefix+'2026_11_1':null;}
+async function kvGetOrLegacy(key,legacy){const r=await kvGet(key);if(!legacy||kvFailed(r)||(r&&r.v&&Object.keys(r.v).length))return r;const l=await kvGet(legacy);return (l&&l.v&&Object.keys(l.v).length)?l:r;}
 function tipPeriodKey(){tipEnsureRange();const s=tipsState.start;return 'ct_tips_'+s.getFullYear()+'_'+(s.getMonth()+1)+'_'+s.getDate();}
 function tipMoney(n){return '$'+(Math.round(n*100)/100).toFixed(2);}
 function tipId(name){return name.replace(/[^a-z0-9]/gi,'_');}
