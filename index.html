@@ -7099,12 +7099,14 @@ async function tipsPullFromPos(){
   const posShifts=(r.body&&Array.isArray(r.body.shifts))?r.body.shifts:[];
   const hm=(ms)=>{if(ms==null||ms==='')return '';const d=new Date(+ms);if(isNaN(d))return '';return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
   const mdOf=(sh)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(sh.date||''));if(m)return (+m[2])+'/'+(+m[3]);const t=sh.in!=null?sh.in:sh.out;const d=new Date(+t);return isNaN(d)?'':(d.getMonth()+1)+'/'+d.getDate();};
-  // A shift the mini flags as over 16 h (POS-UI #15) keeps the flag and its span on its punch, so the time-sheet checks
+  // A shift the mini flags as over 16 h (POS-UI #15) keeps the flag, its span and how it counts (16.00, or in full and who
+  // approved it) on its punch, so the time-sheet checks
   // name it beside their own 14 h check, which cannot see a shift that runs past a day: a punch keeps only a date and
   // HH:MM, so 5pm → 6pm eleven days later reads as 1 h. Saved with the punches, so it is still there on a later visit,
   // and a pull after the clock-out is fixed brings that shift back without it.
   const posPunches=posShifts.map(sh=>{const p={name:nameFor(sh.emp_id,sh.name),job:sh.job||'',date:mdOf(sh),inTime:hm(sh.in),outTime:hm(sh.out),src:'pos'};
-    if(sh.long===true){p.long=true;const sp=+sh.span_hours;if(isFinite(sp)&&sp>0)p.spanH=Math.round(sp*100)/100;}
+    if(sh.long===true){p.long=true;const sp=+sh.span_hours;if(isFinite(sp)&&sp>0)p.spanH=Math.round(sp*100)/100;
+      const how=posLongHow(sh);if(how==='capped')p.capped=true;else if(how==='approved')p.okBy=String(sh.approved_by||'a manager');}
     const by=posAutoRule(sh);if(by)p.auto=by;   // (M1) the mini filed this clock-out: its rule, for the checks and the Hours view's banner
     return p;}).filter(p=>p.date);
   const longS=posLongShifts(r.body,nameFor),autoS=posAutoShifts(r.body,nameFor);
@@ -7132,9 +7134,10 @@ async function tipsPullFromPos(){
     :Object.keys(tipsState.busserSplit||{}).length?''
     :'  ·  no register-run tip-out nights in these dates yet — the busser split still comes from the 📄 timesheet PDF';
   const splitWarn=!!logErr||(!ps.posNights.length&&!Object.keys(tipsState.busserSplit||{}).length);
-  // A shift over 16 h is somebody's pay being wrong too, so it is said here as loudly as an unpunched one. The hours
-  // filled in are the mini's as sent: what such a shift counts for is Vinny's call, and this changes none of it.
-  const longNote=longS.count?('  ·  ⚠ '+longS.text):'';
+  // A shift over 16 h is somebody's pay being wrong too, so it is said here as loudly as an unpunched one, unless a manager
+  // approved it in full. The hours filled in are the mini's COUNTED hours (jobs[].regular and .ot): 16.00 for one it
+  // caps, the full span for an approved one (Vinny's B). Nothing here works them out from the punches.
+  const longNote=[longS.cappedText,longS.lookText].filter(Boolean).map(t=>'  ·  ⚠ '+t).join('')+(longS.approvedText?'  ·  ✓ '+longS.approvedText:'');
   // (M1) …and so is a clock-out the mini filed itself. One that needs a real time goes first, in red: the hours just
   // filled in hold almost nothing for it. tipsAutoOutHTML keeps both on the Hours view after this line is gone.
   const staleNote=autoS.stale?('  ·  ⚠ '+autoS.staleText):'',filedNote=autoS.filed?('  ·  ⚠ '+autoS.filedText):'';
@@ -8179,6 +8182,8 @@ const TS_RULES={
   forgotOut:   {sev:'high',  why:'clocked out in the small hours — usually nobody clocked them out'},
   tooLong:     {sev:'warn',  why:'a very long shift — worth a look'},
   posLong:     {sev:'high',  why:'the register says this shift ran over 16 hours, usually a missed clock-out: fix the clock-out at the register before payroll'},
+  posCapped:   {sev:'high',  why:'it counts 16.00 until a manager fixes the clock-out or approves the full span on the register’s time card, then pull the hours again'},
+  posApproved: {sev:'ok',    why:'so it counts as punched'},
   autoStale:   {sev:'high',  why:'the clock-in was over 24 hours old when the mini closed it, so it pays almost nothing: set the real clock-out time on the register’s time card, then pull the hours again'},
   autoCutoff:  {sev:'high',  why:'clocked out by the mini, not punched: if they left earlier, set the real time on the register’s time card, then pull the hours again'},
   autoFiled:   {sev:'warn',  why:'clocked out by the mini, not punched: if it is wrong, set the real time on the register’s time card, then pull the hours again'},
@@ -8220,15 +8225,21 @@ function tsCheckRow(r,where,seenKey){
   // The register's own word (POS-UI #15), beside the 14 h check above, which stays as it is: that check reads only
   // HH:MM, so a shift that runs past a day (5pm → 6pm eleven days later) reads as 1 h there. The mini knows the span.
   // One still clocked in is flagged too once it passes 16 h (its span then runs to now), and is said that way.
-  if(r.long===true)add('posLong',(r.spanH?r.spanH+' h':'over 16 h')+(hasOut?' from clock-in '+tsFmt(r.inTime)+' to clock-out '+tsFmt(r.outTime):' since clock-in '+tsFmt(r.inTime)+', still clocked in'));
+  // How it counts is the mini's word too (Vinny's B): 16.00 until a manager settles it, or in full once one approved it.
+  const settled=r.long===true&&!!r.okBy,capped=r.long===true&&!settled&&r.capped===true;
+  if(r.long===true)add(settled?'posApproved':capped?'posCapped':'posLong',(r.spanH?r.spanH+' h':'over 16 h')+(hasOut?' from clock-in '+tsFmt(r.inTime)+' to clock-out '+tsFmt(r.outTime):' since clock-in '+tsFmt(r.inTime)+', still clocked in')
+    +(settled?', approved in full by '+r.okBy:''));
   if(seenKey){const k=nm+'|'+r.date+'|'+(r.inTime||'');if(seenKey[k])add('duplicate',tsFmt(r.inTime)+' entered '+(seenKey[k]+1)+' times');seenKey[k]=(seenKey[k]||0)+1;}
-  return out;
+  // What the mini's word answers is not said again as a guess: a capped shift does not "count as 16.5h", and the times of
+  // one a manager approved in full are right.
+  const answered=settled?['midnightIn','reversed','tooLong','forgotOut','autoCutoff','autoFiled']:capped?['reversed','tooLong']:[];
+  return out.filter(x=>!answered.includes(x.rule));
 }
 function tsCheckAll(wedRows,restRows){
   const found=[],s1={},s2={};
   (wedRows||[]).forEach(r=>found.push(...tsCheckRow(r,'Wedding',s1)));
   (restRows||[]).forEach(r=>found.push(...tsCheckRow(r,'Restaurant',s2)));
-  const order={high:0,warn:1};
+  const order={high:0,warn:1,ok:2};
   return found.sort((a,b)=>order[a.sev]-order[b.sev]||String(a.date).localeCompare(String(b.date))||a.name.localeCompare(b.name));
 }
 // Read the wedding/event sheets for the days on screen. One request per date, run together;
@@ -8265,24 +8276,25 @@ async function tipsScanTimesheets(force){
   if(tipsActive()&&(tipsState.view||'tips')==='hours')tipsRedraw();
 }
 function tsChecksHTML(){
-  const list=tipsState.checks;
-  if(list==null)return '';
-  const high=list.filter(c=>c.sev==='high').length;
-  if(!list.length)return `<div style="border:1px solid rgba(76,175,80,.3);background:rgba(76,175,80,.07);border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:12.5px;color:#a5d6a7">✓ Time sheets look clean for these dates — no missing punches, no impossible shifts, nothing entered twice.</div>`;
+  if(tipsState.checks==null)return '';
+  // A shift over 16 h a manager approved in full is settled: listed last, in green, and never one of the things to check.
+  const list=tipsState.checks.filter(c=>c.sev!=='ok'),settled=tipsState.checks.filter(c=>c.sev==='ok');
+  const high=list.filter(c=>c.sev==='high').length,col=c=>c.sev==='high'?'#f87171':c.sev==='ok'?'#34d399':'#fbbf24';
   const row=c=>`<div style="display:flex;gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--border)">
-    <span style="flex:none;width:8px;height:8px;border-radius:50%;background:${c.sev==='high'?'#f87171':'#fbbf24'};margin-top:5px"></span>
+    <span style="flex:none;width:8px;height:8px;border-radius:50%;background:${col(c)};margin-top:5px"></span>
     <span style="flex:none;width:96px;font-size:11px;color:var(--text-muted);font-variant-numeric:tabular-nums">${esc(String(c.date||''))}</span>
     <span style="flex:none;width:150px;font-size:12.5px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(staffDisplayName(c.name).name)}${staffDisplayMark(staffDisplayName(c.name).matched,c.name)}</span>
     <span style="flex:none;width:92px;font-size:11px;color:var(--text-dim)">${esc(c.where)}${c.job?' · '+esc(String(c.job)):''}</span>
-    <span style="flex:1;font-size:12px;color:var(--text-dim)"><b style="color:${c.sev==='high'?'#f87171':'#fbbf24'}">${esc(c.detail)}</b> — ${esc(c.why)}</span>
+    <span style="flex:1;font-size:12px;color:var(--text-dim)"><b style="color:${col(c)}">${esc(c.detail)}</b> — ${esc(c.why)}</span>
   </div>`;
+  if(!list.length)return `<div style="border:1px solid rgba(76,175,80,.3);background:rgba(76,175,80,.07);border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:12.5px;color:#a5d6a7">✓ Time sheets look clean for these dates — no missing punches, no impossible shifts, nothing entered twice.${settled.map(row).join('')}</div>`;
   return `<div style="border:1px solid ${high?'rgba(248,113,113,.35)':'rgba(251,191,36,.3)'};background:${high?'rgba(248,113,113,.06)':'rgba(251,191,36,.05)'};border-radius:10px;padding:10px 13px 4px;margin-bottom:12px">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:2px">
       <b style="font-size:13.5px;color:${high?'#f87171':'#fbbf24'}">⚠ ${list.length} thing${list.length>1?'s':''} to check on the time sheets</b>
       <span style="font-size:11px;color:var(--text-muted)">${high?high+' that change someone\'s pay':'none of them change pay on their own'}</span>
       <button class="rq-tab" style="margin-left:auto" onclick="tipsScanTimesheets(true)">↻ re-check</button>
     </div>
-    ${list.map(row).join('')}
+    ${list.concat(settled).map(row).join('')}
   </div>`;
 }
 
@@ -13136,7 +13148,7 @@ function posRepSales(r){
 function posNsLaborHTML(r){
   const lb=r.labor,so=posRange().to>=posBizToday(),label=so?'Labor so far':'Labor';
   if(!lb||typeof lb!=='object')return posStat(label,'—','unavailable — '+esc(((r.why||{}).labor)||'the mini sent no labor report'));
-  const t=lb.totals||{},people=Array.isArray(lb.people)?lb.people.length:0,open=+t.openShifts||0,long=posLongShifts(lb).count,stale=posAutoShifts(lb).stale;
+  const t=lb.totals||{},people=Array.isArray(lb.people)?lb.people.length:0,open=+t.openShifts||0,long=posLongShifts(lb),stale=posAutoShifts(lb).stale;
   if(!people)return posStat(label,posRepMoney(0),'nobody punched in');
   const floor=t.payComplete===false,pct=posLabPct(t.pay,posLabNet(r));
   const value=(typeof t.pay==='number'?posRepMoney(t.pay):'—')+(floor?'<span title="some pay rates are not on the register — a floor, not the cost" style="color:#fbbf24">*</span>':'');
@@ -13144,7 +13156,9 @@ function posNsLaborHTML(r){
     (+t.hours||0).toFixed(2)+' hrs',
     open?`${open} shift${open>1?'s':''} still open — counted up to now`:'',
     stale?`<b style="color:#f87171">${POS_AUTO_SAY.stale(stale)}</b>`:'',
-    long?`<b style="color:#f87171">${long} shift${long>1?'s':''} over 16 h — fix the clock-out at the register before payroll</b>`:'',
+    long.capped?`<b style="color:#f87171">${POS_LONG_SAY.capped(long.capped)}</b>`:'',
+    long.look?`<b style="color:#f87171">${long.look} shift${long.look>1?'s':''} over 16 h — fix the clock-out at the register before payroll</b>`:'',
+    long.approved?POS_LONG_SAY.approved(long.approved):'',
     floor?'* some pay rates aren’t on the register, so this is a floor':''].filter(Boolean).join(' · ');
   return posStat(label,value,sub);
 }
@@ -13199,36 +13213,26 @@ function posRepMenuItems(r){
   </div>`;
 }
 
-// SHIFTS OVER 16 H (POS-UI #15, Jarvis 12/23). The mini flags a shift whose clock-out came more than 16 h after its
-// clock-in, instead of counting it silently: a clock-out missed on a Monday and fixed the next week read as hundreds
-// of hours. It sends totals.longShifts, people[].long_shifts and, on a shifts[] row, long:true with span_hours. A mini
-// without that sends none of them: count 0, and nothing shows. Display only. The hours such a shift counts are
-// whatever the mini sends (0, 16 or all of it is Vinny's call), and nothing here feeds pay. nameOf(emp_id, name), if
-// given, names a person the way the caller does (the Tips pull's Staff names); otherwise the report's own name.
+// SHIFTS OVER 16 H (POS-UI #15; how they count is Vinny's B, on the mini since 12/27). The mini flags a shift with more
+// than 16 h between its punches (long:true, span_hours) and counts 16.00 for it (capped:true) until a manager fixes the
+// clock-out or approves the full span on the register's time card. An approved one counts in full and says who approved
+// it (approved_by). One that is neither, still on the clock when the dates end or from a mini without B, only "needs a
+// look": nothing is said about what it counts. A mini without #15 sends none of this, and nothing shows. Display only:
+// the hours are the mini's counted hours as sent, and nothing here feeds pay.
+const POS_LONG_SAY={   // the register's and the back office's own words, in one place
+  capped:n=>n+(n===1?' shift over 16 h counts':' shifts over 16 h count')+' 16.00 until a manager fixes the clock-out or approves the full span on the register’s time card',
+  approved:n=>n+(n===1?' shift':' shifts')+' over 16 h approved in full by a manager',
+  look:n=>n+(n===1?' shift over 16 h needs':' shifts over 16 h need')+' a look: fix the clock-out at the register before payroll'};
+// 'capped' | 'approved' | 'look', '' for a shift that is not over 16 h.
+function posLongHow(sh){return sh.long!==true?'':(sh.approved_by||sh.approved_at!=null)?'approved':sh.capped===true?'capped':'look';}
+// Each kind, counted and named. count = the ones that still need somebody (capped and look); an approved one is settled.
 function posLongShifts(lb,nameOf){
-  const out={count:0,items:[],text:''};
-  if(!lb||typeof lb!=='object')return out;
-  const people=Array.isArray(lb.people)?lb.people:[],shifts=Array.isArray(lb.shifts)?lb.shifts:[];
-  const key=(x)=>x.emp_id!=null?String(x.emp_id):('x'+(x.name||''));
-  const regName={};people.forEach(p=>{if(p&&typeof p==='object'&&regName[key(p)]==null)regName[key(p)]=p.name;});
-  const nm=(x)=>{const n=(x.name!=null&&x.name!=='')?x.name:regName[key(x)];return String(nameOf?nameOf(x.emp_id,n):((n!=null&&n!=='')?n:('#'+x.emp_id)));};
-  const md=(x)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(x.date||''));if(m)return (+m[2])+'/'+(+m[3]);const t=x.in!=null?x.in:x.out;const d=new Date(+t);return (t==null||isNaN(d))?'':(d.getMonth()+1)+'/'+d.getDate();};
-  const flagged={};let listed=0;
-  shifts.forEach(x=>{if(!x||typeof x!=='object'||x.long!==true)return;
-    const sp=+x.span_hours;
-    out.items.push({name:nm(x),date:md(x),span:(isFinite(sp)&&sp>0)?Math.round(sp*100)/100:null});   // as the mini sends it (to 0.01), so it reads the same as the register's own figure
-    flagged[key(x)]=(flagged[key(x)]||0)+1;listed++;});
-  // A person the mini counts more long shifts for than it flagged rows (or a mini that sends only the counts): named
-  // with how many, so the number at the top always matches the names under it.
-  people.forEach(p=>{if(!p||typeof p!=='object')return;const n=Math.floor(+p.long_shifts);if(!(n>0))return;
-    const more=n-(flagged[key(p)]||0);if(more>0){out.items.push({name:nm(p),date:'',span:null,n:more});listed+=more;}});
-  const tot=Math.floor(+(lb.totals||{}).longShifts);
-  out.count=Math.max(isFinite(tot)?tot:0,listed);
-  if(!out.count)return out;
-  const it=(i)=>i.name+(i.date?' '+i.date:'')+(i.span!=null?' ('+i.span+' h)':'')+(i.n?' ('+i.n+' shift'+(i.n>1?'s':'')+')':'');
-  out.text=out.count+' shift'+(out.count>1?'s':'')+' over 16 h need'+(out.count>1?'':'s')+' a look: fix the clock-out at the register before payroll'
-    +(out.items.length?' — '+out.items.slice(0,4).map(it).join('; ')+(out.items.length>4?' …':''):'');
-  return out;
+  const n=(v)=>+v||0,span=(x)=>{const sp=+x.span_hours;return isFinite(sp)&&sp>0?Math.round(sp*100)/100+' h':'';};   // the span as the mini sends it (to 0.01), so it reads the same as the register's own figure
+  const of=(how,person,total,say)=>{const f=posFlagged(lb,nameOf,{row:x=>posLongHow(x)===how,person,total,say});return {n:f.count,text:f.count?POS_LONG_SAY[how](f.count)+f.names:''};};
+  const capped=of('capped',p=>p.capped_shifts,t=>t.cappedShifts,span),
+    look=of('look',p=>n(p.long_shifts)-n(p.capped_shifts)-n(p.approved_shifts),t=>n(t.longShifts)-n(t.cappedShifts)-n(t.approvedShifts),span),
+    approved=of('approved',p=>p.approved_shifts,t=>t.approvedShifts,x=>[span(x),x.approved_by?'approved by '+x.approved_by:''].filter(Boolean).join(', '));
+  return {count:capped.n+look.n,capped:capped.n,look:look.n,approved:approved.n,cappedText:capped.text,lookText:look.text,approvedText:approved.text};
 }
 
 // THE SHIFTS THE MINI FLAGS IN ONE WAY, counted and named: its flagged rows, then anyone it counts more of than it
@@ -13287,6 +13291,14 @@ function posLabHrs(h){return(h==null||h===''||!isFinite(+h))?'<span style="color
 function posLabOt(h){return(h!=null&&h!==''&&isFinite(+h)&&+h>0)?(+h).toFixed(2):'';}
 function posLabPay(c){return(typeof c==='number'&&isFinite(c))?posRepMoney(c):'<span style="color:var(--text-muted)" title="no pay rate on file">—</span>';}
 
+// "16h+" on a person's line: red while one of theirs still needs somebody, a green ✓ for one a manager approved in full.
+function posLongMark(pp){
+  const n=(v)=>Math.max(0,+v||0),ok=n(pp.approved_shifts),capped=n(pp.capped_shifts),look=n(pp.long_shifts)-ok-capped;
+  const why=[capped>0?POS_LONG_SAY.capped(capped):'',look>0?POS_LONG_SAY.look(look):''].filter(Boolean).join('; ');
+  return (why?`<span title="${why}" style="color:#f87171;font-size:11px;font-weight:800"> 16h+</span>`:'')
+    +(ok>0?`<span title="${POS_LONG_SAY.approved(ok)}" style="color:#34d399;font-size:11px;font-weight:700"> 16h+ ✓</span>`:'');
+}
+
 // WHAT THE SHIFT COST. Hours are half the question; the half a restaurant runs on is
 // labor against sales. A rate the register does not know prints blank, never zero — a
 // zero reads as "this shift was free" and flatters the very percentage this is for.
@@ -13307,7 +13319,9 @@ function posRepLabor(r){
     </div>
     ${auto.stale?`<div style="margin-bottom:8px;padding:10px 12px;border-radius:8px;border:2px solid #f87171;background:rgba(248,113,113,0.12);color:#f87171;font-size:15px;font-weight:700">⚠ ${esc(auto.staleText)}<div style="color:var(--text-dim);font-size:12px;font-weight:400;margin-top:2px">The mini doesn’t guess at a clock-in over 24 hours old: it closes it after one minute, so it pays almost nothing. Set the real time on the register’s time card before payroll.</div></div>`:''}
     ${t.openShifts?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ ${t.openShifts} shift${t.openShifts>1?'s':''} never punched out. Those hours are counted up to now, so they are not final — fix the punch before this period is run.</div>`:''}
-    ${long.count?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(248,113,113,0.12);color:#f87171;font-size:13px">⚠ ${esc(long.text)}<div style="color:var(--text-dim);font-size:12px;margin-top:2px">Those hours are counted as punched in the table below, so the totals include them until the clock-out is fixed.</div></div>`:''}
+    ${long.capped?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(248,113,113,0.12);color:#f87171;font-size:13px">⚠ ${esc(long.cappedText)}<div style="color:var(--text-dim);font-size:12px;margin-top:2px">The hours and pay here count 16.00 for each of them until then.</div></div>`:''}
+    ${long.look?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(248,113,113,0.12);color:#f87171;font-size:13px">⚠ ${esc(long.lookText)}</div>`:''}
+    ${long.approved?`<div style="margin-bottom:8px;padding:2px 12px;color:var(--text-dim);font-size:13px"><span style="color:#34d399">✓</span> ${esc(long.approvedText)}</div>`:''}
     ${auto.filed?`<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;font-size:13px">⚠ ${esc(auto.filedText)}<div style="color:var(--text-dim);font-size:12px;margin-top:2px">Nobody clocked them out, so the mini did. If a time is wrong, set the real one on the register’s time card before payroll.</div></div>`:''}
     <div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><div style="min-width:600px">
     <div style="display:flex;gap:10px;font-size:11px;color:var(--text-muted);letter-spacing:.5px;padding-bottom:3px">
@@ -13320,7 +13334,7 @@ function posRepLabor(r){
       const one=jobs.length===1?jobs[0]:null, or=(a,b)=>a!=null?a:(one?b:a);
       return `<div style="border-top:1px solid var(--border);padding:4px 0">
         <div style="display:flex;gap:10px;align-items:baseline;font-size:13px;font-weight:700">
-          <span style="flex:1;min-width:140px">${esc(String(pp.name||('#'+pp.emp_id)))}${pp.open_shifts?'<span title="a shift never punched out" style="color:#fbbf24"> ⚠</span>':''}${+pp.long_shifts>0?`<span title="${+pp.long_shifts} shift${+pp.long_shifts>1?'s':''} over 16 h: fix the clock-out at the register before payroll" style="color:#f87171;font-size:11px;font-weight:800"> 16h+</span>`:''}${+pp.stale_shifts>0?`<span title="${POS_AUTO_SAY.stale(+pp.stale_shifts)}" style="color:#f87171;font-size:11px;font-weight:800"> ⚠ clock-out</span>`:''}${(+pp.auto_shifts||0)-(+pp.stale_shifts||0)>0?`<span title="${POS_AUTO_SAY.filed(+pp.auto_shifts-(+pp.stale_shifts||0))}" style="color:#fbbf24;font-size:10px;font-weight:700"> auto</span>`:''}</span>
+          <span style="flex:1;min-width:140px">${esc(String(pp.name||('#'+pp.emp_id)))}${pp.open_shifts?'<span title="a shift never punched out" style="color:#fbbf24"> ⚠</span>':''}${posLongMark(pp)}${+pp.stale_shifts>0?`<span title="${POS_AUTO_SAY.stale(+pp.stale_shifts)}" style="color:#f87171;font-size:11px;font-weight:800"> ⚠ clock-out</span>`:''}${(+pp.auto_shifts||0)-(+pp.stale_shifts||0)>0?`<span title="${POS_AUTO_SAY.filed(+pp.auto_shifts-(+pp.stale_shifts||0))}" style="color:#fbbf24;font-size:10px;font-weight:700"> auto</span>`:''}</span>
           <span style="width:120px;${one?'font-weight:400':'color:var(--text-muted);font-size:12px'}">${one?esc(String(one.job||one.name||'')):(jobs.length>1?(jobs.length+' jobs'):'')}</span>
           <span style="width:74px;text-align:right;font-weight:400;font-variant-numeric:tabular-nums">${one?posLabPay(one.rate_cents):''}</span>
           <span style="width:64px;text-align:right;font-variant-numeric:tabular-nums">${posLabHrs(or(pp.regular,one&&one.regular))}</span>

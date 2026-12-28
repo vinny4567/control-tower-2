@@ -77,7 +77,7 @@ console.log('\nA. what the mini sent, counted and named');
 // ── B. POS → Reports → Labor, and the Net sales labor tile ───────────────────────────────────────────────────────────
 console.log('\nB. the Labor report and the Net sales tile');
 const HTMLESC = "function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');}\n";
-const LONG = has('posLongShifts') ? grab('posLongShifts') : 'function posLongShifts(){return {count:0,text:""};}\n';
+const LONG = has('posLongHow') ? grabConst('POS_LONG_SAY') + all(['posLongHow', 'posLongShifts', 'posLongMark']) : grab('posLongShifts');   // how a shift over 16 h is said is check-long-shifts.mjs's
 const R = new Function(HTMLESC + src.match(/const posRepMoney=.*;/)[0] + `
   const posCardCss='card';const posRepEmpty=(m)=>'EMPTY:'+m;const posRepMissing=(w)=>'MISSING:'+w;
   const posRange=()=>({to:'2026-12-20'}),posBizToday=()=>'2026-12-28';
