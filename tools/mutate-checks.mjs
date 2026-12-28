@@ -132,7 +132,8 @@ const M=[
   ['SKEW · widen the skew branch so every register reads as seen just now','check-stations.mjs',
     sub("  if(ms<0)return {kind:'skew'","  if(ms<1e15)return {kind:'skew'"),true],
   ['CLOCK · posStationNow returns 0, so every age is negative and reads live','check-stations.mjs',
-    sub("  return (S.srvNow&&S.gotAt) ? S.srvNow+(Date.now()-S.gotAt) : Date.now();","  return 0;"),true],
+    // re-pointed 12/28: the clock now stops when the next answer was due (tools/check-registers-report.mjs)
+    sub("  return (S.srvNow&&S.gotAt) ? S.srvNow+Math.min(Date.now()-S.gotAt,STATION_ASK_MS) : Date.now();","  return 0;"),true],
   ['CLOCK2 · measure ages against the newest last_seen instead of the clock','check-stations.mjs',
     sub('  const now=posStationNow(S);','  const now=Math.max(...S.list.map(x=>Number(x.last_seen)||0),0)||posStationNow(S);'),true],
 
