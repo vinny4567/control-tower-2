@@ -122,9 +122,10 @@ function world({ labor, staff = {}, saved = null, wedding = [] }) {
     const tipsActive=()=>true,posRedrawKeepScroll=(f)=>f(),tipsHTML=()=>hoursHTML();
     const staffDisplayMark=()=>'',tipsToggleHTML=()=>'',tipsImportBtnHTML=()=>'',tipsCsvBtnHTML=()=>'';
     const TIP_NAME_ALIASES={},TIP_ROSTER_CANON={};
+    let tipsPullAsking=false;const posAsk=async()=>true;   // what a pull asks first is check-pull-asks.mjs's; here the answer is yes
     ${grabLast('tipMoney')}${line('TIP_HAND_SEC')}${grabConst('TS_RULES')}
     ${all(['tipsRedraw', 'tipsKeptErrs', 'tipsStatusSpan', 'tipsSaveHoursSoon', 'tipCanon', 'tipNormKey', 'tipEnsureRange', 'tipDays', 'tipISO', 'tipDayLabel', 'staffKeyOf', 'staffResolveForTips', 'staffDisplayName',
-    'tipsStaffByEmpId', 'tipsPosPersonName', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsPullFromPos', 'tipsPosBtnHTML',
+    'tipsStaffByEmpId', 'tipsPosPersonName', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsRestHours', 'tipsPullTakes', 'tipsPullFromPos', 'tipsPosBtnHTML',
     'tsDec', 'tsLen', 'tsFmt', 'tsCheckRow', 'tsCheckAll', 'tsChecksHTML', 'tsFetchWeddingRows', 'tsRestaurantRows', 'tipsScanTimesheets',
     'tipBusserSplit', 'tipBusserSplitPeople', 'tipRowTotals', 'tipId', 'tipPaychexId', 'tipIdBadgeHTML', 'tipHours', 'tipPersonKey', 'tipGroupNames', 'tipRegisterGroups', 'tipGroupTotals',
     'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHoursPosPay', 'tipHoursPersonTot', 'tipHoursGroupTot', 'hoursHTML'])}${LONG}${AUTO}${all(HOURS_FNS)}

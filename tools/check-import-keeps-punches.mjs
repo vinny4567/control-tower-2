@@ -44,10 +44,11 @@ function world(store = {}, log = []) {
     const tipsFetchIgnore=async()=>{},tipMigrateCells=()=>false,tipCleanAdds=()=>false,tipsPull=async()=>{},tipsPullWeddings=async()=>{},tipsPullWeddingHours=async()=>{};
     const staffDisplayMark=()=>'',tipsExtractPdfLines=async()=>ctx.readPdf(),TIP_NAME_ALIASES={},TIP_ROSTER_CANON={};
     const tipsRedraw=()=>{screen=tipsAutoOutHTML(tipsAutoOuts())+tsChecksHTML();};   // the banner and the checks, as the Hours view draws them
+    let tipsPullAsking=false;const posAsk=async()=>true;   // what a pull asks first is check-pull-asks.mjs's; here the answer is yes
     ${grabLast('tipMoney')}${grabConst('TS_RULES')}${grabConst('POS_LONG_SAY')}${grabConst('POS_AUTO_SAY')}
     ${['kvFailed', 'kvGetOrLegacy', 'tipParseISO', 'tipCurrentPeriod', 'tipPeriodKey', 'tipHoursKey', 'tipLegacyKey', 'tipsInit', 'tipsReload', 'tipsSetStart', 'tipsSetEnd', 'tipsSaveBlocked', 'tipsSaveHoursSoon',
     'tipCanon', 'tipNormKey', 'tipEnsureRange', 'tipDays', 'tipISO', 'tipDayLabel', 'staffKeyOf', 'staffResolveForTips', 'staffDisplayName', 'tipsStaffByEmpId', 'tipsPosPersonName',
-    'tipsClockDec', 'tipsClock24', 'tipsParseMicros', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsPullFromPos', 'tipsImportTimesheet',
+    'tipsClockDec', 'tipsClock24', 'tipsParseMicros', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipPersonKey', 'tipsRestHours', 'tipsPullTakes', 'tipsPullFromPos', 'tipsImportTimesheet',
     'posLongHow', 'posLongShifts', 'posFlagged', 'posAutoRule', 'posAutoShifts', 'tipsAutoOuts', 'tipsAutoOutHTML',
     'tsDec', 'tsLen', 'tsFmt', 'tsCheckRow', 'tsCheckAll', 'tsChecksHTML', 'tsFetchWeddingRows', 'tsRestaurantRows', 'tipsScanTimesheets'].map(grab).join('')}
     ctx.pull=tipsPullFromPos;ctx.st=()=>tipsState;ctx.screen=()=>screen;ctx.reload=tipsReload;ctx.setStart=tipsSetStart;ctx.setEnd=tipsSetEnd;ctx.recheck=()=>tipsScanTimesheets(true);

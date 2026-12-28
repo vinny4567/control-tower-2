@@ -7028,6 +7028,37 @@ async function tipsImportTimesheet(input){
     }
   }catch(e){say('⚠ import failed: '+(e&&e.message||e),'#f87171');}
 }
+// ── A PULL ASKS BEFORE IT TAKES ANYONE'S HOURS (Jarvis 12/27) ─────────────────
+//
+// A pull puts the register's hours in place of every restaurant row on the sheet. On dates whose hours came from the
+// timesheet PDF, that left only whoever had punched in on the register, behind a green ✓: in a test, three people at 40 h
+// and 2 h overtime each became one person at 0.02 h. So this works out what the pull would take before anything is changed.
+// It does the pull's own merge on a copy, so the question can never disagree with what the pull then does. Regular and
+// overtime hours together, per person: two spellings of one Staff person are one person, as on the sheet. A restaurant row
+// typed by hand counts, because a pull drops it. Wedding rows, and hours typed for someone who had none (src 'hand'), don't:
+// a pull leaves those alone. '' = nobody would have fewer hours, so nothing is asked.
+let tipsPullAsking=false;   // its question is on the screen
+function tipsRestHours(){
+  const by={};
+  Object.keys(tipsState.hours||{}).forEach(nm=>{if(/\b(private|day)\s*party\b|\bpool\b/i.test(nm))return;   // not people: the merge skips them, the sheet hides them
+    const H=tipsState.hours[nm]||{};Object.keys(H).forEach(j=>{const c=H[j]||{},h=(+c.h||0)+(+c.o||0);if(c.src!=='rest'||!h)return;
+      const k=tipPersonKey(nm),p=by[k]||(by[k]={name:staffDisplayName(nm).name,h:0});p.h=Math.round((p.h+h)*100)/100;});});
+  return by;
+}
+function tipsPullTakes(people){
+  const keep=tipsState.hours,was=tipsRestHours();let now;
+  tipsState.hours=JSON.parse(JSON.stringify(keep||{}));
+  try{tipsMergeMicros(people,{},{},{keepSplit:true,exactNames:true});now=tipsRestHours();}finally{tipsState.hours=keep;}
+  const lose=Object.keys(was).map(k=>({name:was[k].name,h:was[k].h,to:now[k]?now[k].h:0})).filter(p=>p.h-p.to>0.004).sort((a,b)=>(b.h-b.to)-(a.h-a.to));
+  if(!lose.length)return '';
+  const ppl=n=>n+(n===1?' person':' people'),all=o=>{const v=Object.values(o);return ppl(v.length)+' ('+v.reduce((a,p)=>a+p.h,0).toFixed(2)+' h)';};
+  const some=(a,say)=>a.slice(0,3).map(p=>esc(say(p))).join(', ')+(a.length>3?' and '+(a.length-3)+' more':'');
+  const gone=lose.filter(p=>!p.to),less=lose.filter(p=>p.to);
+  return 'This replaces the restaurant hours of <b>'+all(was)+'</b> on this sheet with the register’s <b>'+all(now)+'</b>.'
+    +(gone.length?'<br><br>'+ppl(gone.length)+' would have no restaurant hours: '+some(gone,p=>p.name)+'.':'')
+    +(less.length?'<br><br>'+ppl(less.length)+' would have fewer: '+some(less,p=>p.name+' '+p.h.toFixed(2)+' → '+p.to.toFixed(2)+' h')+'.':'')
+    +'<br><br>Pull anyway?';
+}
 // ── HOURS STRAIGHT OFF THE REGISTER ──────────────────────────────────────────
 //
 // The MICROS timesheet PDF is a printout of somebody else's system, re-parsed on the
@@ -7123,6 +7154,15 @@ async function tipsPullFromPos(){
   catch(e){logErr=(e&&e.message)||String(e);}
   const inPeriod={};tipDays().forEach(d=>inPeriod[tipDayLabel(d)]=true);
   const ps=logErr?{byDay:{},posNights:[]}:tipsComputeBusserSplit([],log,inPeriod,nameFor);
+  // ⛔ ASK FIRST, before anything is changed, and only if somebody would lose hours (tipsPullTakes). Only "Pull anyway" goes on;
+  // Enter, Escape and a tap outside are No. If the sheet changed while the question was open (a timesheet import finishing
+  // behind it), it is asked again with the new numbers, so a yes is always to what the pull is about to do.
+  for(let q,yes='';gen===tipsGen&&(q=tipsPullTakes(people))&&q!==yes;yes=q){
+    if(tipsPullAsking)return;   // the button was pressed twice: the first one's question is on the screen, and its answer settles it
+    let go=false;tipsPullAsking=true;
+    try{go=await posAsk(q,'Pull anyway','No, keep these hours',{danger:true});}finally{tipsPullAsking=false;}
+    if(!go){say('Pull cancelled. Nothing was changed.','var(--text-dim)');return;}
+  }
   if(gen!==tipsGen){say('⚠ nothing filled in — the dates changed while the register was being read. Press it again.','#fbbf24');return;}
   const n=tipsMergeMicros(people,{},{},{keepRates:true,keepSplit:true,exactNames:true});
   if(ps.posNights.length)tipsApplyPosSplit(ps.byDay,ps.posNights);

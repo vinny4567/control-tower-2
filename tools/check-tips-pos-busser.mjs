@@ -55,6 +55,8 @@ function world({ people = STAFF, aliases = {}, state = {}, labor = null, log = [
     ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipISO')}${grab('tipDayLabel')}
     ${grab('staffKeyOf')}${grab('staffResolveForTips')}
     ${grab('tipsStaffByEmpId')}${grab('tipsPosPersonName')}${grab('tipsComputeBusserSplit')}${grab('tipsApplyPosSplit')}
+    let tipsPullAsking=false;const posAsk=async()=>true;   // what a pull asks first is check-pull-asks.mjs's; here the answer is yes
+    ${grab('staffDisplayName')}${grab('tipPersonKey')}${grab('tipsRestHours')}${grab('tipsPullTakes')}
     ${grab('tipsMergeMicros')}${grabConst('POS_LONG_SAY')}${grab('posLongHow')}${grab('posLongShifts')}${grabConst('POS_AUTO_SAY')}${grab('posFlagged')}${grab('posAutoRule')}${grab('posAutoShifts')}${grab('tipsPullFromPos')}const document={getElementById:()=>null};${grab('tipsPullSay')}
     ${grabConst('TS_RULES')}
     ${grab('tsDec')}${grab('tsLen')}${grab('tsFmt')}${grab('tsCheckRow')}
