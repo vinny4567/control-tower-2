@@ -6987,7 +6987,6 @@ async function tipsImportTimesheet(input){
     tipsSetStatus('Parsing the timesheet…','var(--text-dim)');
     const lines=await tipsExtractPdfLines(buf);
     const {people,shifts,punches}=tipsParseMicros(lines);
-    tipsState.punches=punches;   // kept so the time-sheet checks still run without re-importing
     if(!Object.keys(people).length){say('⚠ no employees found — is this the MICROS time-card PDF?','#f87171');return;}
     // TIPS_LOG_KEY is a function. This one call site was left calling it WITHOUT the
     // parentheses when the key moved out of the page and into localStorage, so the request
@@ -7009,6 +7008,10 @@ async function tipsImportTimesheet(input){
     // empty split through is how a good period gets wiped by a bad read.
     if(gen!==tipsGen){say('⚠ nothing filled in — the dates changed while the timesheet was being read. Import it again.','#fbbf24');return;}
     const n=tipsMergeMicros(people,split,byDay,nb?undefined:{keepSplit:true});
+    // The clock times go in WITH the hours, never before the two checks above (Jarvis 12/27). They used to be replaced as
+    // soon as the PDF was read, so a wrong PDF emptied them, and dates changed in the meantime got the other fortnight's.
+    // The hours stayed, the next save kept the loss, and the next visit read "Time sheets look clean".
+    tipsState.punches=punches;   // kept so the time-sheet checks still run without re-importing
     if(nb&&tipsState.pullWarn)tipsState.pullWarn.split='';   // every night's split was just worked out from the log
     tipsSaveHoursSoon();   // (no tipsSaveEmpIds — the import no longer touches the old ID list)
     if(tipsActive())tipsRedraw();
