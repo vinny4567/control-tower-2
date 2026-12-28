@@ -1,7 +1,8 @@
 // THE REGISTERS SCREEN SHOWS WHAT EVERY REGISTER REPORTS (Jarvis 12/28). About twice a minute each register tells the mini
 // which update it runs and what it still has to send. This screen used to show only when the mini last heard from each one, so
 // an iPad that went quiet with three payments still on it looked the same as one that went quiet with nothing. It also shows the
-// alerts no manager has checked yet ("a register was set up again") and the kitchen tickets that did not print. It only reads.
+// alerts no manager has checked yet (a register set up again, a register gone quiet with work on it) and the kitchen tickets that did not
+// print. It only reads.
 //
 //     node tools/check-registers-report.mjs
 //
@@ -74,6 +75,8 @@ function world({ skew = 0, edit = () => {}, esc = STRICT, srv = MINI } = {}) {
   return ctx;
 }
 const RED = '#f87171', AMBER = '#fbbf24', GREEN = '#34d399';
+// what the registers’ own Dashboard puts over the same two alerts
+const AGAIN = 'A register was set up again: check what may not have reached the back office ', QUIET = 'A register stopped reporting with work waiting ';
 const beatOf = (a, id) => a.beats_answer.stations.find((b) => b.station_id === id);
 const only = (...ids) => (a) => { a.stations_answer.stations = a.stations_answer.stations.filter((s) => ids.includes(s.id)); a.beats_answer.alerts = []; delete a.beats_answer.print_trouble; };
 
@@ -92,7 +95,7 @@ ok('an update that would not start is said', /Update 0f9e8d7c — ⚠ its last u
 ok('an older register app: unknown, never 0', /Update unknown · what it still has to send: unknown/.test(w.say('Old A')) && !/\b0\b|nothing/.test(w.say('Old A')), w.say('Old A'));
 ok('one that never called home is still “never seen”', /^New A never seen\b/.test(w.say('New A')) && !/Update|report/.test(w.say('New A')), w.say('New A'));
 ok('the two counts: 9 enrolled, 6 talking now', /Registers 9 enrolled/i.test(all) && /Talking now 6 2 silent — check them/i.test(all), all.slice(-900, -500));
-ok('the red card names the one that still had work, with how much', /2 registers have gone quiet Bar A still had 3 jobs to send at its last report\./.test(all) && !/Patio A still had/.test(all), all);
+ok('the red card counts them, and leaves what was on one to the mini’s alert: said once', /2 registers have gone quiet A register that stops listening/.test(all) && !/still had/.test(all), all.slice(all.indexOf('2 registers have'), all.indexOf('2 registers have') + 200));
 ok('the hand-typed build label is not passed off as the update', !/merge1/.test(all));
 
 console.log('\nWhen it turns amber, and when red');
@@ -106,7 +109,7 @@ console.log('\nWhen it turns amber, and when red');
   ok('set aside for a person, and held from an older update, are work too', w.waiting({ pending: 1, parked: 2, held: 4 }) === 7);
   ok('any of the three missing means unknown', ['pending', 'parked', 'held'].every((f) => w.waiting({ pending: 0, parked: 0, held: 0, [f]: null }) === null) && w.waiting({ pending: 0, parked: 0 }) === null && w.waiting({ pending: 0, parked: 0, held: 0 }) === 0);
   ok('it goes by the report, not by some other request the register made since', st({ ...x, last_seen: F.now }, b(30 * M)).kind === 'silent');
-  ok('one job is “1 job”', await (async () => { const o = world({ edit: (a) => { Object.assign(beatOf(a, 'bar-a'), { pending: 1, parked: 0 }); } }); await o.open(); return /1 job still waiting/.test(o.say('Bar A')) && /Bar A still had 1 job to send/.test(text(o.top())); })());
+  ok('one job is “1 job”', await (async () => { const o = world({ edit: (a) => { Object.assign(beatOf(a, 'bar-a'), { pending: 1, parked: 0 }); } }); await o.open(); return /· 1 job still waiting to send/.test(o.say('Bar A')); })());
   ok('updates: none since it was installed; a short name; a register with only the old label', w.update({ caps: ['sw:builtin'] }) === 'No update since it was installed' && w.update({ caps: ['sw:1a2b3c4d'] }) === 'Update 1a2b3c4d' && w.update({ caps: ['tx2:1'], build: 'r9' }) === 'Version r9' && w.update({ caps: null, build: null }) === 'Update unknown',
     [w.update({ caps: ['sw:builtin'] }), w.update({ caps: ['sw:1a2b3c4d'] }), w.update({ caps: ['tx2:1'], build: 'r9' })]);
 }
@@ -126,19 +129,22 @@ console.log('\nTaken out of service');
 
 console.log('\nThe alerts, as the mini words them');
 {
-  const [a1, a2] = F.beats_answer.alerts, t = text(w.top());
-  ok('each open alert’s sentence is on the screen exactly as it came', t.includes(a1.words) && t.includes(a2.words));
-  const after = t.slice(t.indexOf(a1.words) + a1.words.length, t.indexOf(a2.words)).trim();
+  const [a1, gone, a2] = F.beats_answer.alerts, t = text(w.top()), times = (x) => t.split(x).length - 1;
+  ok('(the sample: set up again with work on it; gone quiet with work on it; set up again after a report that was old)', F.beats_answer.alerts.map((a) => a.kind).join() === 'waiting,silent,stale');
+  ok('each open alert’s sentence is on the screen exactly as it came', [a1, gone, a2].every((a) => times(a.words) === 1));
+  ok('each right under its own heading, the one the registers’ Dashboard has', t.startsWith(AGAIN + a1.words) && t.includes(QUIET + gone.words) && t.includes(AGAIN + a2.words) && times(AGAIN) === 2 && times(QUIET) === 1, t.slice(0, 200));
+  ok('the headings are in red', [AGAIN, QUIET].every((h) => new RegExp('color:' + RED + '[^>]*>' + h.trim() + '<').test(w.top())));
+  const after = t.slice(t.indexOf(a1.words) + a1.words.length, t.indexOf(gone.words)).trim();
   const named = a1.items.filter((i) => a1.words.includes(i.words)), rest = a1.items.slice(named.length);
   ok('(the sample: 22 jobs, 20 listed, 5 of them named in the sentence)', a1.waiting === 22 && a1.items.length === 20 && a1.items_more === 2 && named.length === 5);
   ok('the jobs the sentence did not name are under it, all of them, in order', after.startsWith('The other 17: • ' + rest.map((i) => i.words).join(' • ') + ' and 2 more it did not list'), after);
   ok('and none of them twice', a1.items.every((i) => t.split(i.words).length === 2), a1.items.filter((i) => t.split(i.words).length !== 2).map((i) => i.words));
-  ok('it says who can clear one, and where', t.split('A manager marks it checked on any register’s Dashboard, with their own code.').length === 3);
-  ok('they come first, above the counts', t.indexOf(a1.words) === 0 && t.indexOf(a2.words) < t.search(/Registers 9/i));
+  ok('it says who can clear one, and where', times('A manager marks it checked on any register’s Dashboard, with their own code.') === 3);
+  ok('they come first, above the counts, in the mini’s order', [t.indexOf(a1.words), t.indexOf(gone.words), t.indexOf(a2.words), t.search(/Registers 9/i)].every((k, i, l) => k > (i ? l[i - 1] : -1)));
   const o = world({ edit: (a) => { const x = a.beats_answer.alerts[0]; a.beats_answer.alerts = [x]; x.items = [x.items[3], x.items[3], x.items[4]]; x.items_more = 0; x.words = 'It said 3 jobs were waiting: ' + x.items[0].words + '; and 2 more. Check it.'; } }); await o.open();
   ok('two jobs that read the same are still two jobs', text(o.top()).includes('Check it. The other 2: • ' + a1.items[3].words + ' • ' + a1.items[4].words + ' A manager'), text(o.top()).slice(0, 300));
   const p = world({ edit: (a) => { const x = a.beats_answer.alerts[0]; a.beats_answer.alerts = [x]; x.items = x.items.slice(0, 2); x.items_more = 0; } }); await p.open();
-  ok('a sentence that named them all has no list under it', !/The other|•/.test(text(p.top())));
+  ok('a sentence that named them all has no list under it', !/The other|•/.test(text(p.top())) && gone.items.length === 3 && !/The other|•/.test(t.slice(t.indexOf(gone.words), t.indexOf(a2.words))));
   const q = world({ edit: (a) => { a.beats_answer.alerts = null; } }); await q.open();
   ok('alerts the mini could not read are said, never taken for none', /could not read its alerts just now/.test(text(q.top())), text(q.top()).slice(0, 160));
   const r = world({ edit: (a) => { delete a.beats_answer.alerts; } }); await r.open();
@@ -146,6 +152,23 @@ console.log('\nThe alerts, as the mini words them');
   ok('no alerts, or a mini from before them: nothing about alerts', ![r, n].some((x) => /alert|manager/.test(text(x.top()))));
   const e = world({ edit: (a) => { a.beats_answer.alerts = [{ id: 4, station_name: 'Bar A', words: null, items: null }, null]; } }); await e.open();
   ok('an alert without its sentence is still an alert', /Bar A has an alert this screen could not read/.test(text(e.top())) && !e.threw, e.threw || text(e.top()).slice(0, 200));
+  const as = async (kind) => { const x = world({ edit: (a) => { a.beats_answer.alerts = [{ ...a.beats_answer.alerts[2], kind }]; } }); await x.open(); return text(x.top()); };
+  ok('set up again when the last report did not say what was waiting: the same heading', (await as('unknown')).startsWith(AGAIN + a2.words), (await as('unknown')).slice(0, 160));
+  const odd = [await as('something new'), await as(undefined)];
+  ok('a kind this page has never heard of: its sentence, under no heading', odd.every((x) => x.startsWith(a2.words)), odd.map((x) => x.slice(0, 120)));
+}
+
+console.log('\nA register gone quiet with work on it, in each state its alert can be in');
+{
+  const L = F.quiet_alert, see = async (x) => { const o = world({ edit: (a) => { a.beats_answer.alerts = [x]; } }); await o.open(); return text(o.top()); };
+  ok('(the sample: eight jobs on it, five of them named in every sentence, and four different sentences)', Object.values(L).every((a) => a.kind === 'silent' && a.items.length === 8 && a.items_more === 0 && a.items.slice(0, 5).every((i) => a.words.includes(i.words)) && !a.words.includes(a.items[5].words)) && new Set(Object.values(L).map((a) => a.words)).size === 4);
+  // the list under it is what it had WHEN IT STOPPED: one that is back has sent some of those since, and its sentence says what still waits
+  for (const [k, what] of [['quiet', 'still quiet'], ['sending', 'back, with two still to send'], ['after_close', 'back, but only after the night was closed'], ['set_up_again', 'set up again since']]) {
+    const t = await see(L[k]);
+    ok(what + ': the heading, its sentence, and the three it left out as what it had when it stopped', t.startsWith(QUIET + L[k].words + ' The other 3 it had when it stopped: • ' + L[k].items.slice(5).map((i) => i.words).join(' • ') + ' A manager marks it checked'), t.slice(L[k].words.length, L[k].words.length + 300));
+  }
+  const c = world({ edit: only('bar-a') }); await c.open();
+  ok('checked by a manager while it is still quiet: no alert, and its row still says what is on it', /^Bar A SILENT FOR 14 minutes .* 3 jobs still waiting to send at its last report/.test(c.say('Bar A')) && /1 register has gone quiet/.test(text(c.top())) && !/job/.test(text(c.top())), [c.say('Bar A'), text(c.top())]);
 }
 
 console.log('\nKitchen tickets that have not printed');
@@ -211,7 +234,7 @@ console.log('\nWhen the mini does not answer');
   o.net['/api/stations'] = () => ({ status: 401, body: {} }); await o.wait(30 * S);
   ok('a refused key is said as that', /^⚠ the register refused this browser's back-office key/.test(text(o.top())), text(o.top()).slice(0, 120));
   o.net['/api/stations'] = world().net['/api/stations']; await o.wait(30 * S);
-  ok('and it is gone once an answer comes', text(o.top()).startsWith(F.beats_answer.alerts[0].words), text(o.top()).slice(0, 120));
+  ok('and it is gone once an answer comes', text(o.top()).startsWith(AGAIN + F.beats_answer.alerts[0].words), text(o.top()).slice(0, 120));
 
   const h = world(); await h.open(); h.calls.length = 0; h.net['/api/stations'] = () => 'hang'; await h.wait(30 * S); const c = h.calls[0]; await h.wait(7 * S); const at7 = c && c.signal && c.signal.aborted; await h.wait(2 * S);
   ok('one that hangs is given up after 8 seconds', at7 === false && c.signal.aborted === true && /^Could not reach/.test(text(h.top())), [at7, text(h.top()).slice(0, 60)]);

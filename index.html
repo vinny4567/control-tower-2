@@ -19995,8 +19995,12 @@ function posStationState(x,b,n,now){
   return {kind:'late',label:'last report '+ago,color:'#fbbf24'};
 }
 const posStationJobs=(n)=>n+' job'+(n===1?'':'s');
-// A register that was set up again may have taken orders with it that the back office never got. The mini writes the whole
-// sentence and it is shown as it is. No button: marking it checked takes a manager's code, on a register.
+// A register that was set up again may have taken orders with it that the back office never got, and one that went quiet with
+// something still to send has it with nobody else. The mini writes the whole sentence and it is shown as it is, under the heading
+// the registers' own Dashboard gives it (a kind this page has never heard of gets none). No button: marking it checked takes a
+// manager's code, on a register.
+const posAlertHead=(a)=>a.kind==='silent'?'A register stopped reporting with work waiting'
+  :/^(waiting|stale|unknown)$/.test(a.kind)?'A register was set up again: check what may not have reached the back office':'';
 // The sentence names the first few jobs itself, so under it go the others, in the same order: none said twice, none left out.
 function posAlertRest(a){
   const words=String(a.words||''),rest=(Array.isArray(a.items)?a.items:[]).filter(i=>i&&i.words).map(i=>String(i.words));
@@ -20006,11 +20010,13 @@ function posAlertRest(a){
 function posStationAlertsHTML(list){
   if(list===null)return '<div style="font-size:13px;color:#fbbf24;margin-bottom:12px">⚠ The register server could not read its alerts just now, so there may be one that is not shown here.</div>';
   return (Array.isArray(list)?list:[]).filter(Boolean).map(a=>`<div style="${posCardCss};margin-bottom:12px;border-color:#f87171;background:rgba(248,113,113,0.08)">
+    ${posAlertHead(a)?`<div style="font-weight:800;font-size:14px;color:#f87171;margin-bottom:4px">${posAlertHead(a)}</div>`:''}
     <div style="font-size:14px;line-height:1.55">${esc(String(a.words||(a.station_name||'A register')+' has an alert this screen could not read. It is on every register’s Dashboard.'))}</div>
-    ${posAlertRestHTML(posAlertRest(a),Number(a.items_more)||0)}
+    ${posAlertRestHTML(posAlertRest(a),Number(a.items_more)||0,a.kind==='silent'?' it had when it stopped':'')}
     <div style="font-size:12.5px;color:var(--text-dim);margin-top:8px">A manager marks it checked on any register’s Dashboard, with their own code.</div></div>`).join('');
 }
-const posAlertRestHTML=(rest,more)=>!rest.length?'':`<div style="font-size:13px;font-weight:700;margin-top:8px">The other ${rest.length+more}:</div>
+// `had`: one that is back has sent some of these since, and its sentence already says what still waits.
+const posAlertRestHTML=(rest,more,had)=>!rest.length?'':`<div style="font-size:13px;font-weight:700;margin-top:8px">The other ${rest.length+more}${had}:</div>
     ${rest.map(w=>`<div style="font-size:13px;line-height:1.5;margin-top:3px">• ${esc(w)}</div>`).join('')}${more>0?`<div style="font-size:13px;margin-top:3px">and ${more} more it did not list</div>`:''}`;
 // Kitchen tickets that have not printed. The mini decides which ones are trouble and words each one, and they are shown as they
 // come. Only what it LISTS: until the printers are hooked up every ticket has none, so it lists nothing and just counts them.
@@ -20064,7 +20070,7 @@ function posStationRows(){
   return S.list.map(x=>{const b=S.beats&&S.beats.get(String(x.id)),n=b?posBeatWaiting(b):null;return {x,b,n,st:posStationState(x,b,n,now)}});   // n: null = it did not say
 }
 function posStationsTopHTML(){
-  const S=posStationsS,rows=posStationRows(),ages=rows.map(r=>r.st);
+  const S=posStationsS,ages=posStationRows().map(r=>r.st);
   const silent=ages.filter(a=>a.kind==='silent').length;
   const never=ages.filter(a=>a.kind==='never').length;
   const late=ages.filter(a=>a.kind==='late'||a.kind==='quiet').length;
@@ -20085,7 +20091,6 @@ function posStationsTopHTML(){
   </div>`:''}
   ${silent?`<div style="${posCardCss};margin:14px 0;border-color:#f87171;background:rgba(248,113,113,0.08)">
     <div style="font-weight:800;font-size:14px;color:#f87171">${silent} register${silent>1?'s have':' has'} gone quiet</div>
-    ${rows.filter(r=>r.st.kind==='silent'&&r.n>0).map(r=>`<div style="font-size:13.5px;font-weight:700;margin-top:4px">${esc(r.x.name||'(unnamed)')} still had ${posStationJobs(r.n)} to send at its last report.</div>`).join('')}
     <div style="font-size:12.5px;color:var(--text-dim);line-height:1.55;margin-top:4px">
       A register that stops listening keeps taking orders on whatever it last heard — old prices, and an
       86 list from before the kitchen ran out. It cannot tell you it has gone deaf, which is why this
