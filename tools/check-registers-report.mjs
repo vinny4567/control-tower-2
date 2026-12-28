@@ -148,20 +148,25 @@ console.log('\nThe alerts, as the mini words them');
   ok('an alert without its sentence is still an alert', /Bar A has an alert this screen could not read/.test(text(e.top())) && !e.threw, e.threw || text(e.top()).slice(0, 200));
 }
 
-console.log('\nKitchen tickets that did not print');
+console.log('\nKitchen tickets that have not printed');
 {
-  const jobs = F.beats_answer.print_trouble.jobs, t = text(w.top()), by = (s) => jobs.filter((j) => j.status === s);
-  ok('each one still trying is on the screen in the mini’s words, above the counts, in red', t.includes('2 kitchen tickets have not printed ' + jobs.filter((j) => !/no_printer|cancelled/.test(j.status)).map((j) => j.words).join(' ')) && t.indexOf('kitchen tickets have') < t.search(/Registers 9/i), t.slice(-900, -500));
-  ok('one that somebody stopped is there too', by('cancelled').length === 1 && t.includes(by('cancelled')[0].words));
-  ok('tickets with no printer are one line, with the stations', t.includes('2 in the last hour had no printer set up (BAR, SALAD).') && !by('no_printer').some((j) => t.includes(j.words)), t.slice(-700));
-  ok('and they are not repeated under the registers', !/itchen ticket/.test(text(w.list())));
-  const calm = (n) => (a) => { const p = a.beats_answer.print_trouble; p.jobs = p.jobs.filter((j) => j.status === 'no_printer'); Object.assign(p, { open: 0, cancelled: 0, no_printer: n, more: n - 2 }); };
-  const o = world({ edit: calm(214) }); await o.open();
-  ok('a night with no printers set up: one quiet line under the registers', text(o.list()).endsWith('Kitchen tickets 214 in the last hour had no printer set up (BAR, SALAD).') && !/itchen ticket|no printer/.test(text(o.top())) && !o.list().slice(o.list().indexOf('Kitchen tickets') - 200).includes(RED), text(o.list()).slice(-140));
-  const many = world({ edit: (a) => { a.beats_answer.print_trouble.open = 31; } }); await many.open();
-  ok('more than the mini lists: the rest are counted', /31 kitchen tickets have not printed .* and 29 more/.test(text(many.top())));
-  const none = []; for (const f of [(p) => { delete p.print_trouble; }, (p) => { p.print_trouble = null; }, (p) => { p.print_trouble = { jobs: [], more: 0, open: 0, no_printer: 0, cancelled: 0 }; }]) { const x = world({ edit: (a) => f(a.beats_answer) }); await x.open(); none.push(/itchen ticket|no printer/.test(text(x.top() + x.list())) || !!x.threw || !x.say('Stand A')); }
-  ok('a mini that does not keep them yet, or nothing wrong: nothing at all', none.join() === 'false,false,false', none);
+  const P = F.beats_answer.print_trouble, t = text(w.top()), HEAD = 'Kitchen tickets that have not printed ', up = (x) => text(x.top()).includes(HEAD.trim()), under = (x) => text(x.list()).includes(HEAD.trim());
+  const show = async (f) => { const x = world({ edit: (a) => { a.beats_answer.print_trouble = f(a.beats_answer.print_trouble); } }); await x.open(); return x; };
+  const pick = (...l) => (p) => ({ ...p, jobs: p.jobs.filter((j) => l.includes(j.status)) });
+  ok('(the sample: two still trying, one that could not be made, two with no printer, one a person stopped)', P.jobs.map((j) => j.status).join() === 'retrying,queued,unprintable,no_printer,no_printer,cancelled');
+  ok('every ticket the mini lists is on the screen, in its words and its order', t.includes(HEAD + P.jobs.map((j) => j.words).join(' ')), t.slice(t.indexOf(HEAD), t.indexOf(HEAD) + 400));
+  ok('up top, above the counts, in red, and only there', t.indexOf(HEAD) > 0 && t.indexOf(HEAD) < t.search(/Registers 9/i) && !under(w) && w.top().slice(0, w.top().indexOf(HEAD.trim())).split('<div').slice(-2).join().includes(RED));
+  for (const [what, ...l] of [['one that could not be made', 'unprintable'], ['one with no printer at its station', 'no_printer']]) { const x = await show(pick(...l)); ok(what + ' goes up top by itself too', up(x) && !under(x), text(x.top()).slice(-300)); }
+  const calm = await show(pick('cancelled'));
+  ok('one a person stopped, and nothing else: a quiet line under the registers', !up(calm) && text(calm.list()).endsWith(HEAD + P.jobs[5].words) && !calm.list().slice(calm.list().lastIndexOf('</span>')).includes(RED), text(calm.list()).slice(-160));
+  const odd = await show((p) => ({ ...p, jobs: [{ ...p.jobs[0], status: 'something new' }] }));
+  ok('a kind of trouble this page has never heard of is shown like the rest', up(odd) && text(odd.top()).includes(P.jobs[0].words));
+  const more = await show((p) => ({ ...p, more: 11 }));
+  ok('more than the mini lists: it says how many', text(more.top()).includes(P.jobs[5].words + ' and 11 more') && !/ and \d+ more/.test(t.slice(t.indexOf(HEAD))));
+  const off = await show(() => ({ ...F.print_trouble_off, no_printer: 214 }));
+  ok('until the printers are hooked up (none listed, only counted): nothing', F.print_trouble_off.jobs.length === 0 && F.print_trouble_off.no_printer === 2 && !up(off) && !under(off) && !/214|printer/.test(text(off.top() + off.list())));
+  const none = []; for (const f of [() => undefined, () => null, () => ({ jobs: null }), () => ({ jobs: [null, { words: null }] })]) { const x = await show(f); none.push(up(x) || under(x) || !!x.threw || !x.say('Stand A')); }
+  ok('a mini that does not keep them yet, or an answer without them: nothing', none.join() === 'false,false,false,false', none);
 }
 
 console.log('\nIt only reads');

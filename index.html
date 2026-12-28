@@ -20012,22 +20012,17 @@ function posStationAlertsHTML(list){
 }
 const posAlertRestHTML=(rest,more)=>!rest.length?'':`<div style="font-size:13px;font-weight:700;margin-top:8px">The other ${rest.length+more}:</div>
     ${rest.map(w=>`<div style="font-size:13px;line-height:1.5;margin-top:3px">• ${esc(w)}</div>`).join('')}${more>0?`<div style="font-size:13px;margin-top:3px">and ${more} more it did not list</div>`:''}`;
-// Kitchen tickets that did not print. Nothing at all until the mini keeps them, and nothing when every ticket printed. Tickets for a
-// station with no printer are one line, however many there are: until the printers are hooked up that is every ticket of the night.
-// Tickets still trying (food nobody in the kitchen has seen) go at the top of the screen; the rest go under the registers.
-const posTicketsStuck=(t)=>!!t&&t.open>0;
+// Kitchen tickets that have not printed. The mini decides which ones are trouble and words each one, and they are shown as they
+// come. Only what it LISTS: until the printers are hooked up every ticket has none, so it lists nothing and just counts them.
+// At the top while any of them is one nobody stopped (food the kitchen may not have seen), else under the registers.
+const posTickets=(t)=>((t&&Array.isArray(t.jobs)&&t.jobs)||[]).filter(j=>j&&j.words);
+const posTicketsBad=(t)=>posTickets(t).some(j=>j.status!=='cancelled');
 function posKitchenTicketsHTML(t){
-  if(!t)return '';
-  const jobs=(Array.isArray(t.jobs)?t.jobs:[]).filter(Boolean),off=jobs.filter(j=>j.status==='no_printer'),gone=jobs.filter(j=>j.status==='cancelled');
-  const open=jobs.filter(j=>!off.includes(j)&&!gone.includes(j)),nOff=Number(t.no_printer)||off.length,nOpen=Number(t.open)||open.length;
-  if(!open.length&&!gone.length&&!nOff)return '';
-  const lines=(l,n,css)=>l.map(j=>`<div style="font-size:13.5px;line-height:1.5;margin-top:4px;${css}">${esc(String(j.words||''))}</div>`).join('')
-    +(n>l.length?`<div style="font-size:13px;margin-top:4px;${css}">and ${esc(String(n-l.length))} more</div>`:'');
-  const where=[...new Set(off.map(j=>String(j.station_name||'')).filter(Boolean))].join(', ');
-  return `<div style="${posCardCss};margin:14px 0;${open.length?'border-color:#f87171;background:rgba(248,113,113,0.08)':''}">
-    <div style="font-weight:800;font-size:14px;${open.length?'color:#f87171':''}">${open.length?esc(String(nOpen))+' kitchen ticket'+(nOpen===1?' has':'s have')+' not printed':'Kitchen tickets'}</div>
-    ${lines(open,nOpen,'')}${lines(gone,Number(t.cancelled)||0,'color:var(--text-dim)')}
-    ${nOff?`<div style="font-size:13px;color:var(--text-dim);line-height:1.5;margin-top:4px">${esc(String(nOff))} in the last hour had no printer set up${where?' ('+esc(where)+')':''}.</div>`:''}</div>`;
+  const jobs=posTickets(t),bad=posTicketsBad(t);
+  return !jobs.length?'':`<div style="${posCardCss};margin:14px 0;${bad?'border-color:#f87171;background:rgba(248,113,113,0.08)':''}">
+    <div style="font-weight:800;font-size:14px;${bad?'color:#f87171':''}">Kitchen tickets that have not printed</div>
+    ${jobs.map(j=>`<div style="font-size:13.5px;line-height:1.5;margin-top:4px">${esc(String(j.words))}</div>`).join('')}
+    ${t.more>0?`<div style="font-size:13px;margin-top:4px">and ${esc(String(t.more))} more</div>`:''}</div>`;
 }
 // The screen is three pieces. The first and the last are what the registers said, and the refresh repaints only those; between
 // them is the box for approving an iPad, which a refresh must never empty while he is typing.
@@ -20080,7 +20075,7 @@ function posStationsTopHTML(){
   const skewed=!S.srvNow&&ages.some(a=>a.skew>120000);
   const age=Date.now()-S.gotAt,old=S.gotAt&&(S.stale||age>3*STATION_ASK_MS)?(S.err?'This is what it said ':'This is what the register server said ')+posStationAgo(age)+'.':'';
   return `${S.err||old?`<div style="font-size:13px;color:#fbbf24;line-height:1.5;margin-bottom:12px">${esc([S.err&&S.err.replace(/\.?$/,'.'),old].filter(Boolean).join(' '))}</div>`:''}
-  ${posStationAlertsHTML(S.alerts)}${posTicketsStuck(S.print)?posKitchenTicketsHTML(S.print):''}
+  ${posStationAlertsHTML(S.alerts)}${posTicketsBad(S.print)?posKitchenTicketsHTML(S.print):''}
   ${S.gotAt?`<div style="display:flex;gap:10px;flex-wrap:wrap">
   ${posStat('Registers',String(on),out?`enrolled, ${out} revoked`:'enrolled')}
   ${posStat('Talking now',String(live),
@@ -20124,7 +20119,7 @@ function posStationsListHTML(){
     <div style="font-weight:800;font-size:14px;margin-bottom:2px">Enrolled</div>
     <div style="color:var(--text-muted);font-size:12px;line-height:1.5;margin-bottom:4px">“Waiting to send” is what is still only on that register: orders, payments, clock punches. “Never seen” means that iPad has been approved but has not called home yet — worth chasing before a cutover, not after.</div>
     ${S.list.length?posStationRows().map(row).join(''):`<div style="color:var(--text-dim);font-size:13px;padding:8px 0">${S.gotAt?'No registers enrolled yet.':S.err?'':'Loading…'}</div>`}
-  </div>${posTicketsStuck(S.print)?'':posKitchenTicketsHTML(S.print)}`;
+  </div>${posTicketsBad(S.print)?'':posKitchenTicketsHTML(S.print)}`;
 }
 
 // ─── TAX ─────────────────────────────────────────────────────────────────────
