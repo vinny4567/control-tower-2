@@ -171,13 +171,13 @@ ok('⛔ a person not matched to any Staff record and not in adds resolves to no 
     people: { ...person('keeper', 'Michael Fornero', { pid: 'p1', department: 'server' }) },
     aliases: { 'mike fornero': 'keeper' },
   });
-  ok('an alias resolves to the keeper, same chain staffDisplayName uses', w.resolve('Mike Fornero').pid === 'p1');
+  ok('an alias resolves to the keeper, same chain staffDisplayName uses', w.resolve('Mike Fornero')?.pid === 'p1');
 }
 {
   // the real-world case: a removed person's projection key is mangled with their pid, so
   // the plain key lookup misses — must be found by scanning removed records by NAME.
   const w = world({ people: { ...person('adelyn porter a1b2', 'Adelyn Porter', { pid: 'p1', removed: { at: 1 } }) } });
-  ok('⛔ a removed person at a mangled key is still found, by NAME, not by key', w.resolve('Adelyn Porter').pid === 'p1');
+  ok('⛔ a removed person at a mangled key is still found, by NAME, not by key', w.resolve('Adelyn Porter')?.pid === 'p1');
 }
 {
   // a LIVE person is never found by a name-scan — only a removed one

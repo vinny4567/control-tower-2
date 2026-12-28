@@ -50,7 +50,8 @@ function world({ people = STAFF, aliases = {}, state = {}, labor = null, log = [
     function tipsSaveHoursSoon(){ctx.saved++;} function tipsActive(){return false;} function tipsRedraw(){}
     function tipsScanTimesheets(){ctx.scanned++;}
     function esc(s){return String(s);} function tipMoney(v){return '$'+v;}
-    const TIP_NAME_ALIASES={'michael fornero':'Mike Fornero'},TIP_ROSTER_CANON={};   // a legacy re-spelling, to prove the POS pull never applies itfunction tipNormKey(n){return String(n||'').toLowerCase().trim();}
+    const TIP_NAME_ALIASES={'michael fornero':'Mike Fornero'},TIP_ROSTER_CANON={};   // a legacy re-spelling, to prove the POS pull never applies it
+    ${grab('tipNormKey')}
     ${grab('tipCanon')}
     ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipISO')}${grab('tipDayLabel')}
     ${grab('staffKeyOf')}${grab('staffResolveForTips')}
@@ -91,7 +92,7 @@ const MICROS_SHIFTS = [
 {
   const w = world();
   const log = [posNight('11/19/2026', [{ name: 'Ana Busser', emp_id: 31, share: 42.5 }])];
-  ok('⛔ a POS night counts with NO MICROS shift on it, when it is inside the period', w.split([], log, IN).byDay['11/19']['Ana Busser'] === 42.5);
+  ok('⛔ a POS night counts with NO MICROS shift on it, when it is inside the period', w.split([], log, IN).byDay['11/19']?.['Ana Busser'] === 42.5);
   ok('…but not outside the period', !w.split([], [posNight('12/3/2026', [{ name: 'Ana Busser', emp_id: 31, share: 10 }])], IN).byDay['12/3']);
   ok('without a period (the old call shape) only nights the MICROS shifts cover are looked at, as before', !w.split([], log).byDay['11/19']);
 }
@@ -175,8 +176,8 @@ const LABOR = {
   ok('⛔ the time-sheet checks RUN on POS punches: a never-punched-out shift reads "missing half"', checks.some(c => c.rule === 'missingHalf' && c.name === 'Chris Lee #9'));
   ok('…a 14½-hour shift reads "too long"', checks.some(c => c.rule === 'tooLong' && c.name === 'Chris Lee'));
   ok('…and the check is re-run after the pull', w.scanned === 1);
-  ok('⛔ the POS night\'s busser split comes from the mini\'s shares, on the emp_id-resolved name', st.busserSplitByDay['11/19']['Ana Busser'] === 55);
-  ok('⛔ …and the MICROS night already there is untouched', st.busserSplitByDay['11/17']['Bo Busser'] === 30 && st.busserSplit['Bo Busser'] === 30 && st.busserSplit['Ana Busser'] === 55);
+  ok('⛔ the POS night\'s busser split comes from the mini\'s shares, on the emp_id-resolved name', st.busserSplitByDay['11/19']?.['Ana Busser'] === 55);
+  ok('⛔ …and the MICROS night already there is untouched', st.busserSplitByDay['11/17']?.['Bo Busser'] === 30 && st.busserSplit['Bo Busser'] === 30 && st.busserSplit['Ana Busser'] === 55);
   ok('the hours are saved', w.saved === 1);
   ok('the status says the split came from the register', /busser split from the register for 1 night/.test(w.status.at(-1).s));
 }
@@ -209,7 +210,7 @@ const LABOR = {
   const w = world({ labor: LABOR, state: { busserSplit: { 'Bo Busser': 30 }, busserSplitByDay: { '11/17': { 'Bo Busser': 30 } } }, logFails: true });
   await w.pull();
   ok('⛔ a tip-out log that can\'t be read leaves the split alone — and says so', JSON.stringify(w.st().busserSplit) === JSON.stringify({ 'Bo Busser': 30 }) && /busser split not updated/.test(w.status.at(-1).s) && w.status.at(-1).c === '#fbbf24');
-  ok('…while the hours still come in', w.st().hours['Michael Fornero'].Server.h === 20);
+  ok('…while the hours still come in', w.st().hours['Michael Fornero']?.Server.h === 20);
 }
 
 // ── the MICROS import passes its period, so POS nights count there too ──────────────────

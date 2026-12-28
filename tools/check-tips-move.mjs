@@ -59,6 +59,8 @@ ok('⛔ false even if posS.sec is somehow "tips" while a DIFFERENT top tab is ac
 ok('false with nothing set (boot default)', world({ activeTabVal: 'pos', posSec: 'items' }) === false);
 
 // ── BOOT MIGRATION: an old saved/bookmarked activeTab==='tips' lands in the new home ──
+const BOOT = 'if(activeTab===TIPS){activeTab=POS;posS.sec=TIPS;}';   // the exact line is lifted, not a re-typed copy of it
+ok('the boot migration line is on the page', src.includes(BOOT));
 function bootWorld(savedActiveTab) {
   const ctx = {};
   new Function('ctx', `
@@ -66,12 +68,7 @@ function bootWorld(savedActiveTab) {
     let activeTab=${JSON.stringify(savedActiveTab)};
     let posS={sec:'items'};
     ${grab('tipsActive')}
-    ${(() => {
-      // lift the exact migration line, not a re-typed copy of it
-      const i = src.indexOf('if(activeTab===TIPS){activeTab=POS;posS.sec=TIPS;}');
-      if (i < 0) throw new Error('missing the boot migration line');
-      return src.slice(i, i + 'if(activeTab===TIPS){activeTab=POS;posS.sec=TIPS;}'.length);
-    })()}
+    ${src.includes(BOOT) ? BOOT : ''}
     ctx.activeTab=activeTab;ctx.sec=posS.sec;ctx.active=tipsActive();
   `)(ctx);
   return ctx;

@@ -186,7 +186,7 @@ const deptSection = (html, label) => { const i = html.indexOf('>' + label + '<')
 {
   const w = world({ people, aliases, cells: { ...cells, 'Mike Fornero': { '11/3': { p: 50 } } } });
   const html = w.tips();
-  ok('⛔ an unlinked ⚑ name shows NO department dropdown — its fix is the ⚑ link first', !/onchange="tipSetDept\('Mike Fornero'/.test(rowHtml(html, 'Mike Fornero')));
+  ok('⛔ an unlinked ⚑ name shows NO department dropdown — its fix is the ⚑ link first', !/onchange="tipSetDept\('Mike Fornero'/.test(asCalled(rowHtml(html, 'Mike Fornero'))));
   await w.setDept('Mike Fornero', 'server');
   ok('…and even called directly, nothing is written for it', w.calls.writes.length === 0);
 }

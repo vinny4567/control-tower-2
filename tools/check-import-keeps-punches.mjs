@@ -58,8 +58,9 @@ function world(store = {}, log = []) {
   ctx.fire = () => ctx.timers.splice(0).filter(Boolean).forEach((f) => f());   // the half-second save
   ctx.last = () => ctx.statuses[ctx.statuses.length - 1];
   ctx.times = () => copy(ctx.st().punches);
-  // what the Hours view says about them, after its own ↻ re-check
-  ctx.says = async () => { await ctx.recheck(); const h = ctx.screen(), m = /⚠ (\d+) things? to check on the time sheets/.exec(h); return { banner: /role="alert"/.test(h) && h.includes('needs a real clock-out time'), toCheck: m ? +m[1] : 0, clean: h.includes('Time sheets look clean') }; };
+  // what the Hours view says about them: as last drawn, and after its own ↻ re-check
+  ctx.shows = () => { const h = ctx.screen(), m = /⚠ (\d+) things? to check on the time sheets/.exec(h); return { banner: /role="alert"/.test(h) && h.includes('needs a real clock-out time'), toCheck: m ? +m[1] : 0, clean: h.includes('Time sheets look clean') }; };
+  ctx.says = async () => { await ctx.recheck(); return ctx.shows(); };
   return ctx;
 }
 // Any later save of these dates, then the page opened again: what the next visit is told.
@@ -126,7 +127,9 @@ console.log('\nD. an import that fails');
 
 console.log('\nE. a good import still replaces them, with the hours');
 {
-  const w = await pulled(); w.pdf = GOOD; await w.importPdf(); w.fire(); await w.settle();
+  const w = await pulled(), before = w.shows().banner; w.pdf = GOOD; await w.importPdf();
+  ok('⛔ the Hours view is drawn with the new ones straight away: the register\'s red clock-out banner is gone before any re-check', before === true && w.shows().banner === false, [before, w.shows()]);
+  w.fire(); await w.settle();
   const WANT = [{ name: 'Bo Busser', job: 'Busser', date: '12/16', inTime: '15:00', outTime: '22:00' }, { name: 'Hal Testserver', job: 'Server', date: '12/15', inTime: '16:00', outTime: '21:30' }];
   ok('⛔ the clock times are the PDF\'s', same(w.times(), WANT), w.times());
   ok('⛔ …saved with the period, in the same save as the hours', same(w.store[KEY].punches, WANT) && same(w.store[KEY].hours, { 'Bo Busser': { Busser: { h: 7, src: 'rest', r: 9 } }, 'Hal Testserver': { Server: { h: 41.5, src: 'rest', r: 9, o: 1.5 } } }), w.store[KEY]);

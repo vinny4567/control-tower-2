@@ -15,6 +15,10 @@
 //
 // NOT part of check-all.mjs — it spawns node two dozen times. Run it after changing an
 // assertion in tools/, which is exactly when a check is at risk of being weakened.
+//
+// ⚠️ RUN IT AFTER CHANGING THE PAGE TOO. One anchor the page no longer has stops the whole list before its first line of
+// output. The wider "Day Party" rule did that on 11/29, and none of the 478 ran from here until 12/27, by when twelve
+// anchors were gone. Re-point the anchor to what the page says now; never drop the mutant.
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -177,8 +181,8 @@ const M=[
   ['SPECIALS · no section at all, so there is nowhere to type one','check-specials.mjs',
     sub("const POS_EMPTY_CATS=['Specials'];","const POS_EMPTY_CATS=[];"),true],
   ['SPECIALS · the empty-state branch eats the body, add box and all','check-specials.mjs',
-    sub("  return head+((shown.length||extrasDrawn)?body:empty)+more+delLine;",
-        "  return head+(shown.length?body:empty)+more+delLine;"),true],
+    sub("  return posNoPriceChipHTML()+head+((shown.length||extrasDrawn)?body:empty)+more+delLine;",
+        "  return posNoPriceChipHTML()+head+(shown.length?body:empty)+more+delLine;"),true],
   ['SPECIALS · a pending item under an undrawn category goes invisible again','check-specials.mjs',
     sub("  for(const i of (posNewItems||[])){const k=posSectionOf(i); if(k&&!have.has(k))want.add(k);}",""),true],
   ['SPECIALS · Add borrows instead of making one, so it reaches no iPad','check-specials.mjs',
@@ -561,7 +565,8 @@ const M=[
            "  const n=tipsMergeMicros(people,{},{},{keepRates:true,keepSplit:true,exactNames:true});\n  if(gen!==tipsGen){say('⚠ nothing filled in — the dates changed while the register was being read. Press it again.','#fbbf24');return;}"]),true],
   ['TIPS 18 · the register pull reads the generation when it finishes, not when it started','check-tipssaves.mjs',
     tsubs(["  const gen=tipsGen;\n  let r;","  let r;"],
-          [REG_ABORT, "  const gen=tipsGen;\n" + REG_ABORT]),true],
+          // read above the pull's own question, which looks at it too (it moved up from REG_ABORT when that question was added)
+          ["  for(let q,yes='';gen===tipsGen&&","  const gen=tipsGen;\n  for(let q,yes='';gen===tipsGen&&"]),true],
   ['TIPS 19 · the timesheet import stops asking whether the dates moved mid-parse','check-tipssaves.mjs',
     tsub("    if(gen!==tipsGen){say('⚠ nothing filled in — the dates changed while the timesheet was being read. Import it again.','#fbbf24');return;}\n",""),true],
   ['TIPS 20 · the timesheet import checks the dates AFTER filling the grid in','check-tipssaves.mjs',
@@ -758,7 +763,7 @@ const M=[
   ['MAILSO 2 · ⛔ a plain email goes through the SUBMISSION reader (labels it doesn\'t have — nothing filled)','check-mail-start-order.mjs',
     tsub("  const d=mailIsSubmission(m)?mailParseSubmission(m):mailParseFreeform(m);","  const d=mailParseSubmission(m);"),true],
   ['MAILSO 3 · ⛔ the quoted earlier thread is sent along as part of the order','check-mail-start-order.mjs',
-    tsub("  const cut=String(t||'').split(/\\n\\s*(?:On\\s[^\\n]{0,200}?wrote:|-{2,}\\s*Original Message|From:\\s[^\\n]*\\n\\s*Sent:)/i)[0];","  const cut=String(t||'');"),true],
+    tsub("  const cut=String(t||'').split(/\\n[^\\S\\n]*(?:On\\s[^\\n]{0,200}?wrote:|-{2,}\\s*Original Message|From:\\s[^\\n]*\\n\\s*Sent:)/i)[0];","  const cut=String(t||'');"),true],
   ['MAILSO 4 · ⛔ a date with no year can land in the past ("January 5th" sent in November → this January)','check-mail-start-order.mjs',
     tsub("if(cand<floor)y++;","void floor;"),true],
   ['MAILSO 5 · ⛔ the order message is our own reply, not the customer\'s','check-mail-start-order.mjs',
@@ -908,7 +913,8 @@ const M=[
     tsub("const disp=isPool?{name,matched:true}:staffDisplayName(name);",
          "const disp=staffDisplayName(name);"),true],
   ['NAMES 5 · ⛔ the row\'s department dropdown switches to the RESOLVED name as its key — the write targets whoever that display name happens to resolve to','check-tips-staffnames.mjs',
-    tsub("onchange=\"tipSetDept('${en}',this.value)\"","onchange=\"tipSetDept('${esc(disp.name)}',this.value)\""),true],
+    tsub("data-name=\"${esc(name)}\" onchange=\"tipSetDept(this.dataset.name,this.value)\"",
+         "data-name=\"${esc(disp.name)}\" onchange=\"tipSetDept(this.dataset.name,this.value)\""),true],
   ['NAMES 6 · ⛔ the ID lookup skips the alias chain — an alias spelling ("Mike Fornero") loses its Staff ID','check-tips-paychex-id.mjs',
     tsub("  const p=staffResolveForTips(name);\n  const staff=String((p&&p.paychex_id)||'').trim();",
          "  const p=staffS.people[staffKeyOf(name)];\n  const staff=String((p&&p.paychex_id)||'').trim();"),true],
@@ -942,10 +948,10 @@ const M=[
   ['MERGE 7 · ⛔ "merge into the same record" is no longer refused — self-merge would send a malformed op','check-staff-mergeinto.mjs',
     tsub("  if(keeper.key===loserKey){alert('That is the same record.');return}\n",''),true],
   ['MERGE 8 · the "Merge into…" button is removed from the duplicates panel (wiring regresses to orphaned again)','check-staff-mergeinto.mjs',
-    tsub("${staffRawRows?'':`<button onclick=\"staffMergeInto('${esc(p.key)}')\" title=\"Keep this one as an ALIAS instead of deleting it — their old spelling still finds their hours on a timesheet. staffMergeInto exists but had never been wired to a button until now.\" style=\"background:none;border:1px solid var(--border);color:var(--text-dim);border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit\">Merge into…</button>`}",''),true],
+    tsub("${staffRawRows?'':`<button data-k=\"${esc(p.key)}\" onclick=\"staffMergeInto(this.dataset.k)\" title=\"Keep this one as an ALIAS instead of deleting it — their old spelling still finds their hours on a timesheet. staffMergeInto exists but had never been wired to a button until now.\" style=\"background:none;border:1px solid var(--border);color:var(--text-dim);border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit\">Merge into…</button>`}",''),true],
   ['MERGE 9 · ⛔ the Merge button shows even while scanning the raw schedule app, where staffMergeInto cannot find the row and silently no-ops','check-staff-mergeinto.mjs',
-    tsub("${staffRawRows?'':`<button onclick=\"staffMergeInto('${esc(p.key)}')\"",
-         "${`<button onclick=\"staffMergeInto('${esc(p.key)}')\""),true],
+    tsub("${staffRawRows?'':`<button data-k=\"${esc(p.key)}\" onclick=\"staffMergeInto(this.dataset.k)\"",
+         "${`<button data-k=\"${esc(p.key)}\" onclick=\"staffMergeInto(this.dataset.k)\""),true],
   ['MERGE 10 · BENIGN — the Merge button\'s title text reworded, no behaviour change','check-staff-mergeinto.mjs',
     tsub("title=\"Keep this one as an ALIAS instead of deleting it — their old spelling still finds their hours on a timesheet. staffMergeInto exists but had never been wired to a button until now.\"",
          "title=\"Merge this record into another, keeping the old name as an alias.\""),false],
@@ -1080,17 +1086,17 @@ const M=[
          ""),true],
 
   ['BPOOL 1 · ⛔ tipNotAPerson always says "person" — Busser Pool lands in NO DEPARTMENT YET again and the grand total counts the pool twice','check-tips-department.mjs',
-    tsub("  return /\\bpool\\b/i.test(name)||/private\\s*party/i.test(name)||staffFlagIgnored(name);",
+    tsub("  return /\\bpool\\b/i.test(name)||/\\b(private|day)\\s*party\\b/i.test(name)||staffFlagIgnored(name);",
          "  return false;"),true],
   ['BPOOL 2 · BENIGN — the cell-scan exclusion dropped alone is inert: tipBaseSection still refuses a not-a-person row, so it never matches a section (defence in depth, the base check is the load-bearing one)','check-tips-department.mjs',
     tsub("  Object.keys(tipsState.cells||{}).forEach(n=>{if(tipNotAPerson(n))return;const t=tipRowTotals(n);",
          "  Object.keys(tipsState.cells||{}).forEach(n=>{const t=tipRowTotals(n);"),false],
   ['BPOOL 3 · ⛔ the ⚑ ignore list stops counting as "not a person" — a spelling Vinny dismissed comes back in NO DEPARTMENT YET','check-tips-department.mjs',
-    tsub("  return /\\bpool\\b/i.test(name)||/private\\s*party/i.test(name)||staffFlagIgnored(name);",
-         "  return /\\bpool\\b/i.test(name)||/private\\s*party/i.test(name);"),true],
+    tsub("  return /\\bpool\\b/i.test(name)||/\\b(private|day)\\s*party\\b/i.test(name)||staffFlagIgnored(name);",
+         "  return /\\bpool\\b/i.test(name)||/\\b(private|day)\\s*party\\b/i.test(name);"),true],
   ['BPOOL 4 · ⛔ the pool test loses its word boundary — a real person named Poole vanishes from the sheet','check-tips-department.mjs',
-    tsub("  return /\\bpool\\b/i.test(name)||/private\\s*party/i.test(name)||staffFlagIgnored(name);",
-         "  return /pool/i.test(name)||/private\\s*party/i.test(name)||staffFlagIgnored(name);"),true],
+    tsub("  return /\\bpool\\b/i.test(name)||/\\b(private|day)\\s*party\\b/i.test(name)||staffFlagIgnored(name);",
+         "  return /pool/i.test(name)||/\\b(private|day)\\s*party\\b/i.test(name)||staffFlagIgnored(name);"),true],
 
   // ── CARRY OVER OLD SPELLINGS (check-staff-carry) ──────────────────────────────────────────
   ['CARRY 1 · ⛔ a spelling that already reaches SOMEBODY ELSE is applied anyway — re-points it to the wrong person','check-staff-carry.mjs',
@@ -1140,12 +1146,12 @@ const M=[
     tsub("  const note=out.skipped.length?(' — left off, no Paychex ID on Staff: '+out.skipped.map(n=>staffDisplayName(n).name).join(', ')):'';",
          "  const note='';"),true],
   ['PAYID 6B · ⛔ the left-off names are plain text again — tapping one no longer opens Staff','check-tips-paychex-id.mjs',
-    tsub("names.map(n=>`<button onclick=\"tipOpenInStaff('${esc(n).replace(/'/g,\"\\\\'\")}')\" ","names.map(n=>`<button "),true],
+    tsub("names.map(n=>`<button data-name=\"${esc(n)}\" onclick=\"tipOpenInStaff(this.dataset.name)\" ","names.map(n=>`<button "),true],
   ['PAYID 6C · ⛔ the download never fills the tappable left-off list','check-tips-paychex-id.mjs',
     tsub("  tipsCsvLeftOff(out.skipped);\n",""),true],
   ['PAYID 7 · ⛔ the sheet starts taking an ID again — a "no ID" becomes a box that writes the old ct_emp_ids list','check-tips-paychex-id.mjs',
-    tsub("  const en=esc(name).replace(/'/g,\"\\\\'\");\n  return `<button",
-         "  const en=esc(name).replace(/'/g,\"\\\\'\");\n  if(r.src==='none')return `<input placeholder=\"no ID\" onchange=\"tipsState.empIds['${en}']=this.value\">`;\n  return `<button"),true],
+    tsub("  return `<button data-name=\"${esc(name)}\" onclick=\"event.stopPropagation();tipOpenInStaff(this.dataset.name)\"",
+         "  if(r.src==='none')return `<input placeholder=\"no ID\" data-name=\"${esc(name)}\" onchange=\"tipsState.empIds[this.dataset.name]=this.value\">`;\n  return `<button data-name=\"${esc(name)}\" onclick=\"event.stopPropagation();tipOpenInStaff(this.dataset.name)\""),true],
   ['PAYID 7B · ⛔ a "no ID" tap goes nowhere useful — it no longer opens the person in Staff','check-tips-paychex-id.mjs',
     tsub("  staffS.filter=null;staffS.q=p.name;staffS.open=p.key;   // no filter can hide them; their row lands open\n  posSec('staff');",
          "  posSec('staff');"),true],
@@ -1231,7 +1237,7 @@ const M=[
   ['SCROLLG 7 · ⛔ posRedraw goes back to a bare renderViewport — every Menu items sync/settle/drag snaps the list to the top','check-scroll-guard.mjs',
     tsub("function posRedraw(){posRedrawKeepScroll(()=>renderViewport());}","function posRedraw(){renderViewport();}"),true],
   ['SCROLLG 8 · ⛔ posRerenderList swaps the item list without holding the place','check-scroll-guard.mjs',
-    tsub("posRedrawKeepScroll(()=>{el.innerHTML=posItemsBodyHTML();});}","el.innerHTML=posItemsBodyHTML();}"),true],
+    tsub("posRedraw();return;}posRedrawKeepScroll(()=>{\n  el.innerHTML=posItemsBodyHTML();","posRedraw();return;}(f=>f())(()=>{\n  el.innerHTML=posItemsBodyHTML();"),true],
   ['SCROLLG 9 · ⛔ a POS action (the connections toggle) redraws with a bare renderViewport again','check-scroll-guard.mjs',
     tsub("function posToggleConn(){posS.showConn=!posS.showConn;posRedraw()}","function posToggleConn(){posS.showConn=!posS.showConn;renderViewport()}"),true],
   ['SCROLLG 6 · BENIGN — a comment mentioning renderViewport() inside a staff function is not a redraw','check-scroll-guard.mjs',
@@ -1282,8 +1288,8 @@ const M=[
 
   // ── tipsPull SKIPS PRACTICE-MODE LOG ENTRIES (check-tips-pull-practice) ─────────────────
   ['PRACTICE 1 · ⛔ tipsPull stops skipping practice entries entirely — a newer practice night can replace a real one again','check-tips-pull-practice.mjs',
-    tsub("log.forEach(e=>{if(!e||!e.date||e.practice)return;",
-         "log.forEach(e=>{if(!e||!e.date)return;"),true],
+    tsub("  log.forEach(e=>{if(!e||!e.date||e.practice||e.draft)return;",
+         "  log.forEach(e=>{if(!e||!e.date||e.draft)return;"),true],
   ['PRACTICE 3 · ⛔ the MICROS busser split stops skipping practice nights — a practice pool gets divided among real bussers','check-tips-pull-practice.mjs',
     tsub("  (log||[]).forEach(e=>{if(!e||e.practice)return;const d=e.date||'',p=d.split('/');",
          "  (log||[]).forEach(e=>{if(!e)return;const d=e.date||'',p=d.split('/');"),true],
@@ -1433,8 +1439,8 @@ const M=[
     tsub("// ── FIX A LOOSE NAME — tap the ⚑, Vinny's call 11/20/26 ─────────────────────────────",
          "// ── Resolving an unmatched Tips/Hours name by hand ──────────────────────────────────"),false],
   ['FLAG 9 · ⛔ staffAddSpelling reverts to window.prompt() — iPad Safari silently drops a paste into it, the exact bug Jarvis caught before this shipped','check-staff-flag.mjs',
-    tsub("  const el=document.getElementById('staff-addspell-'+kid);\n  if(!el)return;\n  const spelling=String(el.value||'').trim();",
-         "  const typed=prompt('Add another spelling for \"'+(p.name||'')+'\".');\n  if(typed===null)return;\n  const spelling=String(typed).trim();"),true],
+    tsub("  const el=document.getElementById('staff-addspell-'+kid);\n  if(!el)return;\n  const spelling=String(el.value||'').trim();\n  if(!spelling)return;\n  el.disabled=true;",
+         "  const typed=prompt('Add another spelling for \"'+(p.name||'')+'\".');\n  if(typed===null)return;\n  const spelling=String(typed).trim();\n  if(!spelling)return;"),true],
   // ── STAFF ⇄ SCHEDULE APP ONE LIST — the banner note (check-schedule-app-note) ──────
   ['SCHEDAPP 1 · ⛔ a successful rename in the schedule app reads as a no-op instead of being confirmed','check-schedule-app-note.mjs',
     tsub("if(sa.renamed)return 'Renamed in the schedule app too.';",
