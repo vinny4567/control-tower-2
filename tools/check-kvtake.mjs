@@ -105,7 +105,8 @@ const reload = (() => {
   return a >= 0 && b > a ? src.slice(a, b) : '';
 })();
 ok('ANCHOR: the reload block is still found', !!reload);
-const fetches = (reload.match(/kvGet\('ct_pos_/g) || []).length;
+// 12/30/26: the reload reads through posRead (kvGet with the store's name on the reply, and no answer in 20 s = a failure).
+const fetches = (reload.match(/posRead\('ct_pos_/g) || []).length;
 const destructured = (reload.match(/const \[([^\]]+)\]/) || [, ''])[1].split(',').map((v) => v.trim()).filter(Boolean);
 const takenVars = [...reload.matchAll(/\w+:\s*take\((\w+)\s*,/g)].map((m) => m[1]);
 // Count by VARIABLE, not by call, and name the offenders. A bare count passes a
@@ -113,7 +114,7 @@ const takenVars = [...reload.matchAll(/\w+:\s*take\((\w+)\s*,/g)].map((m) => m[1
 // would go unguarded while the tally still looked right.
 const untaken = destructured.filter((v) => !takenVars.includes(v));
 const doubled = [...new Set(takenVars)].filter((v) => takenVars.filter((x) => x === v).length > 1);
-ok(`one kvGet, one destructured name, one take() each (${fetches} stores)`,
+ok(`one read, one destructured name, one take() each (${fetches} stores)`,
    fetches > 0 && fetches === destructured.length && fetches === takenVars.length);
 ok(`every fetched store is folded in through take()${untaken.length ? ' — RAW: ' + untaken.join(', ') : ''}`,
    destructured.length > 0 && untaken.length === 0);

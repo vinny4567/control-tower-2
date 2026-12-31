@@ -108,7 +108,7 @@ const K = 'n:Platter flavors', enc = encodeURIComponent(K);
 // so this looks for that call where it used to look for the plain word. Still all three cards, still side by side.
 ok('⛔ the switch sits next to optional/required on ALL THREE group card headers', (src.match(/\$\{posGroupRequiredHTML\(g\)\}\$\{posGroupKindHTML\(g\)\}/g) || []).length === 3);
 ok('⛔ it loads with the other stores, through the failure-safe take() (a failed read keeps what is held)',
-   /kvGet\('ct_pos_group_kinds'\)\]\);/.test(src) && /kinds:take\(gk,posGroupKinds,\{\}\)/.test(src));
+   /posRead\('ct_pos_group_kinds'\)\]\)\);/.test(src) && /kinds:take\(gk,posGroupKinds,\{\}\)/.test(src));
 
 // ── a setting equal to the catalog's own is dropped by the settle step (no override for ever) ──
 {

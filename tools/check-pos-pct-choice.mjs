@@ -42,7 +42,7 @@ function world(state = {}) {
     ${line('const posEditingIn=')}
     ${line('const posGroupLabel=')}
     ${src.slice(src.indexOf('const posAddedTo='), src.indexOf('const posAttachOf='))}
-    ${grab('posKindFlags')}${grab('posGroupKind')}${grab('posGroupIsRequired')}${grab('posForgetRequired')}${grab('posResolveGroup')}${grab('posBuildGroups')}
+    ${grab('posKindFlags')}${grab('posGroupKind')}${grab('posGroupIsRequired')}${grab('posForgetSwitches')}${grab('posResolveGroup')}${grab('posBuildGroups')}
     ${grab('posDuplicateGroup')}${grab('posAddGroupMod')}${grab('posAddFromInput')}
     ctx.build=posBuildGroups; ctx.dup=posDuplicateGroup; ctx.save=posAddFromInput;
     ctx.st=()=>({posGroupMods,posChoiceEdits,posNewGroups});

@@ -45,7 +45,7 @@ function world(newItems) {
     ${line('const posCutsFor=')}
     ${src.slice(src.indexOf('const posAddedTo='), src.indexOf('const posAttachOf='))}
     ${grab('posNewItemRow')}${grab('posNewItemRows')}${grab('posRowByKey')}
-    ${grab('posKindFlags')}${grab('posGroupIsRequired')}${grab('posForgetRequired')}${grab('posSaveGroups')}${grab('posResolveGroup')}${grab('posBuildGroups')}
+    ${grab('posKindFlags')}${grab('posGroupIsRequired')}${grab('posForgetSwitches')}${grab('posSaveGroups')}${grab('posResolveGroup')}${grab('posBuildGroups')}
     ${grab('posOwnGroupOf')}${grab('posOwnGroupName')}${grab('posOwnModsBtnHTML')}${grab('posAddOwnMod')}
     ${grab('posItemGroupsHTML')}${grab('posItemGroupKeys')}${grab('posBuildPromptOrder')}
     ${grab('posNewPriceCell')}${grab('posSetNewPrice')}

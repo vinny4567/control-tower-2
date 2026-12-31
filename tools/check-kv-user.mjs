@@ -27,10 +27,11 @@ function rig({ role = '', userTok = '', syncKey = '', answer }) {
     localStorage, fetch, setTimeout: setTimeoutF, clearTimeout() {}, AbortController: undefined,
     KV_URL: 'https://order.example.com/api/kv/', KV_FAIL: Object.freeze({ __kvFail: true }),
     KV_TOKEN: () => localStorage.getItem('ct_kv_key') || '', POS_SYNC_KEYS: [], posWriteLostSoon() {}, posLiveSoon() { env.published = (env.published || 0) + 1; },
-    posSpSave() {},
+    posSpSave() {}, posSettingsSay() {},
   };
   const names = Object.keys(env);
-  const api = new Function(...names, BLOCK + '\nreturn { wtUserTok, kvHeaders, kvCanSync, kvRefused, kvGet, kvSend, kvPush };')(...names.map((n) => env[n]));
+  // posSettings.ok: his menu settings have been read (12/30/26, before that no ct_pos_* save goes out; check-pos-settings-loaded)
+  const api = new Function(...names, BLOCK + '\nposSettings.ok = true;\nreturn { wtUserTok, kvHeaders, kvCanSync, kvRefused, kvGet, kvSend, kvPush };')(...names.map((n) => env[n]));
   const flush = async () => { while (timers.length) timers.shift()(); for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
   return { api, calls, flush, env };
 }

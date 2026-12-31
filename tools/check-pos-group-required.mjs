@@ -51,7 +51,7 @@ const OWN = {
 function world({ required = {}, kinds = {}, newGroups = [], mods = {}, attach = {}, cuts = {}, answers = {}, store = null } = {}) {
   const ctx = { pushes: [], redraws: 0, published: 0, alerts: [], stopped: 0, timers: [], answers, store };
   new Function('ctx', `
-    let posS={cat:{mod_groups:${JSON.stringify(CATALOG)},items:[]},q:''};
+    let posS={sec:'items',cat:{mod_groups:${JSON.stringify(CATALOG)},items:[]},q:''};
     const activeTab=1, POS=1;
     let posGroupRequired=${JSON.stringify(required)}, posGroupKinds=${JSON.stringify(kinds)};
     let posNewGroups=${JSON.stringify(newGroups)}, posGroupMods=${JSON.stringify(mods)}, posGroupAttach=${JSON.stringify(attach)};
@@ -75,6 +75,10 @@ function world({ required = {}, kinds = {}, newGroups = [], mods = {}, attach = 
     const kvRefused=new Set(), kvPending={}, kvPushTimers={}, posSpSeen={ct_pos_new_items:0,ct_pos_routing:0};
     function posLiveSoon(){ctx.published++;}
     function kvSend(k,p){ctx.sent=ctx.sent||{};ctx.sent[k]=JSON.parse(JSON.stringify(p.v));}
+    // 12/30/26: nothing is saved before his settings have been read once (check-pos-settings-loaded tests that). Here they have
+    // been, so every load below is a LATER one. The page's own code for it runs too.
+    ${line('const posSettings=')} posSettings.ok=true; ${line('const POS_NEEDS_SETTINGS=')}
+    ${['posMaySave', 'posRead', 'posHeard', 'posSettingsCheck'].map(grab).join('')} function posSettingsSay(){}
     ${grab('kvPush').replace('function kvPush(', 'function kvPushReal(')}
     function kvPush(k,v,at){ctx.pushes.push({k,v:JSON.parse(JSON.stringify(v))});kvPushReal(k,v,at);}
     ${line('const KV_FAIL=')}${grab('kvFailed')}
@@ -84,7 +88,7 @@ function world({ required = {}, kinds = {}, newGroups = [], mods = {}, attach = 
     ${line('const posNewItemKey=')}${upTo('const posAddedTo=', ';\n')}${line('const posAttachOf=')}${upTo('const posGroupByName=', ';\n')}
     ${['posKn', 'posWithPct', 'posSaveGroups', 'posNewItemRow', 'posNewItemRows', 'posRowByKey',
     'posGroupKind', 'posKindFlags', 'posGroupKindHTML',
-    'posGroupIsRequired', 'posSetGroupRequired', 'posForgetRequired', 'posGroupRequiredHTML',
+    'posGroupIsRequired', 'posSetGroupRequired', 'posForgetSwitches', 'posGroupRequiredHTML',
     'posResolveGroup', 'posBuildGroups', 'posNewGroup', 'posDuplicateGroup', 'posDeleteNewGroup',
     'posOwnGroupOf', 'posOwnGroupName', 'posAddOwnMod', 'posRemoveGroupMod',
     'posGroupsHTML', 'posItemGroupPanelHTML', 'posPruneOrphans', 'posPendingCount', 'posClearChanges', 'posLoadPrices'].map(grab).join('')}

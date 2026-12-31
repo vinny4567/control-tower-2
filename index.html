@@ -3258,6 +3258,22 @@ function kvSend(k,p,keepalive){
 // stale device notice that the Specials tab (another device) has since put a new rotation on
 // the register, instead of writing last week's specials back over it. See posSpFresh.
 const posSpSeen={ct_pos_new_items:0,ct_pos_routing:0};
+// ── HIS SAVED MENU SETTINGS COME FIRST (Vinny, 12/30/26: "Fix it now") ──────────────────────────
+// Every menu setting (ct_pos_*) is saved WHOLE, and the registers are sent the whole menu. So a page that had not read his
+// settings yet saved its own empty copy over them: one failed read while Menu items opened, one price typed, and every
+// other price he had set was gone, from the store and from the iPads, with nothing on the page to say a read had failed.
+//
+// Until every setting has been read once since this page opened (posLoadPrices), nothing is saved (posMaySave), nothing
+// goes to the registers (posPublishSend), nothing is tidied up (posPruneOrphans), and the sections that change them stay
+// closed behind posSettingsWaitHTML, which says so and keeps trying. A read that fails LATER closes nothing: what is on
+// the screen stays.
+// mine: the time stamp of this page's own last save, per setting, so an older reply can't undo it (see posHeard).
+const posSettings={ok:false,failed:false,refused:false,asking:false,tries:0,timer:null,asked:new Set(),heard:new Set(),mine:{}};
+function posMaySave(){
+  if(posSettings.ok)return true;
+  posSettings.refused=true;posSettingsSay();   // never dropped quietly: the waiting card says so
+  return false;
+}
 function kvPush(k,v,at){
   // ⚠️ ONE HOOK FOR THE WHOLE BACK OFFICE. Every POS store — prices, routing,
   // groups, mods, discounts, deletions — persists through here under a
@@ -3279,6 +3295,7 @@ function kvPush(k,v,at){
   // not via POS_BTN_STORE, because that const is declared thousands of lines below and a
   // kvPush during script evaluation would hit its temporal dead zone.
   if(kvRefused.has(k))return;   // ⛔ users phase 2a: a refused key is read-only here (and starts no publish)
+  if(/^ct_pos_/.test(k)){if(!posMaySave())return;posSettings.mine[k]=at;}   // ⛔ not before his settings are in (posSettings)
   try{ if(/^ct_pos_/.test(k) && k!=='ct_pos_live' && k!=='ct_pos_buttons') posLiveSoon(); }catch(e){}
   kvPending[k]={v,at};clearTimeout(kvPushTimers[k]);kvPushTimers[k]=setTimeout(()=>{const p=kvPending[k];delete kvPending[k];if(!p)return;
     // ⛔ Never write this device's stale Specials back over a newer rotation (Jarvis review of 67aea67).
@@ -9111,12 +9128,12 @@ async function posLoadPrices(){
   // Fetch everything, compare it to what is already on screen, and only redraw when
   // something actually differs. A reload that changes nothing now changes nothing.
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-  const [r,g,ng,at,rt,pc,nm,gn,gd,ml,dm,cc,mn,dg,ce,co,io,ito,di,ni,sa,dr,nd,dd,bt,rq,gk]=await Promise.all([
-    kvGet('ct_pos_prices'),kvGet('ct_pos_group_mods'),kvGet('ct_pos_new_groups'),
-    kvGet('ct_pos_group_attach'),kvGet('ct_pos_routing'),kvGet('ct_pos_print_classes'),
-    kvGet('ct_pos_new_mods'),kvGet('ct_pos_group_names'),kvGet('ct_pos_group_detach'),
-    kvGet('ct_pos_mod_letters'),kvGet('ct_pos_deleted_mods'),kvGet('ct_pos_choice_cuts'),
-    kvGet('ct_pos_mod_names'),kvGet('ct_pos_deleted_groups'),kvGet('ct_pos_choice_edits'),kvGet('ct_pos_choice_order'),kvGet('ct_pos_item_group_order'),kvGet('ct_pos_item_order'),kvGet('ct_pos_deleted_items'),kvGet('ct_pos_new_items'),kvGet('ct_pos_section_adds'),kvGet('ct_pos_disc_rates'),kvGet('ct_pos_new_discounts'),kvGet('ct_pos_deleted_discounts'),kvGet('ct_pos_buttons'),kvGet('ct_pos_group_required'),kvGet('ct_pos_group_kinds')]);
+  const [r,g,ng,at,rt,pc,nm,gn,gd,ml,dm,cc,mn,dg,ce,co,io,ito,di,ni,sa,dr,nd,dd,bt,rq,gk]=posHeard(await Promise.all([
+    posRead('ct_pos_prices'),posRead('ct_pos_group_mods'),posRead('ct_pos_new_groups'),
+    posRead('ct_pos_group_attach'),posRead('ct_pos_routing'),posRead('ct_pos_print_classes'),
+    posRead('ct_pos_new_mods'),posRead('ct_pos_group_names'),posRead('ct_pos_group_detach'),
+    posRead('ct_pos_mod_letters'),posRead('ct_pos_deleted_mods'),posRead('ct_pos_choice_cuts'),
+    posRead('ct_pos_mod_names'),posRead('ct_pos_deleted_groups'),posRead('ct_pos_choice_edits'),posRead('ct_pos_choice_order'),posRead('ct_pos_item_group_order'),posRead('ct_pos_item_order'),posRead('ct_pos_deleted_items'),posRead('ct_pos_new_items'),posRead('ct_pos_section_adds'),posRead('ct_pos_disc_rates'),posRead('ct_pos_new_discounts'),posRead('ct_pos_deleted_discounts'),posRead('ct_pos_buttons'),posRead('ct_pos_group_required'),posRead('ct_pos_group_kinds')]));
   // ⛔ A FAILED FETCH IS NOT AN EMPTY VALUE. `kvGet` returns null for ANY non-200 — a dropped
   // connection, a rejected key, a restart — and this block used to read `(x&&x.v)||[]`, which turns
   // that null into an EMPTY LIST and then assigns it over the live one below. The pending edits are
@@ -9186,8 +9203,61 @@ async function posLoadPrices(){
   if(ni&&!kvFailed(ni))posSpSeen.ct_pos_new_items=Math.max(posSpSeen.ct_pos_new_items,Number(ni.at)||0);
   if(rt&&!kvFailed(rt))posSpSeen.ct_pos_routing=Math.max(posSpSeen.ct_pos_routing,Number(rt.at)||0);
   if(nd&&!kvFailed(nd))posNewDiscAt.at=Number(nd.at)||0;
+  const opened=posSettingsCheck();
   posPruneOrphans();   // redraws itself only if it actually drops something
-  if(changed)posRedraw();
+  if((changed||opened)&&posSettings.ok&&activeTab===POS&&POS_NEEDS_SETTINGS.has(posS.sec))posRedraw();
+}
+// One saved setting, with its name on it. No answer in 20 s counts as a failed read, so it gets asked again.
+async function posRead(k){
+  posSettings.asked.add(k);
+  let t=null;
+  const r=await Promise.race([kvGet(k),new Promise(d=>{t=setTimeout(()=>d(KV_FAIL),20000)})]);
+  clearTimeout(t);
+  if(!r||kvFailed(r))return r;
+  return Object.prototype.hasOwnProperty.call(r,'v')?{...r,k}:KV_FAIL;   // the store always answers {v, at}: anything else isn't it
+}
+// What came back, before any of it goes on the screen. Each setting that answered has now been read. And a reply OLDER than
+// this page's own last save is not news, that save is still on its way: the screen keeps what it has. Taking it put the old
+// copy back, so a price he had just typed disappeared, never reached the registers, and was lost for good with the next one.
+// Nothing had to fail for that: opening Menu items reads everything again, and typing in that moment was enough.
+function posHeard(replies){
+  return replies.map(x=>{
+    if(!x||kvFailed(x))return x;
+    posSettings.heard.add(x.k);
+    return (Number(x.at)||0)<(posSettings.mine[x.k]||0)?KV_FAIL:x;
+  });
+}
+// After each round: are they all in? True = just now, so the menu opens. If not, say so and ask again by itself, 3 s later,
+// then 6, 12 and so on up to a minute; his own clicks ask at once and never make that wait longer. Only while the tab is open
+// (opening it asks again anyway), and not on a device with no key: putting one in reloads the page.
+function posSettingsCheck(){
+  const S=posSettings;
+  if(S.ok)return false;
+  clearTimeout(S.timer);S.asking=false;
+  S.ok=[...S.asked].every(k=>S.heard.has(k));
+  S.failed=!S.ok;
+  if(S.ok)return true;
+  if(kvCanSync())S.timer=setTimeout(()=>{S.tries++;if(activeTab===POS)posLoadPrices();},Math.min(60000,3000*2**S.tries));
+  posSettingsSay();
+  return false;
+}
+function posSettingsAgain(){posSettings.asking=true;posSettingsSay();posLoadPrices();}
+// Only the card is drawn again, so whatever is being typed elsewhere on the page stays.
+function posSettingsSay(){const el=document.getElementById('pos-wait');if(el)el.outerHTML=posSettingsWaitHTML();}
+// The sections that show these settings or change them. Closed until they are in, so nothing can be typed over an empty copy.
+const POS_NEEDS_SETTINGS=new Set(['items','regbuttons','discounts','printers']);
+function posSettingsWaitHTML(){
+  const S=posSettings,left=[...S.asked].filter(k=>!S.heard.has(k));
+  const lost=S.refused?'<div style="font-size:14px;font-weight:700;margin-top:8px">The last change was not saved. Make it again once the menu is back.</div>':'';
+  if(!S.failed)return `<div id="pos-wait" style="${posCardCss}"><div style="color:var(--text-dim)">Loading your saved prices and menu changes…</div>${lost}</div>`;
+  return `<div id="pos-wait" style="${posCardCss};border-color:#f87171">
+    <div style="font-weight:800;font-size:16px;color:#f87171">⚠ Your saved prices and menu changes didn’t load</div>
+    <div style="font-size:14px;line-height:1.55;margin-top:6px">${kvCanSync()
+      ?'The page keeps trying by itself, and the menu opens as soon as they are in. Until then nothing here can be changed or saved, so nothing you already set gets lost.'
+      :'This device has no sync key, so they can’t load here. Put the key in under ⚙ Settings.'}</div>${lost}
+    ${kvCanSync()?`<div style="color:var(--text-dim);font-size:13px;margin-top:8px">${S.heard.size} of ${S.asked.size} loaded so far${
+      left.length<6?', still waiting for: '+left.map(k=>k.slice(7).replace(/_/g,' ')).join(', '):''}. If this stays up, check this device’s internet connection.</div>
+    <button onclick="posSettingsAgain()" ${S.asking?'disabled':''} style="${posBtn('#f59e0b')};margin-top:12px">${S.asking?'Trying…':'Try again now'}</button>`:''}</div>`;
 }
 // A group is either one from the catalog (key = its number) or one created here
 // (key = 'new:<n>'). Everything below is keyed the same way so the two behave alike.
@@ -9758,6 +9828,7 @@ const posGroupLabel=(g)=>posGroupNames[posGroupKey(g)]||g.name;
 // Without this the pending list never empties. Vinny applies a change, the paste
 // still lists it, and he sends the same edits back for ever — "Type → Type".
 function posPruneOrphans(){
+  if(!posSettings.ok)return;   // ⛔ an unread list of his groups looks empty, and every one of them an orphan (posSettings)
   const cat=posS.cat; if(!cat||!(cat.mod_groups||[]).length)return;   // never prune on an empty catalog
   const byKey={};
   for(const g of cat.mod_groups)byKey[g.num!=null?String(g.num):'n:'+g.name]=g;
@@ -9929,12 +10000,14 @@ function posSetGroupRequired(enc,on){
   kvPush('ct_pos_group_required',posGroupRequired,Date.now());   // any ct_pos_* save publishes (posLiveSoon)
   posRedraw();                                                    // keeps the scroll
 }
-// A new group can get the key of one that was deleted (new:<n> is one past the highest left), so the old one's switch
-// goes when the group goes, and again when a key is handed out.
-function posForgetRequired(k){
-  if(!Object.prototype.hasOwnProperty.call(posGroupRequired,k))return;
-  delete posGroupRequired[k];
-  kvPush('ct_pos_group_required',posGroupRequired,Date.now());
+// A new group can get the key of one that was deleted (new:<n> is one past the highest left), so the old one's two
+// switches (optional / required, pick one / pick several) go when the group goes, and again when a key is handed out.
+function posForgetSwitches(k){
+  for(const [which,store] of [['ct_pos_group_required',posGroupRequired],['ct_pos_group_kinds',posGroupKinds]]){
+    if(!Object.prototype.hasOwnProperty.call(store,k))continue;
+    delete store[k];
+    kvPush(which,store,Date.now());
+  }
 }
 function posGroupRequiredHTML(g){
   const k=String(posGroupKey(g)),on=posGroupIsRequired(k,g),word=on?'required':'optional';
@@ -10537,6 +10610,10 @@ function posDriftCardHTML(){
 }
 
 async function posPublishSend(blob){
+  // ⛔ The blob is the WHOLE menu and the registers replace what they have with it, so it is only as good as what this page
+  // has loaded: his settings (posSettings), and the menu file his prices are matched to. Without that file the Register
+  // buttons' Send put out a menu with none of his price changes in it.
+  if(!posSettings.ok||!posS.cat)throw new Error('the menu has not finished loading on this page — nothing was sent');
   const r=await fetch(KV_URL+encodeURIComponent(POS_LIVE_KEY),
     {method:'POST',headers:{'Content-Type':'application/json','x-sync-token':KV_TOKEN()},
      body:JSON.stringify({v:blob,at:blob.at})});
@@ -10649,7 +10726,7 @@ async function posNewGroup(){
   if(!name||!name.trim())return;
   const req=await posAsk('Is this group <b>required</b>?<br><br>Yes &mdash; the server has to answer it before the item rings in.<br>No &mdash; they can skip it.','Yes','No');
   const n=posNewGroups.reduce((m,g)=>Math.max(m,Number(String(g.key).split(':')[1]||0)),0)+1;
-  posForgetRequired('new:'+n);
+  posForgetSwitches('new:'+n);
   posNewGroups.push({key:'new:'+n,name:name.trim(),required:req});
   posSaveGroups();
 }
@@ -10686,8 +10763,8 @@ function posDuplicateGroup(encKey){
   }
   const n=posNewGroups.reduce((m,x)=>Math.max(m,Number(String(x.key).split(':')[1]||0)),0)+1;
   const nk='new:'+n;
-  posForgetRequired(nk);
-  posNewGroups.push({key:nk,name:name.trim(),required:posGroupIsRequired(k,g)});   // as it reads on screen
+  posForgetSwitches(nk);
+  posNewGroups.push({key:nk,name:name.trim(),required:posGroupIsRequired(k,g),...posKindFlags(k,g)});   // as they read on screen
   if(items.length)posGroupMods[nk]=items.map(x=>posKn(posWithPct({name:x.name,cents:x.cents},x.pctOfItem),x));
   posSaveGroups();
   alert(`“${name.trim()}” created with ${items.length} choice${items.length===1?'':'s'} at the same prices.\n\n`+
@@ -10697,7 +10774,7 @@ function posDeleteNewGroup(enc){
   const k=decodeURIComponent(enc);
   if(!confirm('Delete this group and everything set on it?'))return;
   posNewGroups=posNewGroups.filter(g=>g.key!==k);
-  delete posGroupMods[k];delete posGroupAttach[k];posForgetRequired(k);
+  delete posGroupMods[k];delete posGroupAttach[k];posForgetSwitches(k);
   posSaveGroups();
 }
 function posAttachAdd(enc,kind,value){
@@ -10925,7 +11002,7 @@ function posRemoveGroupMod(encK,encN){
   const own=posNewGroups.find(g=>g.key===k&&g.own);
   if(own&&!posAddedTo(k).length){
     posNewGroups=posNewGroups.filter(g=>g!==own);
-    delete posGroupAttach[k];posForgetRequired(k);
+    delete posGroupAttach[k];posForgetSwitches(k);
     if(posS.openItemGroup&&posS.openItemGroup.name===own.name)posS.openItemGroup=null;
   }
   posSaveGroups();
@@ -11052,6 +11129,7 @@ function posDiscSlug(name){
 // differ from what the caller had on screen (another device may have added or removed
 // something in between), and `written` is the only place that difference is visible.
 async function posCompareAndSetWrite(key, atHolder, make, conflictMsg){
+  if(!posMaySave())return false;
   try{
     const got=await kvGet(key);
     if(kvFailed(got)){
@@ -11068,7 +11146,7 @@ async function posCompareAndSetWrite(key, atHolder, make, conflictMsg){
     if(next===false||next==null)return false;
     const at=Math.max(Date.now(),remoteAt+1);
     kvSend(key,{v:next,at},false);
-    atHolder.at=at;
+    atHolder.at=posSettings.mine[key]=at;
     posLiveSoon();
     return {written:next};
   }catch(e){
@@ -12523,7 +12601,7 @@ function posAddOwnMod(encKey){
     // Pick SEVERAL: an item's mods are "no onions" AND "add shrimp", not one or the other.
     // Optional, so the register never stops for them. Both change in the panel.
     g={key:'new:'+num,name:posOwnGroupName(posRowLabel(r)),required:false,multi:true,own:r.key};
-    posForgetRequired(g.key);
+    posForgetSwitches(g.key);
     posNewGroups.push(g);
     posGroupAttach[g.key]={cats:[],items:[r.name]};
   }
@@ -20847,7 +20925,7 @@ const posBtnLabelOf=(e)=>(e&&e.label)||(e&&e.cat)||'';
 // rail. Every change reads the store first and refuses if it moved since this page
 // loaded. Writes with kvSend, NOT kvPush: kvPush's hook publishes, and a draft must not.
 async function posBtnWrite(make){
-  if(posBtnS.busy)return false;
+  if(posBtnS.busy||!posMaySave())return false;
   posBtnS.busy=true;posBtnS.note='';posBtnS.err='';posRegButtonsRefresh();
   try{
     const got=await kvGet(POS_BTN_STORE);
@@ -20864,7 +20942,7 @@ async function posBtnWrite(make){
     if(!next)return false;
     const at=Math.max(Date.now(),remoteAt+1);
     kvSend(POS_BTN_STORE,{v:next,at},false);
-    posBtnStore=next;posBtnAt=at;
+    posBtnStore=next;posBtnAt=posSettings.mine[POS_BTN_STORE]=at;
     return true;
   }catch(e){
     posBtnS.err='Could not save: '+((e&&e.message)||String(e));
@@ -21293,7 +21371,8 @@ function posHTML(){
       <span style="white-space:nowrap">${l}</span></button>`;
   }).join('');
   const who=(posS.me&&posS.health==='ok'&&posS.sec==='grazie')?`<span style="font-size:13px;color:var(--text-dim)">${esc(posS.me.username)}</span><button onclick="posLogout()" style="${posBtn('#3f3f46')};padding:7px 12px;font-size:13px">Sign out</button>`:'';
-  const body=posS.sec==='items'?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='resvdates'?hrHTML():posS.sec==='register'?posRegisterHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
+  // His saved settings first, then the menu file: until that is in, Register buttons shows what Menu items says about it.
+  const body=!posSettings.ok&&POS_NEEDS_SETTINGS.has(posS.sec)?posSettingsWaitHTML():posS.sec==='items'||(posS.sec==='regbuttons'&&!posS.cat)?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='resvdates'?hrHTML():posS.sec==='register'?posRegisterHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
   // #viewport is fixed and overflow:hidden, so every tab brings its own scroller —
   // without one, anything past the fold is simply clipped.
   const here=(POS_SECTIONS.find(([k])=>k===posS.sec)||[])[1]||'';
