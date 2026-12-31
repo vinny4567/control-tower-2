@@ -36,7 +36,7 @@ function world({ deleted = [], answer = true } = {}) {
     let posDeletedGroups=${JSON.stringify(deleted)},posNewGroups=[],posGroupNames={},posGroupMods={};
     const posCardCss='';function posBtn(){return '';}
     function esc(s){return String(s==null?'':s);} function posEnc(s){return encodeURIComponent(s);}
-    function posGroupKindHTML(){return '';} function posGroupModsHTML(){return '';} function posGroupAttachHTML(){return '';} function posUsedByHTML(){return '';}
+    function posGroupKindHTML(){return '';} function posGroupRequiredHTML(){return '';} function posGroupModsHTML(){return '';} function posGroupAttachHTML(){return '';} function posUsedByHTML(){return '';}
     function posRedraw(){ctx.redraws++;}
     function kvPush(k,v){ctx.pushes.push({k,v:JSON.parse(JSON.stringify(v))});}
     async function posAsk(q,yes,no,opts){ctx.asked.push({q,yes,no,opts});return ${JSON.stringify(answer)};}

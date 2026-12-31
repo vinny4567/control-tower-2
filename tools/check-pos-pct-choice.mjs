@@ -29,7 +29,7 @@ const LIQ = { num: 120, name: 'Liquor Mods', required: false, multi: true, scree
 function world(state = {}) {
   const ctx = { inputs: {}, prompt: 'Liquor copy' };
   new Function('ctx', `
-    let posGroupKinds={},posGroupNames=${JSON.stringify(state.names || {})},posChoiceEdits=${JSON.stringify(state.edits || {})},
+    let posGroupKinds={},posGroupRequired={},posGroupNames=${JSON.stringify(state.names || {})},posChoiceEdits=${JSON.stringify(state.edits || {})},
         posChoiceOrder=${JSON.stringify(state.order || {})},posChoiceCuts={},posGroupMods=${JSON.stringify(state.mods || {})},
         posGroupAttach={},posGroupDetach={},posNewGroups=${JSON.stringify(state.newGroups || [])},posDeletedGroups=[];
     let posS={cat:{mod_groups:${JSON.stringify([state.liq || LIQ])}},editChoice:${JSON.stringify(state.editChoice || {})}};
@@ -42,7 +42,7 @@ function world(state = {}) {
     ${line('const posEditingIn=')}
     ${line('const posGroupLabel=')}
     ${src.slice(src.indexOf('const posAddedTo='), src.indexOf('const posAttachOf='))}
-    ${grab('posKindFlags')}${grab('posGroupKind')}${grab('posResolveGroup')}${grab('posBuildGroups')}
+    ${grab('posKindFlags')}${grab('posGroupKind')}${grab('posGroupIsRequired')}${grab('posForgetRequired')}${grab('posResolveGroup')}${grab('posBuildGroups')}
     ${grab('posDuplicateGroup')}${grab('posAddGroupMod')}${grab('posAddFromInput')}
     ctx.build=posBuildGroups; ctx.dup=posDuplicateGroup; ctx.save=posAddFromInput;
     ctx.st=()=>({posGroupMods,posChoiceEdits,posNewGroups});

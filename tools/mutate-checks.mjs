@@ -1180,7 +1180,7 @@ const M=[
 
   // ── PICK ONE / SEVERAL / HOW MANY (check-pos-group-kind) ────────────────────────────────
   ['KIND 1 · ⛔ the switch is saved but never published — the group keeps the catalog\'s multi/qty on the iPads','check-pos-group-kind.mjs',
-    tsub("    required:!!g.required, ...posKindFlags(k,g), screen:g.screen||null,","    required:!!g.required, multi:!!g.multi, qty:!!g.qty, screen:g.screen||null,"),true],
+    tsub("    required:posGroupIsRequired(k,g)&&items.length>0, ...posKindFlags(k,g), screen:g.screen||null,","    required:posGroupIsRequired(k,g)&&items.length>0, multi:!!g.multi, qty:!!g.qty, screen:g.screen||null,"),true],
   ['KIND 2 · ⛔ the switch publishes qty again ("how many of each" was removed — Vinny wants several = unlimited)','check-pos-group-kind.mjs',
     tsub("if(set==='one'||set==='multi')return {multi:set==='multi',qty:false};","if(set==='one'||set==='multi'||set==='qty')return {multi:set==='multi',qty:set==='qty'};"),true],
   ['KIND 3 · ⛔ a group whose only change is the switch is not published at all','check-pos-group-kind.mjs',
@@ -1193,6 +1193,34 @@ const M=[
     tsub("onclick=\"event.stopPropagation();posSetGroupKind(","onclick=\"posSetGroupKind("),true],
   ['KIND 6 · ⛔ the kinds store is not loaded with the others — another device\'s switch never shows here','check-pos-group-kind.mjs',
     tsub("    kinds:take(gk,posGroupKinds,{}),\n",""),true],
+
+  // ── OPTIONAL ⇄ REQUIRED, per mod group (check-pos-group-required) ─────────────────────────
+  ['REQ 1 · ⛔ the switch is saved but never published — the page says required, the register still lets them skip it','check-pos-group-required.mjs',
+    tsub("required:posGroupIsRequired(k,g)&&items.length>0,","required:!!g.required&&items.length>0,"),true],
+  ['REQ 2 · ⛔ a group whose only change is the switch is not published at all','check-pos-group-required.mjs',
+    tsub("    ...Object.keys(posGroupRequired), ...Object.keys(posGroupAttach)","    ...Object.keys(posGroupAttach)"),true],
+  ['REQ 3 · ⛔ a required group with no choices is published required — only Cancel on the register, the item cannot be rung','check-pos-group-required.mjs',
+    tsub("required:posGroupIsRequired(k,g)&&items.length>0,","required:posGroupIsRequired(k,g),"),true],
+  ['REQ 4 · ⛔ no switch on an item\'s own mods (the card Vinny asked about)','check-pos-group-required.mjs',
+    tsub("${posGroupRequiredHTML(g)}${posGroupKindHTML(g)}\n      ${(()=>{","${posGroupKindHTML(g)}\n      ${(()=>{"),true],
+  ['REQ 5 · ⛔ a required group can never be made optional (only ON counts)','check-pos-group-required.mjs',
+    tsub("return typeof v==='boolean'?v:!!(g&&g.required);","return v===true||!!(g&&g.required);"),true],
+  ['REQ 6 · ⛔ a failed read empties the switches — a dropped wifi turns the soups optional again','check-pos-group-required.mjs',
+    tsub("    required:take(rq,posGroupRequired,{}),\n","    required:(rq&&rq.v)||{},\n"),true],
+  ['REQ 7 · ⛔ it is not loaded with the other stores — another device\'s switch never shows here','check-pos-group-required.mjs',
+    tsub("    required:take(rq,posGroupRequired,{}),\n","    required:posGroupRequired,\n"),true],
+  ['REQ 8 · ⛔ the two neighbouring reads are swapped','check-pos-group-required.mjs',
+    tsub("kvGet('ct_pos_group_required'),kvGet('ct_pos_group_kinds')]);","kvGet('ct_pos_group_kinds'),kvGet('ct_pos_group_required')]);"),true],
+  ['REQ 9 · ⛔ a new group picks up a deleted one\'s switch (the key is used again)','check-pos-group-required.mjs',
+    tsub("  posForgetRequired('new:'+n);\n",""),true],
+  ['REQ 10 · ⛔ a deleted group leaves its switch behind','check-pos-group-required.mjs',
+    tsub("delete posGroupMods[k];delete posGroupAttach[k];posForgetRequired(k);","delete posGroupMods[k];delete posGroupAttach[k];"),true],
+  ['REQ 11 · ⛔ a copy takes what the group was made with, not what is on screen','check-pos-group-required.mjs',
+    tsub("required:posGroupIsRequired(k,g)});   // as it reads on screen","required:!!g.required});"),true],
+  ['REQ 12 · ⛔ the settle step drops a real switch','check-pos-group-required.mjs',
+    tsub("    if(v===!!g.required)drop(posGroupRequired,k,'ct_pos_group_required');\n","    if(v!==!!g.required)drop(posGroupRequired,k,'ct_pos_group_required');\n"),true],
+  ['REQ 13 · ⛔ the click also toggles the card it sits on','check-pos-group-required.mjs',
+    tsub("onclick=\"event.stopPropagation();posSetGroupRequired(","onclick=\"posSetGroupRequired("),true],
 
   // ── A $0 PRICE IS A REAL PRICE (check-pos-zero-price) ───────────────────────────────────
   ['ZERO 1 · ⛔ emptying the price box deletes the override again — the platter snaps back to $3.00','check-pos-zero-price.mjs',

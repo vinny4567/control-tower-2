@@ -28,7 +28,7 @@ function world(newItems) {
   new Function('ctx', `
     let posS={cat:{mod_groups:[{num:120,name:'Pour',used_by:['Cabernet'],choices:[{name:'5oz',cents:0}]}],items:[]},q:''};
     let posNewGroups=[],posGroupMods={},posGroupAttach={},posGroupDetach={},posGroupNames={},posModNames={},posPrices={};
-    let posChoiceEdits={},posChoiceCuts={},posChoiceOrder={},posGroupKinds={},posDeletedGroups=[],posItemGroupOrder={};
+    let posChoiceEdits={},posChoiceCuts={},posChoiceOrder={},posGroupKinds={},posGroupRequired={},posDeletedGroups=[],posItemGroupOrder={};
     let posNewItems=ctx.newItems;
     const rows=[{key:'m:Sides:1 MT BALL',cat:'Sides',name:'1 MT BALL',groups:[]}];
     function posAllRows(){return rows;}
@@ -45,7 +45,7 @@ function world(newItems) {
     ${line('const posCutsFor=')}
     ${src.slice(src.indexOf('const posAddedTo='), src.indexOf('const posAttachOf='))}
     ${grab('posNewItemRow')}${grab('posNewItemRows')}${grab('posRowByKey')}
-    ${grab('posKindFlags')}${grab('posSaveGroups')}${grab('posResolveGroup')}${grab('posBuildGroups')}
+    ${grab('posKindFlags')}${grab('posGroupIsRequired')}${grab('posForgetRequired')}${grab('posSaveGroups')}${grab('posResolveGroup')}${grab('posBuildGroups')}
     ${grab('posOwnGroupOf')}${grab('posOwnGroupName')}${grab('posOwnModsBtnHTML')}${grab('posAddOwnMod')}
     ${grab('posItemGroupsHTML')}${grab('posItemGroupKeys')}${grab('posBuildPromptOrder')}
     ${grab('posNewPriceCell')}${grab('posSetNewPrice')}

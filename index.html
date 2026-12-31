@@ -9111,12 +9111,12 @@ async function posLoadPrices(){
   // Fetch everything, compare it to what is already on screen, and only redraw when
   // something actually differs. A reload that changes nothing now changes nothing.
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-  const [r,g,ng,at,rt,pc,nm,gn,gd,ml,dm,cc,mn,dg,ce,co,io,ito,di,ni,sa,dr,nd,dd,bt,gk]=await Promise.all([
+  const [r,g,ng,at,rt,pc,nm,gn,gd,ml,dm,cc,mn,dg,ce,co,io,ito,di,ni,sa,dr,nd,dd,bt,rq,gk]=await Promise.all([
     kvGet('ct_pos_prices'),kvGet('ct_pos_group_mods'),kvGet('ct_pos_new_groups'),
     kvGet('ct_pos_group_attach'),kvGet('ct_pos_routing'),kvGet('ct_pos_print_classes'),
     kvGet('ct_pos_new_mods'),kvGet('ct_pos_group_names'),kvGet('ct_pos_group_detach'),
     kvGet('ct_pos_mod_letters'),kvGet('ct_pos_deleted_mods'),kvGet('ct_pos_choice_cuts'),
-    kvGet('ct_pos_mod_names'),kvGet('ct_pos_deleted_groups'),kvGet('ct_pos_choice_edits'),kvGet('ct_pos_choice_order'),kvGet('ct_pos_item_group_order'),kvGet('ct_pos_item_order'),kvGet('ct_pos_deleted_items'),kvGet('ct_pos_new_items'),kvGet('ct_pos_section_adds'),kvGet('ct_pos_disc_rates'),kvGet('ct_pos_new_discounts'),kvGet('ct_pos_deleted_discounts'),kvGet('ct_pos_buttons'),kvGet('ct_pos_group_kinds')]);
+    kvGet('ct_pos_mod_names'),kvGet('ct_pos_deleted_groups'),kvGet('ct_pos_choice_edits'),kvGet('ct_pos_choice_order'),kvGet('ct_pos_item_group_order'),kvGet('ct_pos_item_order'),kvGet('ct_pos_deleted_items'),kvGet('ct_pos_new_items'),kvGet('ct_pos_section_adds'),kvGet('ct_pos_disc_rates'),kvGet('ct_pos_new_discounts'),kvGet('ct_pos_deleted_discounts'),kvGet('ct_pos_buttons'),kvGet('ct_pos_group_required'),kvGet('ct_pos_group_kinds')]);
   // ⛔ A FAILED FETCH IS NOT AN EMPTY VALUE. `kvGet` returns null for ANY non-200 — a dropped
   // connection, a rejected key, a restart — and this block used to read `(x&&x.v)||[]`, which turns
   // that null into an EMPTY LIST and then assigns it over the live one below. The pending edits are
@@ -9156,6 +9156,7 @@ async function posLoadPrices(){
     // registers use their own built-in rail", which is NOT the same as an empty rail.
     buttons:take(bt,posBtnStore,null),
     kinds:take(gk,posGroupKinds,{}),
+    required:take(rq,posGroupRequired,{}),
   };
   const changed=!same(next.prices,posPrices)||!same(next.mods,posGroupMods)
     ||!same(next.groups,posNewGroups)||!same(next.attach,posGroupAttach)
@@ -9167,7 +9168,7 @@ async function posLoadPrices(){
     ||!same(next.choiceEdits,posChoiceEdits)||!same(next.choiceOrder,posChoiceOrder)
     ||!same(next.itemGroupOrder,posItemGroupOrder)||!same(next.itemOrder,posItemOrder)||!same(next.delItems,posDeletedItems)||!same(next.newItems,posNewItems)||!same(next.sectionAdds,posSectionAdds)
     ||!same(next.discRates,posDiscRates)||!same(next.newDiscounts,posNewDiscounts)||!same(next.delDiscounts,posDeletedDiscounts)
-    ||!same(next.buttons,posBtnStore)||!same(next.kinds,posGroupKinds);
+    ||!same(next.buttons,posBtnStore)||!same(next.kinds,posGroupKinds)||!same(next.required,posGroupRequired);
   posPrices=next.prices; posGroupMods=next.mods; posNewGroups=next.groups;
   posGroupAttach=next.attach; posRouting=next.routing; posNewClasses=next.classes;
   posNewMods=next.newMods; posGroupNames=next.names; posGroupDetach=next.detach;
@@ -9177,6 +9178,7 @@ async function posLoadPrices(){
   posDiscRates=next.discRates; posNewDiscounts=next.newDiscounts; posDeletedDiscounts=next.delDiscounts;
   posBtnStore=next.buttons;
   posGroupKinds=next.kinds;
+  posGroupRequired=next.required;
   // The `at` we actually loaded, kept so a save can refuse to clobber a newer one. Only
   // from a reply we could read: a failure must not reset it to 0 and make the next save
   // look like a first write.
@@ -9203,6 +9205,9 @@ let posItemGroupOrder={};
 // reads prompt.multi (pick several, then Done) and prompt.qty (a count per choice); this is
 // the switch. Absent = the catalog's own setting.
 let posGroupKinds={};
+// groupKey -> true | false: must the server answer the group before the item rings in (Vinny, 12/30/26: "i need to be
+// able to click this and change it to required")? Absent = what the group was made with.
+let posGroupRequired={};
 // ─── WHAT ORDER THE BUTTONS SIT IN, per category ─────────────────────────────
 //
 // Vinny: "give me an item slider that adjust the order of everything not only here in
@@ -9850,6 +9855,11 @@ function posPruneOrphans(){
     const own=g.qty?'qty':(g.multi?'multi':'one');
     if(v===own||v==='qty')drop(posGroupKinds,k,'ct_pos_group_kinds');   // 'qty' is no longer a choice
   }
+  // an optional / required switch that only says what the catalog says already
+  for(const [k,v] of Object.entries(posGroupRequired)){
+    const g=byKey[k]; if(!g)continue;
+    if(v===!!g.required)drop(posGroupRequired,k,'ct_pos_group_required');
+  }
   // prices and routing the catalog now matches
   for(const [k,cents] of Object.entries(posPrices)){
     const it=byItem[k]; if(it&&it.cents===cents)drop(posPrices,k,'ct_pos_prices');
@@ -9881,7 +9891,7 @@ function posPruneOrphans(){
     ct_pos_choice_cuts:posChoiceCuts,ct_pos_mod_names:posModNames,
     ct_pos_deleted_groups:posDeletedGroups,ct_pos_deleted_mods:posDeletedMods,
     ct_pos_choice_edits:posChoiceEdits,ct_pos_choice_order:posChoiceOrder,
-    ct_pos_item_group_order:posItemGroupOrder,ct_pos_deleted_items:posDeletedItems,ct_pos_new_items:posNewItems,ct_pos_section_adds:posSectionAdds,ct_pos_group_kinds:posGroupKinds};
+    ct_pos_item_group_order:posItemGroupOrder,ct_pos_deleted_items:posDeletedItems,ct_pos_new_items:posNewItems,ct_pos_section_adds:posSectionAdds,ct_pos_group_required:posGroupRequired,ct_pos_group_kinds:posGroupKinds};
   for(const k of dirty)kvPush(k,stores[k],Date.now());
   if(dirty.size)posRedraw();
 }
@@ -9908,6 +9918,33 @@ function posGroupKindHTML(g){
     +b('one','pick one','The server picks ONE choice')
     +b('multi','pick several','The server can pick as many as they like, then Done')
     +`</span>`;
+}
+
+// ── OPTIONAL ⇄ REQUIRED, per group (Vinny, 12/30/26: "i need to be able to click this and change it to required") ──
+// The word on a group's card is the switch. Same pattern as pick one / pick several: what was clicked here, else what
+// the group was made with. It travels as the group's own `required`, which the register already reads (promptsFor).
+function posGroupIsRequired(k,g){const v=posGroupRequired[String(k)];return typeof v==='boolean'?v:!!(g&&g.required);}
+function posSetGroupRequired(enc,on){
+  posGroupRequired[decodeURIComponent(enc)]=!!on;
+  kvPush('ct_pos_group_required',posGroupRequired,Date.now());   // any ct_pos_* save publishes (posLiveSoon)
+  posRedraw();                                                    // keeps the scroll
+}
+// A new group can get the key of one that was deleted (new:<n> is one past the highest left), so the old one's switch
+// goes when the group goes, and again when a key is handed out.
+function posForgetRequired(k){
+  if(!Object.prototype.hasOwnProperty.call(posGroupRequired,k))return;
+  delete posGroupRequired[k];
+  kvPush('ct_pos_group_required',posGroupRequired,Date.now());
+}
+function posGroupRequiredHTML(g){
+  const k=String(posGroupKey(g)),on=posGroupIsRequired(k,g),word=on?'required':'optional';
+  const look=`font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;border:1px solid currentColor;color:${on?'#ef4444':'var(--text-muted)'}`;
+  // All Food Mods opens a whole screen of its own, and the register ignores this setting on it: a word, not a switch.
+  if(g.screen)return `<span title="This one opens its own screen on the register, so there is nothing to require" style="${look}">${word}</span>`;
+  const tip=on?'Required: the server has to answer it before the item rings in. Click to make it optional.'
+              :'Optional: they can skip it. Click to make it required.';
+  return `<button data-required="${on?'yes':'no'}" onclick="event.stopPropagation();posSetGroupRequired('${posEnc(k)}',${!on})" title="${tip}"
+        style="${look};background:transparent;font-family:inherit;cursor:pointer">${word}</button>`;
 }
 
 function posRenameGroup(enc,encCurrent){
@@ -10317,6 +10354,7 @@ const POS_SYNC_KEYS=[
   ['ct_pos_choice_order','Choice order'],
   ['ct_pos_item_group_order','Group order per item'],
   ['ct_pos_group_kinds','Pick one / several / how many'],
+  ['ct_pos_group_required','Optional / required'],
   ['ct_pos_item_order','Item order per category'],
   ['ct_pos_new_items','New items'],
   ['ct_pos_new_mods','New mods'],
@@ -10611,6 +10649,7 @@ async function posNewGroup(){
   if(!name||!name.trim())return;
   const req=await posAsk('Is this group <b>required</b>?<br><br>Yes &mdash; the server has to answer it before the item rings in.<br>No &mdash; they can skip it.','Yes','No');
   const n=posNewGroups.reduce((m,g)=>Math.max(m,Number(String(g.key).split(':')[1]||0)),0)+1;
+  posForgetRequired('new:'+n);
   posNewGroups.push({key:'new:'+n,name:name.trim(),required:req});
   posSaveGroups();
 }
@@ -10647,7 +10686,8 @@ function posDuplicateGroup(encKey){
   }
   const n=posNewGroups.reduce((m,x)=>Math.max(m,Number(String(x.key).split(':')[1]||0)),0)+1;
   const nk='new:'+n;
-  posNewGroups.push({key:nk,name:name.trim(),required:!!g.required});
+  posForgetRequired(nk);
+  posNewGroups.push({key:nk,name:name.trim(),required:posGroupIsRequired(k,g)});   // as it reads on screen
   if(items.length)posGroupMods[nk]=items.map(x=>posKn(posWithPct({name:x.name,cents:x.cents},x.pctOfItem),x));
   posSaveGroups();
   alert(`“${name.trim()}” created with ${items.length} choice${items.length===1?'':'s'} at the same prices.\n\n`+
@@ -10657,7 +10697,7 @@ function posDeleteNewGroup(enc){
   const k=decodeURIComponent(enc);
   if(!confirm('Delete this group and everything set on it?'))return;
   posNewGroups=posNewGroups.filter(g=>g.key!==k);
-  delete posGroupMods[k];delete posGroupAttach[k];
+  delete posGroupMods[k];delete posGroupAttach[k];posForgetRequired(k);
   posSaveGroups();
 }
 function posAttachAdd(enc,kind,value){
@@ -10885,7 +10925,7 @@ function posRemoveGroupMod(encK,encN){
   const own=posNewGroups.find(g=>g.key===k&&g.own);
   if(own&&!posAddedTo(k).length){
     posNewGroups=posNewGroups.filter(g=>g!==own);
-    delete posGroupAttach[k];
+    delete posGroupAttach[k];posForgetRequired(k);
     if(posS.openItemGroup&&posS.openItemGroup.name===own.name)posS.openItemGroup=null;
   }
   posSaveGroups();
@@ -11878,7 +11918,7 @@ function posPendingCount(){
     +posNewClasses.length+posNewMods.length+Object.keys(posGroupNames).length
     +Object.keys(posGroupDetach).length+Object.keys(posModLetters).length+posDeletedMods.length
     +Object.values(posChoiceEdits).reduce((n,v)=>n+Object.keys(v).length,0)
-    +Object.keys(posChoiceOrder).length+Object.keys(posItemGroupOrder).length+Object.keys(posGroupKinds).length+Object.keys(posItemOrder).length+posDeletedItems.length+posNewItems.length
+    +Object.keys(posChoiceOrder).length+Object.keys(posItemGroupOrder).length+Object.keys(posGroupKinds).length+Object.keys(posGroupRequired).length+Object.keys(posItemOrder).length+posDeletedItems.length+posNewItems.length
     +Object.values(posSectionAdds).reduce((n,v)=>n+v.length,0)
     +Object.keys(posChoiceCuts).length+Object.keys(posModNames).length
     +posDeletedGroups.length
@@ -11918,7 +11958,9 @@ function posResolveGroup(g){
   return {
     key:k,
     name:posGroupNames[k]||g.name,
-    required:!!g.required, ...posKindFlags(k,g), screen:g.screen||null,
+    // A group with nothing in it never insists: with no choices there is no answer to give, only Cancel, so the item
+    // could not be rung at all.
+    required:posGroupIsRequired(k,g)&&items.length>0, ...posKindFlags(k,g), screen:g.screen||null,
     choices:items.map(x=>posKn(posWithPct({name:x.name,cents:x.cents},x.pctOfItem),x)),
   };
 }
@@ -11929,7 +11971,7 @@ function posBuildGroups(){
   const touched=new Set([
     ...Object.keys(posGroupMods), ...Object.keys(posChoiceEdits), ...Object.keys(posChoiceCuts),
     ...Object.keys(posChoiceOrder), ...Object.keys(posGroupNames), ...Object.keys(posGroupKinds),
-    ...Object.keys(posGroupAttach), ...Object.keys(posGroupDetach),
+    ...Object.keys(posGroupRequired), ...Object.keys(posGroupAttach), ...Object.keys(posGroupDetach),
   ].map(String));
   const live=(posS.cat&&posS.cat.mod_groups)||[];
   const groups={}, attach={}, detach={};
@@ -11998,7 +12040,7 @@ function posClearChanges(){
   posPrices={};posRouting={};posGroupMods={};posNewGroups=[];posGroupAttach={};
   posNewClasses=[];posNewMods=[];posGroupNames={};posGroupDetach={};
   posChoiceCuts={};posModLetters={};posDeletedMods=[];posModNames={};posDeletedGroups=[];
-  posChoiceEdits={};posChoiceOrder={};posItemGroupOrder={};posGroupKinds={};posItemOrder={};posDeletedItems=[];posNewItems=[];posSectionAdds={};posNewDiscounts=[];posDeletedDiscounts=[];
+  posChoiceEdits={};posChoiceOrder={};posItemGroupOrder={};posGroupKinds={};posGroupRequired={};posItemOrder={};posDeletedItems=[];posNewItems=[];posSectionAdds={};posNewDiscounts=[];posDeletedDiscounts=[];
   // One shared `at` for the whole revert, not a fresh Date.now() per key — this is a
   // single moment ("undo everything"), and ct_pos_new_discounts' baseline needs the EXACT
   // value its own kvPush used, which a re-call to Date.now() after the fact would not be.
@@ -12007,7 +12049,7 @@ function posClearChanges(){
                   'ct_pos_group_attach','ct_pos_print_classes','ct_pos_new_mods',
                   'ct_pos_group_names','ct_pos_group_detach','ct_pos_choice_cuts',
                   'ct_pos_mod_letters','ct_pos_deleted_mods','ct_pos_mod_names',
-                  'ct_pos_deleted_groups','ct_pos_choice_edits','ct_pos_choice_order','ct_pos_item_group_order','ct_pos_group_kinds','ct_pos_item_order','ct_pos_deleted_items','ct_pos_new_items','ct_pos_section_adds','ct_pos_new_discounts','ct_pos_deleted_discounts'])
+                  'ct_pos_deleted_groups','ct_pos_choice_edits','ct_pos_choice_order','ct_pos_item_group_order','ct_pos_group_kinds','ct_pos_group_required','ct_pos_item_order','ct_pos_deleted_items','ct_pos_new_items','ct_pos_section_adds','ct_pos_new_discounts','ct_pos_deleted_discounts'])
     kvPush(k,(k==='ct_pos_new_groups'||k==='ct_pos_print_classes'||k==='ct_pos_new_mods'
               ||k==='ct_pos_deleted_mods'||k==='ct_pos_deleted_groups'||k==='ct_pos_deleted_items'||k==='ct_pos_new_items'||k==='ct_pos_new_discounts'||k==='ct_pos_deleted_discounts')?[]:{},at);
   // Same reason as posRemoveNewDiscount: posCompareAndSetWrite compares against
@@ -12381,7 +12423,7 @@ function posItemGroupPanelHTML(r){
       <span style="font-size:17px;font-weight:700;color:var(--text)">${esc(posGroupLabel(g))}</span>
       <button onclick="posRenameGroup('${posEnc(k)}','${posEnc(g.name)}')"
         style="border:none;background:transparent;color:var(--text-muted);cursor:pointer;font-size:12px;font-family:inherit">rename</button>
-      <span style="font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;border:1px solid currentColor;color:${g.required?'#ef4444':'var(--text-muted)'}">${g.required?'required':'optional'}</span>${posGroupKindHTML(g)}
+      ${posGroupRequiredHTML(g)}${posGroupKindHTML(g)}
       ${(()=>{
         // Counted by NAME, not by length-1. The item can be absent from used_by
         // entirely when the attachment is still pending, and subtracting a one that
@@ -12481,6 +12523,7 @@ function posAddOwnMod(encKey){
     // Pick SEVERAL: an item's mods are "no onions" AND "add shrimp", not one or the other.
     // Optional, so the register never stops for them. Both change in the panel.
     g={key:'new:'+num,name:posOwnGroupName(posRowLabel(r)),required:false,multi:true,own:r.key};
+    posForgetRequired(g.key);
     posNewGroups.push(g);
     posGroupAttach[g.key]={cats:[],items:[r.name]};
   }
@@ -12900,7 +12943,7 @@ function posGroupsHTML(){
         style="border:none;background:transparent;color:var(--text-muted);cursor:pointer;font-size:12px;font-family:inherit">rename</button>
       <button onclick="posDuplicateGroup('${posEnc(posGroupKey(g))}')" title="make a copy of this group with the same choices and prices"
         style="border:none;background:transparent;color:var(--text-muted);cursor:pointer;font-size:12px;font-family:inherit">duplicate</button>
-      <span style="font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;border:1px solid currentColor;color:${g.required?'#ef4444':'var(--text-muted)'}">${g.required?'required':'optional'}</span>${posGroupKindHTML(g)}
+      ${posGroupRequiredHTML(g)}${posGroupKindHTML(g)}
       <button onclick="posDeleteNewGroup('${posEnc(g.key)}')" title="delete this group"
         style="margin-left:auto;border:none;background:transparent;color:#ef4444;cursor:pointer;
           font-size:22px;font-weight:700;line-height:1;padding:0 4px">×</button>
@@ -12936,7 +12979,7 @@ function posGroupsHTML(){
         style="border:none;background:transparent;color:var(--text-muted);cursor:pointer;font-size:12px;font-family:inherit">rename</button>
       <button onclick="posDuplicateGroup('${posEnc(posGroupKey(g))}')" title="make a copy of this group with the same choices and prices"
         style="border:none;background:transparent;color:var(--text-muted);cursor:pointer;font-size:12px;font-family:inherit">duplicate</button>
-      <span style="font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;border:1px solid currentColor;color:${g.required?'#ef4444':'var(--text-muted)'}">${g.required?'required':'optional'}</span>${posGroupKindHTML(g)}
+      ${posGroupRequiredHTML(g)}${posGroupKindHTML(g)}
       ${g.declared?'<span style="font-size:11px;color:#f59e0b;font-weight:700" title="It exists and keeps its prices, but no item asks it">defined, not in use</span>':''}
       <button onclick="event.stopPropagation();posDeleteGroup('${posEnc(posGroupKey(g))}','${posEnc(g.name)}',${(g.used_by||[]).length})"
         title="delete this group"

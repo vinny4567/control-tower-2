@@ -34,7 +34,7 @@ function world({ catGroups = [{ num: 120, name: 'Pour', used_by: ['Cabernet'], c
   new Function('ctx', `
     let posS={cat:{mod_groups:${JSON.stringify(catGroups)},items:[]},q:''};
     let posNewGroups=[],posGroupMods={},posGroupAttach={},posGroupDetach={},posGroupNames={},posModNames={};
-    let posChoiceEdits={},posChoiceCuts={},posChoiceOrder={},posGroupKinds={},posDeletedGroups=[];
+    let posChoiceEdits={},posChoiceCuts={},posChoiceOrder={},posGroupKinds={},posGroupRequired={},posDeletedGroups=[];
     const rows=${JSON.stringify(ROWS)};
     function posAllRows(){return rows;}
     let posNewItems=ctx.newItems||[];
@@ -50,7 +50,7 @@ function world({ catGroups = [{ num: 120, name: 'Pour', used_by: ['Cabernet'], c
     ${line('const posRowLabel=')}
     ${line('const posCutsFor=')}
     ${src.slice(src.indexOf('const posAddedTo='), src.indexOf('const posAttachOf='))}
-    ${grab('posKindFlags')}${grab('posSaveGroups')}${grab('posResolveGroup')}${grab('posBuildGroups')}
+    ${grab('posKindFlags')}${grab('posGroupIsRequired')}${grab('posForgetRequired')}${grab('posSaveGroups')}${grab('posResolveGroup')}${grab('posBuildGroups')}
     ${grab('posRemoveGroupMod')}
     ${grab('posOwnGroupOf')}${grab('posOwnGroupName')}${grab('posOwnModsBtnHTML')}${grab('posOwnModsOpen')}${grab('posAddOwnMod')}
     ctx.st=()=>({posS,posNewGroups,posGroupMods,posGroupAttach});

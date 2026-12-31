@@ -67,6 +67,8 @@ const VAR = {
   // back-office only), and the pick one / several / how many switch rides each group.
   ct_pos_item_group_order: 'posItemGroupOrder',
   ct_pos_group_kinds: 'posGroupKinds',
+  // 12/30/26: the optional / required switch, published as the group's own `required`.
+  ct_pos_group_required: 'posGroupRequired',
 };
 
 // Deliberately NOT published — each with the reason, because "we meant to" is the only

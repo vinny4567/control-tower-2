@@ -31,7 +31,7 @@ const wings = { num: 410, name: 'Wing sauce', required: true, multi: true, choic
 function world(kinds = {}) {
   const ctx = { pushes: [], redraws: 0 };
   new Function('ctx', `
-    let posGroupKinds=${JSON.stringify(kinds)},posGroupNames={},posChoiceEdits={},posChoiceOrder={},posChoiceCuts={},posGroupMods={},
+    let posGroupKinds=${JSON.stringify(kinds)},posGroupRequired={},posGroupNames={},posChoiceEdits={},posChoiceOrder={},posChoiceCuts={},posGroupMods={},
         posGroupAttach={},posGroupDetach={},posNewGroups=[],posDeletedGroups=[];
     let posS={cat:{mod_groups:${JSON.stringify([platter, wings])}}};
     function kvPush(k,v){ctx.pushes.push({k,v:JSON.parse(JSON.stringify(v))});}
@@ -42,7 +42,7 @@ function world(kinds = {}) {
     ${grabArrow2('posAddedTo')}
     ${grab('posKn')}${grab('posWithPct')}
     ${grab('posGroupKind')}${grab('posKindFlags')}${grab('posSetGroupKind')}${grab('posGroupKindHTML')}
-    ${grab('posResolveGroup')}${grab('posBuildGroups')}
+    ${grab('posGroupIsRequired')}${grab('posResolveGroup')}${grab('posBuildGroups')}
     ctx.kind=posGroupKind;ctx.set=posSetGroupKind;ctx.html=posGroupKindHTML;ctx.resolve=posResolveGroup;ctx.build=posBuildGroups;ctx.kinds=()=>posGroupKinds;
   `)(ctx);
   return ctx;
@@ -104,7 +104,9 @@ const K = 'n:Platter flavors', enc = encodeURIComponent(K);
   const g = w.resolve({ num: 77, name: 'Wings count', qty: true, choices: [] });
   ok('a built-in qty group (switch never touched) keeps its own qty — nothing here changes it', g.qty === true);
 }
-ok('⛔ the switch sits next to optional/required on ALL THREE group card headers', (src.match(/\?'required':'optional'\}<\/span>\$\{posGroupKindHTML\(g\)\}/g) || []).length === 3);
+// 12/30/26: the word "optional" / "required" is a switch of its own now (posGroupRequiredHTML, check-pos-group-required),
+// so this looks for that call where it used to look for the plain word. Still all three cards, still side by side.
+ok('⛔ the switch sits next to optional/required on ALL THREE group card headers', (src.match(/\$\{posGroupRequiredHTML\(g\)\}\$\{posGroupKindHTML\(g\)\}/g) || []).length === 3);
 ok('⛔ it loads with the other stores, through the failure-safe take() (a failed read keeps what is held)',
    /kvGet\('ct_pos_group_kinds'\)\]\);/.test(src) && /kinds:take\(gk,posGroupKinds,\{\}\)/.test(src));
 
