@@ -39,6 +39,7 @@ const CONSTS = ['posSpIs', 'posSpKeyIs'];
 const build = (src) => new Function(`
   const KV_FAIL=Object.freeze({fail:true});const kvFailed=r=>r===KV_FAIL;let STORE={};const kvGet=async k=>STORE[k]===KV_FAIL?KV_FAIL:(STORE[k]||null);
   let posNewItems=[],posRouting={};const kvPending={},kvPushTimers={},SENT=[];const kvSend=(k,p,ka)=>SENT.push({k,p});const posSpSeen={ct_pos_new_items:0,ct_pos_routing:0};
+  ${src.match(/^const posSettings=.*$/m)[0]}${grab(src, 'posSaveSent')}  // 12/30/26: posSpSave says how long it is on its way (check-pos-settings-loaded)
   ${CONSTS.map((c) => grabConst(src, c)).join('')}${FNS.map((f) => (f === 'posSpFresh' || f === 'posSpFreshOrThrow' ? 'async ' : '') + grab(src, f)).join('')}
   return {${FNS.join(',')},KV_FAIL,posSpSeen,set:(s,ni,rt)=>{STORE=s;posNewItems=ni;posRouting=rt;},get:()=>({posNewItems,posRouting}),SENT,kvPending,kvPushTimers};`)();
 

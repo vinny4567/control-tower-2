@@ -78,7 +78,7 @@ function world({ required = {}, kinds = {}, newGroups = [], mods = {}, attach = 
     // 12/30/26: nothing is saved before his settings have been read once (check-pos-settings-loaded tests that). Here they have
     // been, so every load below is a LATER one. The page's own code for it runs too.
     ${line('const posSettings=')} posSettings.ok=true; ${line('const POS_NEEDS_SETTINGS=')}
-    ${['posMaySave', 'posRead', 'posHeard', 'posSettingsCheck'].map(grab).join('')} function posSettingsSay(){}
+    ${['posMaySave', 'posSaveMade', 'posSaveOpen', 'posReadAgain', 'posRead', 'posHeard', 'posSettingsCheck'].map(grab).join('')} function posSettingsSay(){}
     ${grab('kvPush').replace('function kvPush(', 'function kvPushReal(')}
     function kvPush(k,v,at){ctx.pushes.push({k,v:JSON.parse(JSON.stringify(v))});kvPushReal(k,v,at);}
     ${line('const KV_FAIL=')}${grab('kvFailed')}

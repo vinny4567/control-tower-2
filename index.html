@@ -3251,7 +3251,9 @@ function posWatchMiniEcho(k,miniResultPromise){
 }
 function kvSend(k,p,keepalive){
   if(kvRefused.has(k))return;   // ⛔ not this person's data: never written (users phase 2a)
-  try{fetch(KV_URL+encodeURIComponent(k),{method:'POST',headers:{'Content-Type':'application/json',...kvHeaders()},body:JSON.stringify({v:p.v,at:p.at}),keepalive:!!keepalive}).then(r=>kvRefusedBy(k,r)).catch(()=>{})}catch(e){}
+  let sent;
+  try{sent=fetch(KV_URL+encodeURIComponent(k),{method:'POST',headers:{'Content-Type':'application/json',...kvHeaders()},body:JSON.stringify({v:p.v,at:p.at}),keepalive:!!keepalive}).then(r=>kvRefusedBy(k,r)).catch(()=>{})}catch(e){}
+  posSaveSent(k,sent);   // a menu setting: a read that crosses this save doesn't count (posSettings)
   posWatchMiniEcho(k,kvSendMini(k,p,keepalive));   // after the cloud write, and it can't affect it
 }
 // ct_pos_new_items / ct_pos_routing: the newest `at` THIS device has loaded or written. Lets a
@@ -3267,12 +3269,43 @@ const posSpSeen={ct_pos_new_items:0,ct_pos_routing:0};
 // goes to the registers (posPublishSend), nothing is tidied up (posPruneOrphans), and the sections that change them stay
 // closed behind posSettingsWaitHTML, which says so and keeps trying. A read that fails LATER closes nothing: what is on
 // the screen stays.
-// mine: the time stamp of this page's own last save, per setting, so an older reply can't undo it (see posHeard).
-const posSettings={ok:false,failed:false,refused:false,asking:false,tries:0,timer:null,asked:new Set(),heard:new Set(),mine:{}};
+//
+// HIS OWN SAVES, AND THE READS THAT CROSS THEM. Opening Menu items or Printers reads everything again, and a save waits 1.2 s
+// before it even leaves. A reply sent before his save was in the store still has the old copy. Taking it put that copy back, so
+// a price he had just typed disappeared, never reached the registers, and was lost for good with the next one.
+// So a reply counts only if its read LEFT after the store had answered this page's last save of that setting. Any other one is
+// dropped (posHeard), and the page reads again by itself once the store has answered (posReadAgain).
+// ⛔ Before and after go by this page's own count (step), never by the time stamps in the store. Those come from whichever
+// device saved last, and a NEWER copy from a device whose clock is behind looks older. It must come in: skipped, it would be
+// wiped by the next save from here. (Jarvis, 12/30/26.)
+//   at    the stamp of the copy this page has, used as its name and never compared as a time
+//   took  the step of the read that copy came with
+//   own   this page's saves of it: the stamps from before the last one, how many are on their way, the step of the last answer
+const posSettings={ok:false,failed:false,refused:false,asking:false,tries:0,timer:null,asked:new Set(),heard:new Set(),step:0,at:{},took:{},own:{},again:false};
 function posMaySave(){
   if(posSettings.ok)return true;
   posSettings.refused=true;posSettingsSay();   // never dropped quietly: the waiting card says so
   return false;
+}
+function posSaveMade(k,at){
+  const S=posSettings,o=S.own[k]=S.own[k]||{older:new Set(),out:0,done:0};
+  if(k in S.at&&S.at[k]!==at)o.older.add(S.at[k]);
+  S.at[k]=at;
+}
+// It is on its way until `sent` settles: the store has answered, yes or no. After 20 s it counts as answered, so one lost reply
+// can't keep the page from ever taking anything new again.
+function posSaveSent(k,sent){
+  const o=posSettings.own[k];
+  if(!o)return;   // not a menu setting
+  o.out++;
+  Promise.race([sent,new Promise(d=>setTimeout(d,20000))]).then(()=>{o.out--;o.done=++posSettings.step;posReadAgain();});
+}
+function posSaveOpen(k){return !!kvPending[k]||posSettings.own[k].out>0;}   // still waiting to leave, or on its way
+function posReadAgain(){
+  const S=posSettings;
+  if(!S.again||Object.keys(S.own).some(posSaveOpen))return;
+  S.again=false;
+  if(activeTab===POS)posLoadPrices();   // opening the tab reads everything anyway
 }
 function kvPush(k,v,at){
   // ⚠️ ONE HOOK FOR THE WHOLE BACK OFFICE. Every POS store — prices, routing,
@@ -3295,7 +3328,7 @@ function kvPush(k,v,at){
   // not via POS_BTN_STORE, because that const is declared thousands of lines below and a
   // kvPush during script evaluation would hit its temporal dead zone.
   if(kvRefused.has(k))return;   // ⛔ users phase 2a: a refused key is read-only here (and starts no publish)
-  if(/^ct_pos_/.test(k)){if(!posMaySave())return;posSettings.mine[k]=at;}   // ⛔ not before his settings are in (posSettings)
+  if(/^ct_pos_/.test(k)){if(!posMaySave())return;posSaveMade(k,at);}   // ⛔ not before his settings are in (posSettings)
   try{ if(/^ct_pos_/.test(k) && k!=='ct_pos_live' && k!=='ct_pos_buttons') posLiveSoon(); }catch(e){}
   kvPending[k]={v,at};clearTimeout(kvPushTimers[k]);kvPushTimers[k]=setTimeout(()=>{const p=kvPending[k];delete kvPending[k];if(!p)return;
     // ⛔ Never write this device's stale Specials back over a newer rotation (Jarvis review of 67aea67).
@@ -3308,8 +3341,9 @@ function kvPush(k,v,at){
 function posSpSave(k,p,keepalive){
   const again=()=>{if(kvPending[k])return;kvPending[k]=p;clearTimeout(kvPushTimers[k]);
     kvPushTimers[k]=setTimeout(()=>{const q=kvPending[k];delete kvPending[k];if(q)posSpSave(k,q,false);},10000);};
-  posSpFresh().then(f=>{if((f.failed||[]).includes(k))return again();
-    const q=posSpApply(k,p,f);posSpSeen[k]=Math.max(posSpSeen[k],+q.at||0);kvSend(k,q,keepalive);}).catch(again);}
+  // all of it is the save being on its way, the read before it too
+  posSaveSent(k,posSpFresh().then(f=>{if((f.failed||[]).includes(k))return again();
+    const q=posSpApply(k,p,f);posSpSeen[k]=Math.max(posSpSeen[k],+q.at||0);kvSend(k,q,keepalive);}).catch(again));}
 // Closing/backgrounding the app used to kill pending pushes (the 1.2s debounce) — edits made right
 // before putting the iPad down stayed device-only. Flush everything the moment we lose the foreground.
 function kvFlushNow(keepalive){for(const k in kvPending){const p=kvPending[k];delete kvPending[k];clearTimeout(kvPushTimers[k]);
@@ -8984,7 +9018,7 @@ async function posLoadCatalog(){
       ?'timed out after 20s — the connection may be slow'
       :String(e&&e.message||e);
   }
-  clearTimeout(timer);posS.catLoading=false;posRedraw();
+  clearTimeout(timer);posS.catLoading=false;posLiveIfWaiting();posRedraw();
 }
 // Fire-and-forget, on its own: the button map is an extra, and a missing or broken
 // pos-buttons.json must never take the catalogue down with it.
@@ -9206,25 +9240,31 @@ async function posLoadPrices(){
   const opened=posSettingsCheck();
   posPruneOrphans();   // redraws itself only if it actually drops something
   if((changed||opened)&&posSettings.ok&&activeTab===POS&&POS_NEEDS_SETTINGS.has(posS.sec))posRedraw();
+  posReadAgain();
 }
 // One saved setting, with its name on it. No answer in 20 s counts as a failed read, so it gets asked again.
 async function posRead(k){
   posSettings.asked.add(k);
+  const step=++posSettings.step;   // when it left
   let t=null;
   const r=await Promise.race([kvGet(k),new Promise(d=>{t=setTimeout(()=>d(KV_FAIL),20000)})]);
   clearTimeout(t);
   if(!r||kvFailed(r))return r;
-  return Object.prototype.hasOwnProperty.call(r,'v')?{...r,k}:KV_FAIL;   // the store always answers {v, at}: anything else isn't it
+  return Object.prototype.hasOwnProperty.call(r,'v')?{...r,k,step}:KV_FAIL;   // the store always answers {v, at}: anything else isn't it
 }
-// What came back, before any of it goes on the screen. Each setting that answered has now been read. And a reply OLDER than
-// this page's own last save is not news, that save is still on its way: the screen keeps what it has. Taking it put the old
-// copy back, so a price he had just typed disappeared, never reached the registers, and was lost for good with the next one.
-// Nothing had to fail for that: opening Menu items reads everything again, and typing in that moment was enough.
+// What came back, before any of it goes on the screen. Each setting that answered has now been read. But a reply that isn't news
+// is dropped, and the screen keeps what it has (KV_FAIL). Why, and how "before" is decided: see posSettings.
 function posHeard(replies){
+  const S=posSettings;
   return replies.map(x=>{
     if(!x||kvFailed(x))return x;
-    posSettings.heard.add(x.k);
-    return (Number(x.at)||0)<(posSettings.mine[x.k]||0)?KV_FAIL:x;
+    S.heard.add(x.k);
+    const o=S.own[x.k],at=Number(x.at)||0;
+    if(o&&(posSaveOpen(x.k)||x.step<o.done)){S.again=true;return KV_FAIL;}   // it crossed a save of his: read it again after
+    if(o&&o.older.has(at))return KV_FAIL;        // still the copy from before his last save, so that save failed: what he typed stays
+    if(x.step<(S.took[x.k]||0))return KV_FAIL;   // the answer to an earlier read than the one on the screen
+    S.took[x.k]=x.step;S.at[x.k]=at;
+    return x;
   });
 }
 // After each round: are they all in? True = just now, so the menu opens. If not, say so and ask again by itself, 3 s later,
@@ -9237,7 +9277,8 @@ function posSettingsCheck(){
   S.ok=[...S.asked].every(k=>S.heard.has(k));
   S.failed=!S.ok;
   if(S.ok)return true;
-  if(kvCanSync())S.timer=setTimeout(()=>{S.tries++;if(activeTab===POS)posLoadPrices();},Math.min(60000,3000*2**S.tries));
+  // …nor when all that is left is what this account may not read (kvRefused): asking again can't change that.
+  if(kvCanSync()&&[...S.asked].some(k=>!S.heard.has(k)&&!kvRefused.has(k)))S.timer=setTimeout(()=>{S.tries++;if(activeTab===POS)posLoadPrices();},Math.min(60000,3000*2**S.tries));
   posSettingsSay();
   return false;
 }
@@ -9247,16 +9288,19 @@ function posSettingsSay(){const el=document.getElementById('pos-wait');if(el)el.
 // The sections that show these settings or change them. Closed until they are in, so nothing can be typed over an empty copy.
 const POS_NEEDS_SETTINGS=new Set(['items','regbuttons','discounts','printers']);
 function posSettingsWaitHTML(){
-  const S=posSettings,left=[...S.asked].filter(k=>!S.heard.has(k));
+  const S=posSettings,left=[...S.asked].filter(k=>!S.heard.has(k)),barred=left.filter(k=>kvRefused.has(k));
+  const say=ks=>ks.map(k=>k.slice(7).replace(/_/g,' ')).join(', ');
   const lost=S.refused?'<div style="font-size:14px;font-weight:700;margin-top:8px">The last change was not saved. Make it again once the menu is back.</div>':'';
   if(!S.failed)return `<div id="pos-wait" style="${posCardCss}"><div style="color:var(--text-dim)">Loading your saved prices and menu changes…</div>${lost}</div>`;
   return `<div id="pos-wait" style="${posCardCss};border-color:#f87171">
     <div style="font-weight:800;font-size:16px;color:#f87171">⚠ Your saved prices and menu changes didn’t load</div>
-    <div style="font-size:14px;line-height:1.55;margin-top:6px">${kvCanSync()
+    <div style="font-size:14px;line-height:1.55;margin-top:6px">${barred.length
+      ?`This account isn’t allowed to read ${barred.length<6?'some of them: '+say(barred):'them'}. The menu stays closed here until it is.`
+      :kvCanSync()
       ?'The page keeps trying by itself, and the menu opens as soon as they are in. Until then nothing here can be changed or saved, so nothing you already set gets lost.'
       :'This device has no sync key, so they can’t load here. Put the key in under ⚙ Settings.'}</div>${lost}
-    ${kvCanSync()?`<div style="color:var(--text-dim);font-size:13px;margin-top:8px">${S.heard.size} of ${S.asked.size} loaded so far${
-      left.length<6?', still waiting for: '+left.map(k=>k.slice(7).replace(/_/g,' ')).join(', '):''}. If this stays up, check this device’s internet connection.</div>
+    ${kvCanSync()&&!barred.length?`<div style="color:var(--text-dim);font-size:13px;margin-top:8px">${S.heard.size} of ${S.asked.size} loaded so far${
+      left.length<6?', still waiting for: '+say(left):''}. If this stays up, check this device’s internet connection.</div>
     <button onclick="posSettingsAgain()" ${S.asking?'disabled':''} style="${posBtn('#f59e0b')};margin-top:12px">${S.asking?'Trying…':'Try again now'}</button>`:''}</div>`;
 }
 // A group is either one from the catalog (key = its number) or one created here
@@ -10319,6 +10363,13 @@ function posLiveSoon(){
       if(activeTab===POS)posRefreshLiveBadge();
       return;
     }
+    // ⛔ Not without the menu file (posPublishSend says why). The change is saved; only the send waits. The page says so, and
+    // sends it by itself as soon as that file is in (posLiveIfWaiting).
+    if(posSettings.ok&&!posS.cat){
+      posS.liveState='waiting';
+      if(activeTab===POS&&POS_NEEDS_SETTINGS.has(posS.sec))posRedraw();
+      return;
+    }
     try{
       await posSpFreshOrThrow();   // ⛔ a newer Specials rotation wins over this device's stale copy; a failed read = 'failed'
       await posPublishSend(posBuildLive());
@@ -10339,6 +10390,7 @@ function posLiveSoon(){
     if(activeTab===POS)posRefreshLiveBadge();
   },1400);
 }
+function posLiveIfWaiting(){if(posS.liveState==='waiting'&&posS.cat)posLiveSoon();}
 function posRefreshLiveBadge(){
   const el=document.getElementById('pos-live-badge');
   if(el)el.outerHTML=posLiveBadgeHTML();
@@ -10357,6 +10409,7 @@ function posLiveCardHTML(){
     ${posLiveBadgeHTML()}
     <span style="font-size:12.5px;color:var(--text-dim)">${bad
       ? 'Your change is saved here but the registers still have the old one.'
+      : st==='waiting' ? 'Your change is saved. It goes to the registers by itself as soon as the menu has loaded.'
       : 'Changes go to the registers on their own — there is nothing to press.'}</span>
     ${bad?`<button onclick="posLiveSoon()" style="margin-left:auto;background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 12px;font-size:12.5px;cursor:pointer;font-family:inherit">Try again</button>`:''}
   </div>`;
@@ -10365,6 +10418,7 @@ function posLiveBadgeHTML(){
   const st=posS.liveState;
   const base='id="pos-live-badge" style="font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap;';
   if(st==='pending')return `<span ${base}background:rgba(251,191,36,.12);color:#fbbf24">saving…</span>`;
+  if(st==='waiting')return `<span ${base}background:rgba(251,191,36,.12);color:#fbbf24">waiting for the menu to load</span>`;
   if(st==='failed') return `<span ${base}background:rgba(248,113,113,.12);color:#f87171" title="${esc(posS.liveErr||'')}">⚠ not sent to the registers — ${esc(posS.liveErr||'unknown')}</span>`;
   if(st==='nokey')  return `<span ${base}background:rgba(248,113,113,.12);color:#f87171">⚠ no sync key — nothing leaves this device</span>`;
   if(st==='sent')   return `<span ${base}background:rgba(52,211,153,.12);color:#34d399">✓ on the registers</span>`;
@@ -10611,8 +10665,8 @@ function posDriftCardHTML(){
 
 async function posPublishSend(blob){
   // ⛔ The blob is the WHOLE menu and the registers replace what they have with it, so it is only as good as what this page
-  // has loaded: his settings (posSettings), and the menu file his prices are matched to. Without that file the Register
-  // buttons' Send put out a menu with none of his price changes in it.
+  // has loaded: his settings (posSettings), and the menu file his prices are matched to. Without that file it is a menu with
+  // none of his price changes in it, and the registers would ring the built-in ones.
   if(!posSettings.ok||!posS.cat)throw new Error('the menu has not finished loading on this page — nothing was sent');
   const r=await fetch(KV_URL+encodeURIComponent(POS_LIVE_KEY),
     {method:'POST',headers:{'Content-Type':'application/json','x-sync-token':KV_TOKEN()},
@@ -11145,8 +11199,8 @@ async function posCompareAndSetWrite(key, atHolder, make, conflictMsg){
     const next=make(current);
     if(next===false||next==null)return false;
     const at=Math.max(Date.now(),remoteAt+1);
-    kvSend(key,{v:next,at},false);
-    atHolder.at=posSettings.mine[key]=at;
+    posSaveMade(key,at);kvSend(key,{v:next,at},false);
+    atHolder.at=at;
     posLiveSoon();
     return {written:next};
   }catch(e){
@@ -11633,12 +11687,12 @@ function posItemsBodyHTML(){
   return posNoPriceChipHTML()+head+((shown.length||extrasDrawn)?body:empty)+more+delLine;
 }
 function posItemsHTML(){
-  if(posS.catErr)return `<div style="${posCardCss}">
+  if(posS.catErr)return `${posLiveCardHTML()}<div style="${posCardCss}">
     <div style="font-weight:700">Couldn't load the item database</div>
     <div style="color:var(--text-dim);font-size:13px;margin-top:4px">${esc(posS.catErr)}</div>
     <button onclick="posRetryCatalog()" style="${posBtn('#f59e0b')};margin-top:12px">Try again</button>
     <div style="color:var(--text-muted);font-size:12px;margin-top:10px">If it keeps failing, the snapshot may be missing — regenerate it with <code>npm run catalog</code> in the angelis-pos repo.</div></div>`;
-  if(!posS.cat)return `<div style="${posCardCss}">
+  if(!posS.cat)return `${posLiveCardHTML()}<div style="${posCardCss}">
     <div style="color:var(--text-dim)">Loading the item database…</div>
     <button onclick="posRetryCatalog()" style="${posBtn('#3f3f46')};margin-top:12px;font-size:13px">Stuck? Try again</button></div>`;
   const c=posS.cat,s=c.summary||{};
@@ -20941,8 +20995,8 @@ async function posBtnWrite(make){
     const next=make((got&&got.v)||posBtnStore||null);
     if(!next)return false;
     const at=Math.max(Date.now(),remoteAt+1);
-    kvSend(POS_BTN_STORE,{v:next,at},false);
-    posBtnStore=next;posBtnAt=posSettings.mine[POS_BTN_STORE]=at;
+    posSaveMade(POS_BTN_STORE,at);kvSend(POS_BTN_STORE,{v:next,at},false);
+    posBtnStore=next;posBtnAt=at;
     return true;
   }catch(e){
     posBtnS.err='Could not save: '+((e&&e.message)||String(e));
@@ -21372,7 +21426,7 @@ function posHTML(){
   }).join('');
   const who=(posS.me&&posS.health==='ok'&&posS.sec==='grazie')?`<span style="font-size:13px;color:var(--text-dim)">${esc(posS.me.username)}</span><button onclick="posLogout()" style="${posBtn('#3f3f46')};padding:7px 12px;font-size:13px">Sign out</button>`:'';
   // His saved settings first, then the menu file: until that is in, Register buttons shows what Menu items says about it.
-  const body=!posSettings.ok&&POS_NEEDS_SETTINGS.has(posS.sec)?posSettingsWaitHTML():posS.sec==='items'||(posS.sec==='regbuttons'&&!posS.cat)?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='resvdates'?hrHTML():posS.sec==='register'?posRegisterHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
+  const body=!posSettings.ok&&POS_NEEDS_SETTINGS.has(posS.sec)?posSettingsWaitHTML():posS.sec==='items'||(!posS.cat&&POS_NEEDS_SETTINGS.has(posS.sec))?posItemsHTML():posS.sec==='regbuttons'?posRegButtonsHTML():posS.sec==='discounts'?posDiscountsHTML():posS.sec==='printers'?posPrintersHTML():posS.sec==='reports'?posReportsHTML():posS.sec==='staff'?posStaffHTML():posS.sec===TIPS?tipsHTML():posS.sec==='jobrates'?posJobRatesHTML():posS.sec==='tax'?posTaxHTML():posS.sec==='calcs'?calcHTML():posS.sec==='stations'?posStationsHTML():posS.sec==='suggest'?sgHTML():posS.sec==='resvdates'?hrHTML():posS.sec==='register'?posRegisterHTML():posS.sec==='users'?usersHTML():posGrazieHTML();
   // #viewport is fixed and overflow:hidden, so every tab brings its own scroller —
   // without one, anything past the fold is simply clipped.
   const here=(POS_SECTIONS.find(([k])=>k===posS.sec)||[])[1]||'';

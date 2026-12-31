@@ -81,10 +81,11 @@ const span = (h, id) => {
   return null;
 };
 
-// trouble(key, nth): what goes wrong with the nth read of that setting: '500', '401', 'down', 'hang', a reply that isn't the store's, or null
+// trouble(key, nth): what goes wrong with the nth read of that setting: '500', '401', '403', 'down', 'hang', a reply that isn't the store's, or null
+// w.saveTrouble(key, nth), the same for a save: '500' or 'down' (it never gets there), 'hang' (it does, but no answer comes). w.late: how long one takes to get there
 // storage: what an earlier page left in the browser, for the page that opens after it
 function page({ db = STORE, key = 'made-up', menuFile = () => 200, trouble = () => null, slow = 0, menuSlow = 0, storage } = {}) {
-  const w = { db: Object.fromEntries(Object.entries(clone(db)).map(([k, v]) => [k, { v, at: SAVED_AT }])), mini: {}, saves: [], reads: [], said: [], timerErrors: [], html: '', draws: 0, touched: [], boxes: {}, slow, answers: { ask: true, prompt: null } };
+  const w = { db: Object.fromEntries(Object.entries(clone(db)).map(([k, v]) => [k, { v, at: SAVED_AT }])), mini: {}, saves: [], reads: [], said: [], timerErrors: [], html: '', draws: 0, touched: [], boxes: {}, slow, late: 0, saveTrouble: () => null, answers: { ask: true, prompt: null } };
   let now = Date.UTC(2026, 11, 30, 18), seq = 0, booted = false; const timers = [], nth = {}, held = new Map(storage || [['wt_role', 'owner'], ...(key ? [['ct_kv_key', key]] : [])]);
   const set = (f, ms = 0, ...a) => { timers.push({ at: now + (+ms || 0), id: ++seq, f: () => f(...a) }); return seq; };
   const clear = (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); };
@@ -95,14 +96,22 @@ function page({ db = STORE, key = 'made-up', menuFile = () => 200, trouble = () 
     if (url.endsWith('pos-buttons.json')) return reply(200, BUTTONS, 0);
     if (!kv) return reply(404, {}, 0);
     const k = decodeURIComponent(kv[2]), cloud = kv[1] === 'order.angeliscatering.com';
-    if (o.method === 'POST') { const p = JSON.parse(o.body); if (cloud && /^ct_pos_/.test(k)) w.saves.push({ k, ...clone(p) }); (cloud ? w.db : w.mini)[k] = clone(p); return reply(200, { ok: true, at: p.at }, cloud ? w.slow : 0); }
+    if (o.method === 'POST') {
+      const p = JSON.parse(o.body), yes = { ok: true, at: p.at }, put = () => { (cloud ? w.db : w.mini)[k] = clone(p); };
+      if (!cloud || !/^ct_pos_/.test(k)) { put(); return reply(200, yes, 0); }
+      w.saves.push({ k, ...clone(p) }); const t = w.saveTrouble(k, nth['save ' + k] = (nth['save ' + k] || 0) + 1);
+      if (t === 'down') return Promise.reject(new TypeError('Failed to fetch'));
+      if (t === '500') return reply(500, { error: 'made up' }, w.slow);
+      if (w.late) { set(put, w.late); return reply(200, yes, w.late); }
+      put(); return t === 'hang' ? new Promise(() => {}) : reply(200, yes, w.slow);
+    }
     if (!cloud) return Promise.reject(new TypeError('Failed to fetch'));                     // reading the mini: not on its network
     if (!/^ct_pos_/.test(k)) return reply(200, { v: null, at: 0 }, 0);
     w.reads.push({ k, at: now });
     const t = trouble(k, nth[k] = (nth[k] || 0) + 1), has = clone(w.db[k]) || { v: null, at: 0 };   // read now, answered later
     if (t === 'hang') return new Promise(() => {});
     if (t === 'down') return Promise.reject(new TypeError('Failed to fetch'));
-    return t === '500' || t === '401' ? reply(+t, { error: 'made up' }, w.slow) : reply(200, t ? t.body : has, w.slow);
+    return /^\d+$/.test(t) ? reply(+t, { error: 'made up' }, w.slow) : reply(200, t ? t.body : has, w.slow);
   };
   const element = (id) => ({ get value() { return w.boxes[id] ?? ''; }, set value(v) { w.boxes[id] = v; }, checked: false, dataset: {}, style: {}, scrollTop: 0, focus() {}, closest: () => null, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ height: 0 }),
     set outerHTML(h) { const s = span(w.html, id); w.html = w.html.slice(0, s[0]) + h + w.html.slice(s[1]); w.touched.push(id); }, set innerHTML(h) { const s = span(w.html, id), a = w.html.indexOf('>', s[0]) + 1, b = w.html.lastIndexOf('</', s[1]); w.html = w.html.slice(0, a) + h + w.html.slice(b); w.touched.push(id); } });
@@ -142,6 +151,7 @@ function page({ db = STORE, key = 'made-up', menuFile = () => 200, trouble = () 
   // everything on the page that can be pressed or typed in, apart from the list of sections and the connection details
   w.controls = () => [...w.html.matchAll(/<(\w+)\b((?:[^>"]|"[^"]*")*)>([^<]*)/g)].filter(([, tag, attrs]) => /^(input|select|textarea|button)$/.test(tag) || / on\w+="/.test(attrs)).filter(([, , attrs]) => !/onclick="pos(Sec\('\w+'\)|ToggleConn\(\))"/.test(attrs)).map(([, tag, , text]) => (tag === 'button' ? undo(text).trim() : tag));
   w.open = () => /id="pos-items-body"/.test(w.html);
+  w.text = () => undo(w.html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
   w.sent = () => clone(w.db.ct_pos_live && w.db.ct_pos_live.v) || { items: {}, groups: {}, attach: {} };
   return w;
 }
@@ -151,6 +161,10 @@ const opened = async (o) => { const w = page(o); await w.wait(50); w.tab('POS');
 const typeWhenHeCan = async (w, cat, name, dollars, upTo = 90000) => { for (let t = 0; t <= upTo; t += 250) { if (w.type(cat, name, dollars)) return t; await w.wait(250); } return -1; };
 const stored = (w) => Object.fromEntries(ALL.map((k) => [k, w.db[k] && w.db[k].v]));
 const noClock = (b) => { const c = clone(b); delete c.at; return c; };
+// how often the page has read everything; a price that is on the screen; and a price saved on someone else's device, stamped by its clock
+const rounds = (w) => w.reads.filter((r) => r.k === 'ct_pos_prices').length;
+const shows = (w, name, dollars) => { w.search(name); return w.html.includes(`value="${dollars}"`); };
+const elsewhere = (w, name, cents, at) => { w.db.ct_pos_prices = { v: { ...clone(w.db.ct_pos_prices.v), ['m:Dessert:' + name]: cents }, at }; };
 const four = { GELATO: 725, '$ CUP SOUP': 450, SPUMONI: 675, SORBET: 550 };
 
 // ── nothing goes wrong ──
@@ -281,6 +295,18 @@ const nothingOut = (w) => w.saves.length === 0 && Object.keys(w.mini).length ===
   const w = await opened({ key: '' , trouble: () => '401' }); await w.wait(70000);
   ok('a device with no sync key is told where to put it, and does not keep asking', w.card() === '⚠ Your saved prices and menu changes didn’t load This device has no sync key, so they can’t load here. Put the key in under ⚙ Settings.' && w.reads.length === ALL.length, [w.card(), w.reads.length]);
 }
+{
+  // signed in with a name of their own, no sync key. The store decides what each account may read
+  const storage = [['wt_role', 'user'], ['wt_user', JSON.stringify({ name: 'Made Up', perms: ['owner'], tabs: [] })], ['wt_user_token', 'made-up']], of = (w, k) => w.reads.filter((r) => r.k === k).length;
+  const all = await opened({ storage, look: 1000, trouble: () => '403' }); await all.wait(300000);
+  ok('an account that isn’t allowed to read them is told so, not to check its internet or to try again, and the page stops asking', all.card() === '⚠ Your saved prices and menu changes didn’t load This account isn’t allowed to read them. The menu stays closed here until it is.' && !all.open() && all.reads.length === ALL.length && nothingOut(all), [all.card(), all.reads.length]);
+  const w = await opened({ storage, look: 1000, trouble: (k, n) => (k === 'ct_pos_prices' || k === 'ct_pos_mod_letters' ? '403' : k === 'ct_pos_routing' && n < 3 ? '500' : null) });
+  ok('…it names them when it is only some', w.card() === '⚠ Your saved prices and menu changes didn’t load This account isn’t allowed to read some of them: prices, mod letters. The menu stays closed here until it is.' && !w.open(), w.card());
+  await w.wait(300000);
+  ok('…and one that only failed is still asked for again, until it is in', of(w, 'ct_pos_routing') === 3 && of(w, 'ct_pos_prices') === 1 && nothingOut(w), [of(w, 'ct_pos_routing'), of(w, 'ct_pos_prices')]);
+  const mine = await opened({ storage, look: 1000 }); mine.type('Dessert', 'SORBET', '5.50'); await mine.wait(4000);
+  ok('…and an account that may read them works like the key does', mine.open() && eq(PRICES(mine, mine.db.ct_pos_prices.v), four), mine.card());
+}
 // ── a save that gets tried anyway, from anywhere in the page ──
 {
   const NOT_SAVED = 'The last change was not saved. Make it again once the menu is back.';
@@ -346,12 +372,85 @@ for (const [where, go] of [['Menu items is clicked', (w) => w.section('items')],
   await w.wait(4000); const order = () => w.run('posBtnDraft().food.map((e)=>e.cat).join()');
   ok('⛔ …and for a button moved on Register buttons: it stays moved', moved && order() === 'Pasta,Dessert' && w.db.ct_pos_buttons.v.draft.food[0].cat === 'Pasta', order());
 }
+for (const theirs of [false, true]) {
+  // …and for an item added: before it is sent, the page takes a moment to check the specials. This read is answered in that moment
+  const w = await opened({ slow: 600, look: 2000 }); w.run(`posS.q='';posS.catFilter='Dessert';posRedraw()`);
+  if (theirs) w.db.ct_pos_new_items = { v: [...clone(STORE.ct_pos_new_items), { cat: 'Dessert', name: 'PANNA COTTA', cents: 800 }], at: 5 };
+  Object.assign(w.boxes, { 'ni-n-Dessert': 'BISCOTTI', 'ni-p-Dessert': '3' }); const added = w.press(/^posAddItem\('Dessert'\)$/);
+  await w.wait(900); w.section('items'); await w.wait(6000); const there = w.html.includes('BISCOTTI'), had = (b) => b?.some((i) => i.name === 'BISCOTTI' && i.cents === 300);
+  ok(`⛔ …and for an item he adds${theirs ? ', someone else’s list being the one that is read' : ''}: it stays on the page, is saved, and the registers get it`, added && there && had(w.db.ct_pos_new_items.v) && had(w.sent().added), [added, there, w.db.ct_pos_new_items.v, w.sent().added]);
+}
+{
+  const w = await opened({ slow: 100, look: 1000 }); w.late = 3000;
+  w.type('Dessert', 'SORBET', '5.50'); await w.wait(2000); w.section('items'); await w.wait(500);
+  const kept = shows(w, 'SORBET', '5.50'); await w.wait(12000);
+  ok('⛔ a save that takes 3 seconds to get there, and Menu items clicked meanwhile: his price stays, and is saved and sent', kept && shows(w, 'SORBET', '5.50') && asGood(w), [kept, PRICES(w, w.db.ct_pos_prices.v)]);
+}
+{
+  const w = await opened({ slow: 100, look: 1000 }), n = rounds(w);
+  w.slow = 5000; w.section('items'); w.slow = 50; w.type('Dessert', 'SORBET', '5.50'); await w.wait(3000); const early = rounds(w) - n; await w.wait(9000);
+  ok('⛔ a read so slow that his price is typed AND saved before it is answered: his price stays', shows(w, 'SORBET', '5.50') && asGood(w), PRICES(w, w.db.ct_pos_prices.v));
+  ok('…that answer is dropped, so the page reads once more, and only once', early === 1 && rounds(w) === n + 2, [early, rounds(w) - n]);
+}
+// …and what is read in that moment can be someone else's copy, which doesn't have his price in it: his save is about to replace it, or just did
+for (const [when, go] of [
+  ['is waiting to be saved', async (w) => { elsewhere(w, 'CANNOLI', 700, 5); w.type('Dessert', 'SORBET', '5.50'); await w.wait(300); w.section('items'); }],
+  ['is on its way', async (w) => { w.late = 3000; w.type('Dessert', 'SORBET', '5.50'); await w.wait(1900); elsewhere(w, 'CANNOLI', 700, 5); w.section('items'); }],
+  ['was saved while the page was still reading', async (w) => { elsewhere(w, 'CANNOLI', 700, 5); w.slow = 5000; w.section('items'); w.slow = 100; w.type('Dessert', 'SORBET', '5.50'); await w.wait(5000); }]]) {
+  const w = await opened({ slow: 100, look: 1000 }); await go(w); await w.wait(500); const kept = shows(w, 'SORBET', '5.50'); await w.wait(12000);
+  const sent = w.sent().items['m:Dessert:SORBET']?.cents; w.late = 0; w.type('Dessert', 'GELATO', '8.00'); await w.wait(4000);
+  ok(`⛔ someone else’s copy is read while his price ${when}: his price stays, reaches the registers, and his next one doesn’t wipe it`, kept && sent === 550 && PRICES(w, w.db.ct_pos_prices.v).SORBET === 550 && w.sent().items['m:Dessert:SORBET']?.cents === 550, [kept, sent, PRICES(w, w.db.ct_pos_prices.v)]);
+}
+{
+  // Menu items is clicked while his price is waiting to leave; someone else saves right after it. He clicks nothing more.
+  const w = await opened({ slow: 100, look: 1000 }), n = rounds(w);
+  w.type('Dessert', 'SORBET', '5.50'); await w.wait(300); w.section('items'); await w.wait(950); elsewhere(w, 'CANNOLI', 700, 5); await w.wait(3000);
+  ok('⛔ a read that crossed his save is done again by itself once the save is in, so a newer price from elsewhere isn’t missed', shows(w, 'CANNOLI', '7.00') && shows(w, 'SORBET', '5.50'), PRICES(w, w.run('posPrices')));
+  ok('…once, not over and over', rounds(w) === n + 2, rounds(w) - n);
+}
+{
+  const w = await opened({ slow: 100, look: 1000 }), n = rounds(w);
+  w.type('Dessert', 'SORBET', '5.50'); await w.wait(300); w.section('items'); await w.wait(300); w.tab('DASH'); await w.wait(5000); const away = rounds(w) - n;
+  w.tab('POS'); await w.wait(500);
+  ok('…and not while another tab is open: coming back reads everything anyway', away === 1 && rounds(w) === n + 2 && shows(w, 'SORBET', '5.50'), [away, rounds(w) - n]);
+}
+for (const [how, first] of [['500', 0], ['down', 0], ['500', 1], ['down', 1]]) {
+  const w = await opened({ slow: 100, look: 1000 }), all = { ...four, ...(first ? { GELATO: 800 } : {}) }; w.saveTrouble = (k, n) => (k === 'ct_pos_prices' && n === 1 + first ? how : null);
+  if (first) { w.type('Dessert', 'GELATO', '8.00'); await w.wait(4000); }
+  w.type('Dessert', 'SORBET', '5.50'); await w.wait(300); w.section('items'); await w.wait(4000); w.section('items'); await w.wait(500); const n = rounds(w), kept = shows(w, 'SORBET', '5.50'); await w.wait(60000);
+  const calm = rounds(w) === n; w.type('Dessert', 'CANNOLI', '6.25'); await w.wait(4000);
+  ok(`⛔ a save that failed (${how}${first ? ', the one before it went well' : ''}): what he typed stays on the screen when the page reads again, and is saved with his next price`, kept && calm && eq(PRICES(w, w.db.ct_pos_prices.v), { ...all, CANNOLI: 625 }), [kept, calm, PRICES(w, w.db.ct_pos_prices.v)]);
+}
+{
+  const w = await opened({ slow: 100, look: 1000 }); w.saveTrouble = (k, n) => (k === 'ct_pos_prices' ? 'down' : null);
+  w.type('Dessert', 'SORBET', '5.50'); await w.wait(3000); elsewhere(w, 'CANNOLI', 700, 5); w.section('items'); await w.wait(500);
+  ok('…but a newer copy from someone else still comes in after a failed save', shows(w, 'CANNOLI', '7.00'), PRICES(w, w.run('posPrices')));
+}
+{
+  const w = await opened({ slow: 100, look: 1000 }); w.saveTrouble = (k) => (k === 'ct_pos_prices' ? 'hang' : null);
+  w.type('Dessert', 'SORBET', '5.50'); await w.wait(2000); elsewhere(w, 'CANNOLI', 700, 5); w.section('items'); await w.wait(5000); const early = shows(w, 'CANNOLI', '7.00'); await w.wait(20000);
+  ok('a save that is never answered holds this up for 20 seconds, not for good', !early && shows(w, 'CANNOLI', '7.00') && shows(w, 'SORBET', '5.50'), [early, PRICES(w, w.run('posPrices'))]);
+}
+{
+  // two reads, and the first is answered last
+  const w = await opened({ slow: 100, look: 1000 });
+  w.slow = 5000; w.section('items'); w.slow = 100; await w.wait(200); elsewhere(w, 'CANNOLI', 700, 5); w.section('items'); await w.wait(1000);
+  const came = shows(w, 'CANNOLI', '7.00'); await w.wait(6000);
+  ok('⛔ the late answer to an earlier read doesn’t put the older copy back', came && shows(w, 'CANNOLI', '7.00'), [came, PRICES(w, w.run('posPrices'))]);
+}
 {
   // someone else, on another device, saves a price after his: that IS news
   const w = await opened({ slow: 100, look: 1000 });
   w.type('Dessert', 'SORBET', '5.50'); await w.wait(4000);
   w.db.ct_pos_prices = { v: { ...clone(w.db.ct_pos_prices.v), 'm:Dessert:CANNOLI': 700 }, at: w.now() }; w.section('items'); await w.wait(1000); w.search('CANNOLI');
   ok('a price saved later on another device still comes in the next time it is read', w.html.includes('value="7.00"') && PRICES(w, w.run('posPrices')).SORBET === 550, PRICES(w, w.run('posPrices')));
+}
+{
+  // Jarvis, 12/30/26: the times in the store come from whichever device saved, and this one's clock is a minute behind
+  const w = await opened({ slow: 100, look: 1000 });
+  w.type('Dessert', 'SORBET', '5.50'); await w.wait(4000); const his = w.db.ct_pos_prices.at; elsewhere(w, 'CANNOLI', 700, his - 60000);
+  w.section('items'); await w.wait(1000); const came = shows(w, 'CANNOLI', '7.00') && shows(w, 'SORBET', '5.50'); w.type('Dessert', 'GELATO', '8.00'); await w.wait(4000);
+  ok('⛔ a newer price from a device whose clock is a minute behind comes in too, and his next price doesn’t wipe it', came && eq(PRICES(w, w.db.ct_pos_prices.v), { ...four, GELATO: 800, CANNOLI: 700 }), [came, PRICES(w, w.db.ct_pos_prices.v)]);
 }
 // ── the menu file itself: his prices are matched to it, so without it the registers would be sent a menu with none ──
 {
@@ -363,10 +462,34 @@ for (const [where, go] of [['Menu items is clicked', (w) => w.section('items')],
   ok('…and offers to load it again', /Couldn't load the item database/.test(w.html) && w.press(/^posRetryCatalog\(\)$/) && (await w.wait(500), w.press(/^posRetryCatalog\(\)$/)) && (await w.wait(500), w.press(/^posBtnMove\('food',0,1\)$/)), w.html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(-200));
 }
 {
-  // the page has three ways to send, and the first is the one he uses: by itself after a change, Send on Register buttons, Publish
-  const w = await opened({ menuFile: () => 500, look: 1000 }), said = {};
-  for (const [way, code, err] of [['by itself', 'posLiveSoon()', 'posS.liveErr'], ['Send', 'posBtnSend(true)', 'posBtnS.err'], ['Publish', 'posPublish()', 'posS.publishErr']]) { w.run(code); await w.wait(3000); said[way] = w.run(err) || ''; }
-  ok('⛔ …the same for every way the page sends, the automatic one first: nothing goes out, and each says so', !w.db.ct_pos_live && !w.mini.ct_pos_live && Object.values(said).every((t) => /nothing was sent/.test(t)), [said, w.db.ct_pos_live && w.sent().items]);
+  const w = await opened({ menuFile: () => 500, look: 1000 }); w.run('posPublish()'); await w.wait(3000);
+  ok('⛔ …the same for Publish: nothing goes out, and it says so', !w.db.ct_pos_live && !w.mini.ct_pos_live && /nothing was sent/.test(w.run('posS.publishErr')), [w.run('posS.publishErr'), w.sent().items]);
+}
+// ── ⛔ …and for the send he actually uses, the one that goes by itself after every change: it waits for the menu file ──
+const sends = (w) => w.saves.filter((s) => s.k === 'ct_pos_live').length;
+const WAITS = 'waiting for the menu to load Your change is saved. It goes to the registers by itself as soon as the menu has loaded.';
+{
+  const w = await opened({ menuFile: (n) => (n < 2 ? 500 : 200), look: 1000 });
+  w.run(`posSetPrice(posEnc('m:Dessert:SORBET'),'5.50')`); await w.wait(5000);
+  ok('⛔ no menu file: a price is saved with the others, and nothing goes to the registers', eq(PRICES(w, w.db.ct_pos_prices.v), four) && !w.db.ct_pos_live && !w.mini.ct_pos_live, [PRICES(w, w.db.ct_pos_prices.v), w.sent().items]);
+  const quiet = ['items', 'regbuttons', 'discounts', 'printers'].filter((s) => { w.section(s); return !w.text().includes(WAITS) || !w.html.includes('posRetryCatalog()'); });
+  ok('⛔ …all four menu sections say it is waiting, and offer to load the menu again', !quiet.length, quiet.concat(w.text().slice(-260)));
+  await w.wait(60000); const none = !w.db.ct_pos_live; w.press(/^posRetryCatalog\(\)$/); await w.wait(20000);
+  ok('⛔ …and once the menu is in, it goes out by itself: once, with every price he has', none && sends(w) === 1 && asGood(w) && eq(noClock(w.mini.ct_pos_live.v), GOOD.sent), [none, sends(w), w.sent().items]);
+  ok('…and nothing says it is waiting any more', !w.text().includes('waiting for the menu') && !w.text().includes('as soon as the menu has loaded'), w.text().slice(-200));
+}
+{
+  const w = await opened({ menuSlow: 8000, look: 1000 }); w.run(`posSetPrice(posEnc('m:Dessert:SORBET'),'5.50')`); await w.wait(4000);
+  const said = w.text().includes(WAITS) && w.text().includes('Loading the item database'), none = !w.db.ct_pos_live; await w.wait(10000);
+  ok('…the same when the menu file is only slow', said && none && sends(w) === 1 && asGood(w), [said, none, sends(w)]);
+}
+{
+  const w = await opened({ menuFile: (n) => (n < 2 ? 500 : 200), look: 1000 }); w.press(/^posRetryCatalog\(\)$/); await w.wait(20000);
+  ok('…and when nothing was waiting, loading the menu sends nothing', w.open() && sends(w) === 0 && nothingOut(w), sends(w));
+}
+{
+  const w = await opened({ menuFile: () => 500, look: 1000 }); w.run(`posSetPrice(posEnc('m:Dessert:SORBET'),'5.50')`); w.section('reports'); const draws = w.draws; await w.wait(5000);
+  ok('…and the note doesn’t redraw another section under his hands', w.draws === draws, w.draws - draws);
 }
 // ── no redraw where it isn't needed ──
 {

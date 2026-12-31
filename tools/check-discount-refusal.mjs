@@ -82,6 +82,7 @@ function world({ remoteStore = {}, remoteAt = 0, loadedAt = 0, kvFails = false, 
      // 12/30/26: nothing is saved before his settings are in (check-pos-settings-loaded tests that); here they are.
      ${src.match(/^const posSettings=.*$/m)[0]} posSettings.ok=true; function posSettingsSay(){}
      ${liftPlain('posMaySave')}
+     ${liftPlain('posSaveMade')}
      ${lift('posCompareAndSetWrite')}
      ${lift('posAddDiscount')}
      ${liftPlain('posRemoveNewDiscount')}
