@@ -559,6 +559,18 @@ const kind = (w, key, k) => w.press(new RegExp(`posSetGroupKind\\('${encodeURICo
   const did = w.press(new RegExp(`^posAddOwnMod\\('${enc}'\\)$`)); await w.wait(3000); const g = w.sent().groups?.['new:4'] || {};
   ok('⛔ …the same when the key was used and its switches left behind before this fix: optional, "pick several"', did && g.multi === true && g.required === false, [did, g]);
 }
+// ── the page's count moves on with the answer to his save, not only with the next read (from Jarvis's review, 12/30/26) ──
+{
+  // He sets Pasta Shape to "pick several". While that save is on its way a round of reads leaves, and what it finds is someone else's copy from before his
+  // save was in. The last read of the round and the store's answer to him come right after each other, with nothing counted in between.
+  const w = await groups({ slow: 100 }), n = rounds(w); w.late = 1000;
+  const set = kind(w, '21', 'multi'); await w.wait(1300); w.db.ct_pos_group_kinds = { v: { ...STORE.ct_pos_group_kinds, 'new:9': 'one' }, at: 5 };
+  const from = w.reads.length; w.slow = 3000; w.section('items'); await w.wait(50); const last = w.reads.slice(from).at(-1)?.k; w.slow = 100; await w.wait(8000); const again = rounds(w) - n;
+  ok('(this case only means something for the setting a round reads LAST. If another one is now, use that one here)', last === 'ct_pos_group_kinds', last);
+  w.late = 0; w.run('posS.catFilter=POS_GROUPS_CAT;posRedraw()'); kind(w, 'new:3', 'multi'); await w.wait(4000);
+  ok('⛔ the last thing the page read before the store answered his save doesn’t count either: his change stays, and his next one doesn’t wipe it', set && w.db.ct_pos_group_kinds.v[21] === 'multi' && w.db.ct_pos_group_kinds.v['new:3'] === 'multi' && pub(w, 'Pasta Shape').multi === true, [set, w.db.ct_pos_group_kinds.v, pub(w, 'Pasta Shape')]);
+  ok('…it is read once more by itself', again === 2, again);
+}
 ok('nothing in the page threw while all this ran', !unhandled.length, unhandled.slice(0, 2));
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');

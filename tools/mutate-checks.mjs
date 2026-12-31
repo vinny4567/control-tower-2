@@ -1272,6 +1272,8 @@ const M=[
     tsub("posS.catLoading=false;posLiveIfWaiting();posRedraw();","posS.catLoading=false;posRedraw();"),true],
   ['LOAD 24 · ⛔ …it waits, and the page doesn\'t say so','check-pos-settings-loaded.mjs',
     tsub("return `${posLiveCardHTML()}<div style=\"${posCardCss}\">\n    <div style=\"font-weight:700\">Couldn't load","return `<div style=\"${posCardCss}\">\n    <div style=\"font-weight:700\">Couldn't load"),true],
+  ['LOAD 25 · ⛔ the answer to his save gets the same number as the read just before it: that read counts, and wipes his change','check-pos-settings-loaded.mjs',
+    tsub("o.done=++posSettings.step;","o.done=posSettings.step;"),true],
 
   // ── A $0 PRICE IS A REAL PRICE (check-pos-zero-price) ───────────────────────────────────
   ['ZERO 1 · ⛔ emptying the price box deletes the override again — the platter snaps back to $3.00','check-pos-zero-price.mjs',
