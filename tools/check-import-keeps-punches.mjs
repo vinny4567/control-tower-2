@@ -48,7 +48,7 @@ function world(store = {}, log = []) {
     ${grabLast('tipMoney')}${grabConst('TS_RULES')}${grabConst('POS_LONG_SAY')}${grabConst('POS_AUTO_SAY')}
     ${['kvFailed', 'kvGetOrLegacy', 'tipParseISO', 'tipCurrentPeriod', 'tipPeriodKey', 'tipHoursKey', 'tipLegacyKey', 'tipsInit', 'tipsReload', 'tipsSetStart', 'tipsSetEnd', 'tipsSaveBlocked', 'tipsSaveHoursSoon',
     'tipCanon', 'tipNormKey', 'tipEnsureRange', 'tipDays', 'tipISO', 'tipDayLabel', 'staffKeyOf', 'staffResolveForTips', 'staffDisplayName', 'tipsStaffByEmpId', 'tipsPosPersonName',
-    'tipsClockDec', 'tipsClock24', 'tipsBusserShifts', 'tipsParseMicros', 'tipPoolsTyped', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipPersonKey', 'tipHrsMs', 'tipHrs2', 'tipsRestHours', 'tipsPullTakes', 'tipsPullFromPos', 'tipsImportTimesheet',
+    'tipsClockDec', 'tipsClock24', 'tipsBusserShifts', 'tipsParseMicros', 'tipPoolsTyped', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipPersonKey', 'tipHrsMs', 'tipHrs2', 'tipsRestHours', 'tipsPullTakes', 'tipsPullFromPos', 'tipsRunnerSplit', 'tipRunnersShared', 'tipRunnerTyped', 'tipsRunnerSaid', 'tipCell', 'tipsImportTimesheet',
     'posLongHow', 'posLongShifts', 'posFlagged', 'posAutoRule', 'posAutoShifts', 'tipsAutoOuts', 'tipsAutoOutHTML',
     'tsDec', 'tsLen', 'tsFmt', 'tsCheckRow', 'tsCheckAll', 'tsChecksHTML', 'tsFetchWeddingRows', 'tsRestaurantRows', 'tipsScanTimesheets'].map(grab).join('')}
     ctx.pull=tipsPullFromPos;ctx.st=()=>tipsState;ctx.screen=()=>screen;ctx.reload=tipsReload;ctx.setStart=tipsSetStart;ctx.setEnd=tipsSetEnd;ctx.recheck=()=>tipsScanTimesheets(true);

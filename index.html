@@ -6770,7 +6770,18 @@ function tipPoolNow(label){const t=tipPoolsTyped();return label in t?t[label]:((
 // period but isn't in the roster list had no row at all, so their share was invisible —
 // Connor Parkhurst was owed the largest share of all and simply wasn't on the sheet.
 function tipBusserSplitPeople(){return Object.keys(tipsState.busserSplit||{}).filter(n=>(tipsState.busserSplit[n]||0)>0);}
-function tipHasTips(name){const t=tipRowTotals(name);return t.paid>0||t.upt>0||tipBusserSplit(name)>0;}
+// ── A NIGHT'S RUNNER POOL, SPLIT BY THE IMPORT (Vinny 1/1/27: "yes split the runner pool the same as the bussers") ──
+// The tip-out calculator shares the runner pool by the hours typed there. On a night when no runner has a share, the time sheet
+// import divides it by the runners' own hours after 3:30 (tipsRunnerSplit). DATE first, then name, saved beside the bussers'
+// split: {"12/31":{"Rue Testrunner":42.5}}. It is Unpaid pay, as theirs is, and it is never in the cells. Tapping a cell shows
+// it, and what he types there takes its place: the 0 left here says he did, and no later import touches that night.
+function tipRunnerDay(name,label){const d=(tipsState.runnerSplitByDay||{})[label];return (d&&d[name])||0;}
+function tipRunnerPeople(){const B=tipsState.runnerSplitByDay||{};
+  return [...new Set(Object.keys(B).flatMap(lb=>Object.keys(B[lb]||{}).filter(n=>B[lb][n]>0)))];}
+// What the pools pay one person in this period, and everyone they pay: the busser shares and the runner shares together.
+function tipPoolShare(name){return tipBusserSplit(name)+Object.keys(tipsState.runnerSplitByDay||{}).reduce((s,lb)=>s+tipRunnerDay(name,lb),0);}
+function tipPoolSharePeople(){return [...new Set(tipBusserSplitPeople().concat(tipRunnerPeople()))];}
+function tipHasTips(name){const t=tipRowTotals(name);return t.paid>0||t.upt>0||tipPoolShare(name)>0;}
 // Collapse name spelling/casing variants from the feeds to one canonical roster
 // name, so a pull never creates a duplicate person ("Priscilla Lagace" vs
 // "Priscilla La Gace", "Angelo notarangeli" vs "Angelo Notarangeli").
@@ -6803,7 +6814,7 @@ function tipCanon(name){const k=tipNormKey(name);if(!k)return String(name||'').t
 // aliases once, so MICROS spellings like "Priscill Lagace" keep landing on the right
 // person. Nothing writes it; tipRosterFixPriscilla (which used to) is retired.
 const TIPS_ROSTER_KEY='ct_tips_roster';
-let tipsState={start:null,end:null,cells:{},adds:{},busserPools:{},nights:null,expanded:{},hours:{},hoursOut:{},empIds:{},busserSplit:{},busserSplitByDay:{},pullSaid:{},pullWarn:{},view:'tips',loaded:false,loading:false};
+let tipsState={start:null,end:null,cells:{},adds:{},busserPools:{},nights:null,expanded:{},hours:{},hoursOut:{},empIds:{},busserSplit:{},busserSplitByDay:{},runnerSplitByDay:{},pullSaid:{},pullWarn:{},view:'tips',loaded:false,loading:false};
 let tipsGen=0;   // bumped on every (re)load; guards against two period-loads racing and crossing data
 // ⛔ NO ACTION IN TIPS OR STAFF MAY MOVE THE SCROLL — Vinny, 11/20/26: "make sure it doesnt
 // snap me back up after pressing something in the dropdown, that seems to be a reoccuring
@@ -6903,10 +6914,10 @@ function tipsClockDec(s){const m=/(\d+):(\d+)(am|pm)/.exec(s);if(!m)return null;
 // "5:00pm" as the 24h "17:00" the time-sheet checks and the scheduler both speak.
 function tipsClock24(s){const d=tipsClockDec(s);if(d==null)return '';const h=Math.floor(d)%24,m=Math.round((d-Math.floor(d))*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
 // Each busser shift's hours after 3:30, from its clock times. The import divides a night's pool by these, and it keeps the clock
-// times with the hours, so a pool changed later (tipPoolShares) is divided by the very same numbers.
-function tipsBusserShifts(punches){
+// times with the hours, so a pool changed later (tipPoolShares) is divided by the very same numbers. `job` = another job's.
+function tipsBusserShifts(punches,job){
   const out=[];
-  (punches||[]).forEach(p=>{if(!p||!/busser/i.test(p.job||''))return;
+  (punches||[]).forEach(p=>{if(!p||!(job||/busser/i).test(p.job||''))return;
     const i=tsDec(p.inTime);let o=tsDec(p.outTime);if(i==null||o==null)return;
     if(o<i)o+=24;const a=Math.max(0,o-Math.max(i,15.5));if(a>0)out.push({name:p.name,md:p.date,after330:Math.round(a*10000)/10000});});
   return out;
@@ -7020,6 +7031,63 @@ function tipsApplyPosSplit(posByDay,posNights){
   });
   tipsState.busserSplit=sp;tipsState.busserSplitByDay=bd;
 }
+// THE RUNNER POOL, on the nights nobody has a share of it. Which nights: saved for real (no draft, no practice), dated in this very
+// period, with a runner pool, and no runner amount anywhere: not in the saved night (tipRunnersShared), not typed on the sheet
+// (tipRunnerTyped), and no share he changed by hand. Those are divided by the bussers' own function. Every other night keeps what it
+// has. → {byDay, did:[{md,pool}], left:[{md,pool,has}]}: `left` are the pools it did not split, `has` who has money there already.
+// null = there are no clock times for this period in the file, so nothing is worked out and nothing is taken away.
+function tipsRunnerSplit(punches,log){
+  const days={},best={},was=tipsState.runnerSplitByDay||{},byDay={},pools={},left=[],r2=v=>Math.round((+v||0)*100)/100;
+  const on=new Set((punches||[]).map(p=>p&&p.date)),from=tipsState.start;
+  tipDays().forEach(d=>{days[tipISO(d)]=tipDayLabel(d);});if(!Object.values(days).some(md=>on.has(md)))return null;
+  // Fewer dates picked: the bussers' split covers every night on the time sheet all the same, so this one covers the sheet's fortnight.
+  for(let i=0;i<14;i++){const d=new Date(from.getFullYear(),from.getMonth(),from.getDate()+i);if(on.has(tipDayLabel(d)))days[tipISO(d)]=tipDayLabel(d);}
+  const lbs=Object.values(days);
+  (log||[]).forEach(e=>{if(!e||e.practice||e.draft)return;const p=String(e.date||'').split('/');
+    const md=days[p[2]+'-'+String(p[0]).padStart(2,'0')+'-'+String(p[1]).padStart(2,'0')];
+    if(md&&(!best[md]||String(e.savedAt||'')>String(best[md].savedAt||'')))best[md]=e;});
+  const shifts=tipsBusserShifts(punches,/runner/i).map(s=>Object.assign(s,{name:tipCanon(s.name)}));
+  lbs.forEach(md=>{
+    const e=best[md],old=was[md],pool=r2(e&&e.pools&&e.pools.runner),shared=tipRunnersShared(e),ran=shifts.filter(s=>s.md===md).map(s=>s.name);
+    const typed=tipRunnerTyped(md,e||{},ran),his=typed.length>0||Object.values(old||{}).some(v=>!v);
+    if(!e||shared||his){
+      if(old)byDay[md]=old;
+      const has=typed.concat(Object.keys(old||{}).filter(n=>old[n]>0).map(n=>({n,k:'u',v:old[n],add:old[n]})));
+      if(pool&&!shared&&Math.abs(has.reduce((a,x)=>a+x.add,0)-pool)>=0.05)left.push({md,pool,has});
+    }else if(pool){if(ran.length)pools[md]=pool;else left.push({md,pool});}
+  });
+  Object.keys(was).forEach(md=>{if(!lbs.includes(md))byDay[md]=was[md];});   // neither picked nor on the time sheet: not touched
+  const by=tipsComputeBusserSplit(shifts,[],null,null,pools).byDay;
+  Object.keys(by).forEach(md=>{byDay[md]={};Object.keys(by[md]).forEach(n=>{if(by[md][n])byDay[md][n]=by[md][n];});});   // a 0 would read as his
+  return {byDay,did:Object.keys(pools).map(md=>({md,pool:pools[md]})),left};
+}
+// The saved night settles the runners itself: somebody has an amount there, or it is a register night (the mini shared the pool
+// out, or found that nobody ran).
+function tipRunnersShared(e){return !!e&&(e.source==='pos'||(e.runners||[]).some(r=>r&&+r.tipReceived>0));}
+// What he typed for a night's runners, Paid or Unpaid: whatever is in their cells that the saved night did not put there (one who
+// also tended bar has a bar share). Runners are the people who ran by the time sheet, the ones the saved night lists, and the Food
+// Runner section. → [{n: whose, k: 'p' or 'u', v: what the cell says, add: how much of it is his}]. An Unpaid the calculator gave a
+// runner counts as well, though the saved night put it there: the night may have been saved again, without it, since that pull.
+// Until the log has been read for these dates (nights = null) nobody knows what it gave, and every amount counts.
+function tipRunnerTyped(md,e,ran){
+  const N=tipsState.nights,sv=(N&&(tipsState.savedNights||{})[md])||{},gave=tipRunnersShared((N||{})[md]),r2=v=>Math.round((+v||0)*100)/100,typed=[];
+  const ids=new Set(ran.concat((e.runners||[]).map(r=>tipCanon(r&&r.name))).filter(Boolean).map(tipPersonKey));
+  Object.keys(tipsState.cells||{}).forEach(n=>{const c=tipCell(n,md);
+    if(!c||tipNotAPerson(n)||!(ids.has(tipPersonKey(n))||tipEffSection(n)==='Food Runner'))return;
+    ['p','u'].forEach(k=>{const own=gave&&k==='u'?0:r2((sv[n]||{})[k]),v=r2(c[k]);if(v&&v!==own)typed.push({n,k,v,add:v-own});});});
+  return typed;
+}
+// The import's own words about it. A night it left alone names who has what there, so a server's own tips that he changed are not
+// taken for a runner's share (Jarvis 1/1). Two spaces round the dot: the box that stays puts each part on its own line.
+function tipsRunnerSaid(rn){
+  const who=has=>{const by={};has.forEach(x=>{const n=staffDisplayName(x.n).name;(by[n]=by[n]||[]).push(tipMoney(x.v)+(x.k==='p'?' Paid':' Unpaid'));});
+    return Object.keys(by).map(n=>n+' has '+by[n].join(' and ')).join(', ')||'nobody has any of it';};
+  const list=a=>a.map(x=>x.md+' '+tipMoney(x.pool)+(x.has?' ('+who(x.has)+')':'')).join(', ');
+  const none=rn?rn.left.filter(x=>!x.has):[],his=rn?rn.left.filter(x=>x.has):[];
+  return {warn:none.length+his.length>0,t:(rn&&rn.did.length?'  ·  runner pool split: '+list(rn.did):'')
+    +(none.length?'  ·  ⚠ runner pool not split, no runner hours after 3:30: '+list(none):'')
+    +(his.length?'  ·  ⚠ runner pool left as it is: '+list(his):'')};
+}
 function tipsMergeMicros(people,split,byDay,opt){
   opt=opt||{};
   if(!tipsState.hours)tipsState.hours={};if(!tipsState.empIds)tipsState.empIds={};
@@ -7086,6 +7154,7 @@ async function tipsImportTimesheet(input){
     // empty split through is how a good period gets wiped by a bad read.
     if(gen!==tipsGen){say('⚠ nothing filled in — the dates changed while the timesheet was being read. Import it again.','#fbbf24');return;}
     const n=tipsMergeMicros(people,split,byDay,nb?undefined:{keepSplit:true});
+    const rn=logErr?null:tipsRunnerSplit(punches,log),rs=tipsRunnerSaid(rn);if(rn)tipsState.runnerSplitByDay=rn.byDay;
     // The clock times go in WITH the hours, never before the two checks above (Jarvis 12/27). They used to be replaced as
     // soon as the PDF was read, so a wrong PDF emptied them, and dates changed in the meantime got the other fortnight's.
     // The hours stayed, the next save kept the loss, and the next visit read "Time sheets look clean".
@@ -7096,13 +7165,13 @@ async function tipsImportTimesheet(input){
     // Say why when there is no split — this failed silently for weeks behind a cheerful
     // "imported 58 employees" and the bussers simply read as zero.
     if(nb){
-      say('✓ imported '+n+' employees + busser split $'+stot.toFixed(2)+' across '+nb+' — saved','#34d399');
+      say('✓ imported '+n+' employees + busser split $'+stot.toFixed(2)+' across '+nb+' — saved'+rs.t,rs.warn?'#fbbf24':'#34d399');
     }else if(logErr){
       say('✓ imported '+n+' employees — but the busser split could NOT be worked out: '+logErr+' (check the Schedule key)','#f87171');
     }else if(!shifts.length){
-      say('✓ imported '+n+' employees — but no busser clock-in lines were found in this PDF, so there is no split','#fbbf24');
+      say('✓ imported '+n+' employees — but no busser clock-in lines were found in this PDF, so there is no split'+rs.t,'#fbbf24');
     }else{
-      say('✓ imported '+n+' employees — busser shifts found, but the tip-out log has no busser pool on those nights, so there is nothing to split','#fbbf24');
+      say('✓ imported '+n+' employees — busser shifts found, but the tip-out log has no busser pool on those nights, so there is nothing to split'+rs.t,'#fbbf24');
     }
   }catch(e){say('⚠ import failed: '+(e&&e.message||e),'#f87171');}
 }
@@ -7355,7 +7424,7 @@ function tipsPaychexCsv(){
   const COMPANY='11048355';
   const isPool=(n)=>/\bpool\b/i.test(n)||/\b(private|day)\s*party\b/i.test(n);
   const set={};Object.keys(tipsState.hours||{}).forEach(n=>{if(!isPool(n))set[n]=1;});Object.keys(tipsState.cells||{}).forEach(n=>{if(isPool(n))return;const t=tipRowTotals(n);if(t.paid>0||t.upt>0)set[n]=1;});
-  tipBusserSplitPeople().forEach(n=>{if(!isPool(n))set[n]=1;});   // a pool share is pay: it puts you on the export on its own
+  tipPoolSharePeople().forEach(n=>{if(!isPool(n))set[n]=1;});   // a pool share is pay: it puts you on the export on its own
   const ids={};Object.keys(set).forEach(n=>ids[n]=tipPaychexId(n));
   // ONE PERSON, ONE SET OF LINES (Jarvis/Vinny 11/20/26): every stored spelling of the same
   // Staff person is summed under ONE Worker ID — Staff's, the only source there is.
@@ -7374,7 +7443,7 @@ function tipsPaychexCsv(){
     people.push(name);
     let tips=0,unpaid=0;const byRate={};let trainH=0,trainR=0;
     g.members.forEach(m=>{
-      const tt=tipRowTotals(m);tips+=tt.paid;unpaid+=tt.upt+((tipsState.busserSplit||{})[m]||0);
+      const tt=tipRowTotals(m);tips+=tt.paid;unpaid+=tt.upt+tipPoolShare(m);
       const h=tipHours(m);
       Object.keys(h).forEach(sec=>{const p=h[sec],r=Math.round((+p.r||0)*100)/100,reg=tipHrsMs(p.h),ot=tipHrsMs(p.o);if(!(reg||ot))return;
         if(/training/i.test(sec)){trainH+=reg+ot;trainR=r;return;}
@@ -7470,7 +7539,7 @@ function tipsSaveHoursSoon(){
   clearTimeout(tipsHoursSaveTimer);
   tipsHoursSaveTimer=setTimeout(()=>{
     if(gen!==tipsGen)return;   // the period moved under us — this save is no longer about anything on screen
-    try{kvPush(key,{hours:tipsState.hours,empIds:tipsState.empIds,busserSplit:tipsState.busserSplit,busserSplitByDay:tipsState.busserSplitByDay,punches:tipsState.punches||[],hoursOut:tipsState.hoursOut||{},pullWarn:tipsState.pullWarn||{}},Date.now());tipsSetStatus('Saved ✓','var(--text-dim)');}
+    try{kvPush(key,{hours:tipsState.hours,empIds:tipsState.empIds,busserSplit:tipsState.busserSplit,busserSplitByDay:tipsState.busserSplitByDay,runnerSplitByDay:tipsState.runnerSplitByDay||{},punches:tipsState.punches||[],hoursOut:tipsState.hoursOut||{},pullWarn:tipsState.pullWarn||{}},Date.now());tipsSetStatus('Saved ✓','var(--text-dim)');}
     catch(e){tipsSetStatus('⚠ not saved','#f87171');}
   },600);
   tipsSetStatus('Saving…','var(--text-dim)');
@@ -7554,6 +7623,7 @@ function tipHoursDelPerson(name,confirmed){
   if(tipsState.cells)delete tipsState.cells[name];
   if(tipsState.busserSplit)delete tipsState.busserSplit[name];
   if(tipsState.busserSplitByDay)Object.keys(tipsState.busserSplitByDay).forEach(d=>{const o=tipsState.busserSplitByDay[d];if(o)delete o[name];});
+  Object.values(tipsState.runnerSplitByDay||{}).forEach(o=>{if(o&&o[name])delete o[name];});   // a 0 stays: it says he changed that night by hand
   if(tipsState.adds)Object.keys(tipsState.adds).forEach(sec=>{tipsState.adds[sec]=(tipsState.adds[sec]||[]).filter(n=>tipNormKey(n)!==nk);});
   if(confirmed)return;   // the group delete saves and redraws once, after every spelling
   tipsSaveSoon();tipsSaveHoursSoon();tipsRerender();
@@ -7820,7 +7890,7 @@ function tipStaffLive(name){
   if(!p)return true;
   return staffEmployed(p);
 }
-function tipPersonHasTipsThisPeriod(name){const t=tipRowTotals(name);return t.paid>0||t.upt>0||tipBusserSplit(name)>0;}
+function tipPersonHasTipsThisPeriod(name){const t=tipRowTotals(name);return t.paid>0||t.upt>0||tipPoolShare(name)>0;}
 function tipSectionPeople(sec){
   const all=[],seen={},add=n=>{if(n&&!seen[n]){seen[n]=1;all.push(n);}};
   // Every LIVE staff person, unconditionally — so someone with no tips yet still shows
@@ -7835,6 +7905,7 @@ function tipSectionPeople(sec){
   // all) — money must never go invisible just because it happens to be hours, not tips.
   Object.keys(tipsState.hours||{}).forEach(n=>{if(!tipNotAPerson(n)&&tipPersonHasHoursThisPeriod(n))add(n);});
   if(sec==='Busser')tipBusserSplitPeople().forEach(add);   // paid by the pool ⇒ has a row regardless
+  tipRunnerPeople().forEach(add);   // so does a runner the import paid, in their own section: where their hours are
   return all.filter(n=>{
     // ⚠️ A busser-pool share ALWAYS shows in Busser for the period it was paid in, even
     // when department now puts this person somewhere else (a busser later promoted to
@@ -7872,14 +7943,14 @@ function tipRegisterGroups(groups){if(!tipsState.rowGroups)tipsState.rowGroups={
 function tipGroupDayCell(g,lb){
   const out={};
   g.members.forEach(m=>{const c=tipCell(m,lb)||{};['p','u','w'].forEach(k=>{if(c[k])out[k]=Math.round(((out[k]||0)+c[k])*100)/100;});
-    const sp=tipBusserDay(m,lb);if(sp)out.u=Math.round(((out.u||0)+sp)*100)/100;});
+    const sp=tipBusserDay(m,lb)+tipRunnerDay(m,lb);if(sp)out.u=Math.round(((out.u||0)+sp)*100)/100;});
   return Object.keys(out).length?out:null;
 }
-function tipGroupTotals(g){let paid=0,upt=0;g.members.forEach(m=>{const t=tipRowTotals(m);paid+=t.paid;upt+=t.upt+tipBusserSplit(m);});return {paid:Math.round(paid*100)/100,upt:Math.round(upt*100)/100};}
+function tipGroupTotals(g){let paid=0,upt=0;g.members.forEach(m=>{const t=tipRowTotals(m);paid+=t.paid;upt+=t.upt+tipPoolShare(m);});return {paid:Math.round(paid*100)/100,upt:Math.round(upt*100)/100};}
 // The stored spelling a click on a day cell edits: the ONE spelling holding a value that day,
 // else the row's own spelling. (Two spellings both holding money on one day: the row's own
 // spelling is edited and the editor says what else is there — never silently summed into it.)
-function tipEditTarget(g,lb){const holders=g.members.filter(m=>{const c=tipCell(m,lb);return c&&(c.p||c.u||c.w);});return holders.length===1?holders[0]:g.primary;}
+function tipEditTarget(g,lb){const holders=g.members.filter(m=>{const c=tipCell(m,lb);return (c&&(c.p||c.u||c.w))||tipRunnerDay(m,lb)>0;});return holders.length===1?holders[0]:g.primary;}
 function tipCellEditGroup(primary,lb){tipCellEdit(tipEditTarget(tipGroupFor(primary),lb),lb);}
 // The row's dropdown SETS THE STAFF DEPARTMENT (Vinny, 11/20/26: "can i move people to their
 // department right from here?"). One write, through the same door as every Staff edit, for the
@@ -7935,7 +8006,7 @@ async function tipsInit(){
   tipsState.busserPools=(remote&&remote.v&&remote.v.busserPools)?remote.v.busserPools:{};   // the busser pools he typed
   tipsState.hours=(rh&&rh.v&&rh.v.hours)?rh.v.hours:{};   // emp-IDs never change → remembered globally across periods
 tipsState.empIds=(rh&&rh.v&&rh.v.empIds)?rh.v.empIds:{};   // carried through the period's hours save untouched — NEVER read as an ID (Staff is the only source)
-tipsState.busserSplit=(rh&&rh.v&&rh.v.busserSplit)?rh.v.busserSplit:{};tipsState.busserSplitByDay=(rh&&rh.v&&rh.v.busserSplitByDay)?rh.v.busserSplitByDay:{};tipsState.punches=(rh&&rh.v&&rh.v.punches)?rh.v.punches:[];tipsState.hoursOut=(rh&&rh.v&&rh.v.hoursOut)?rh.v.hoursOut:{};   // per-person + per-night busser pool split, and who he took out by hand
+tipsState.busserSplit=(rh&&rh.v&&rh.v.busserSplit)?rh.v.busserSplit:{};tipsState.busserSplitByDay=(rh&&rh.v&&rh.v.busserSplitByDay)?rh.v.busserSplitByDay:{};tipsState.runnerSplitByDay=(rh&&rh.v&&rh.v.runnerSplitByDay)?rh.v.runnerSplitByDay:{};tipsState.punches=(rh&&rh.v&&rh.v.punches)?rh.v.punches:[];tipsState.hoursOut=(rh&&rh.v&&rh.v.hoursOut)?rh.v.hoursOut:{};   // per-person + per-night busser pool split, and who he took out by hand
 tipsState.pullWarn=(rh&&rh.v&&rh.v.pullWarn)?rh.v.pullWarn:{};   // what the last register pull warned about (tipsPullWarnHTML)
   let _mig=tipMigrateCells();if(tipCleanAdds())_mig=true;if(_mig)tipsSaveSoon();   // upgrade legacy {v,upt,wed} cells + heal stale adds
   tipsState.loaded=true;tipsState.loading=false;
@@ -7968,7 +8039,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tipsActiv
 function tipsReload(){tipsGen++;tipsState.loaded=false;tipsState.loading=false;tipsState.cells={};tipsState.adds={};tipsState.busserPools={};tipsState.nights=null;
   // The busser split belongs to a period as much as the cells do. Leaving it behind meant
   // last fortnight's shares sat on the new one until the load finished overwriting them.
-  tipsState.hours={};tipsState.busserSplit={};tipsState.busserSplitByDay={};tipsState.punches=[];tipsState.checks=null;tipsState.hoursOut={};tipsState.pullWarn={};
+  tipsState.hours={};tipsState.busserSplit={};tipsState.busserSplitByDay={};tipsState.runnerSplitByDay={};tipsState.punches=[];tipsState.checks=null;tipsState.hoursOut={};tipsState.pullWarn={};
   tipsRedraw();tipsInit();}
 // FREE DATES — Vinny 12/01: "for the tips date picker, let me freely select dates instead of it
 // jumping to a 2 week period". A picked From or To is kept exactly; the other end is left alone.
@@ -8001,23 +8072,26 @@ function tipCellEdit(name,day){
   const g=tipGroupFor(name);
   const cellEl=document.getElementById('tc-'+tipId(g.primary)+'-'+day.replace('/','_'));
   if(cellEl){cellEl.style.boxShadow='inset 0 0 0 2px var(--accent2)';cellEl.style.background='rgba(34,211,238,0.14)';tipEdit.cellEl=cellEl;}
-  const c=tipCell(name,day)||{};
+  const c=tipCell(name,day)||{},rs=tipRunnerDay(name,day);   // rs = a runner share the import worked out: the cell shows it, so the box does too
   const fld=(lab,comp,color,val)=>`<label style="display:flex;align-items:center;gap:8px;font-size:12px;color:${color};font-weight:800"><span style="width:56px">${lab}</span><input inputmode="decimal" value="${val!=null?val:''}" oninput="tipEditSet('${comp}',this.value)" onkeydown="if(event.key==='Enter')tipHidePopup()" style="width:82px;background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:13px;font-family:inherit;text-align:right;outline:none"></label>`;
   const p=tipCellEditorEl();
   // A merged row: say which stored spelling this edits, and what ELSE is on that day under
   // another spelling — it's in the cell's total but is not changed from here.
-  const others=g.members.filter(m=>m!==name).map(m=>{const oc=tipCell(m,day);const v=oc?Math.round(((oc.p||0)+(oc.u||0)+(oc.w||0))*100)/100:0;return v?`+ ${tipMoney(v)} stored as “${esc(m)}” (not edited here)`:'';}).filter(Boolean);
+  const others=g.members.filter(m=>m!==name).map(m=>{const oc=tipCell(m,day)||{};const v=Math.round(((oc.p||0)+(oc.u||0)+(oc.w||0)+tipRunnerDay(m,day))*100)/100;return v?`+ ${tipMoney(v)} stored as “${esc(m)}” (not edited here)`:'';}).filter(Boolean);
   const note=(g.members.length>1?`<div style="font-size:10.5px;color:var(--text-muted);margin-top:-2px">editing “${esc(name)}”${others.length?'<br>'+others.join('<br>'):''}</div>`:'');
-  p.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1px"><b style="font-size:12px">${esc(g.members.length>1?staffDisplayName(name).name:name)} · ${day}</b><button onmousedown="event.preventDefault()" onclick="tipHidePopup()" style="background:none;border:none;color:var(--text-dim);font-size:17px;cursor:pointer;line-height:1;padding:0 2px">×</button></div>`+note+fld('Paid','p','#34d399',c.p)+fld('Unpaid','u','#fbbf24',c.u)+fld('Wedding','w','#c4b5fd',c.w);
+  p.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1px"><b style="font-size:12px">${esc(g.members.length>1?staffDisplayName(name).name:name)} · ${day}</b><button onmousedown="event.preventDefault()" onclick="tipHidePopup()" style="background:none;border:none;color:var(--text-dim);font-size:17px;cursor:pointer;line-height:1;padding:0 2px">×</button></div>`+note+fld('Paid','p','#34d399',c.p)+fld('Unpaid','u','#fbbf24',rs?Math.round(((c.u||0)+rs)*100)/100:c.u)+fld('Wedding','w','#c4b5fd',c.w)
+    +(rs?`<div data-runner-share style="font-size:10.5px;line-height:1.4;color:var(--text-muted);width:172px">${tipMoney(rs)} came from the runner pool, split by hours after 3:30. What you type replaces it.</div>`:'');
   p.style.display='flex';
   const ev=window.event,el=ev&&ev.currentTarget,r=el?el.getBoundingClientRect():{left:100,bottom:100,width:0},w=190;
   p.style.left=Math.max(6,Math.min(r.left+r.width/2-w/2,window.innerWidth-w-6))+'px';
-  p.style.top=Math.min(r.bottom+4,window.innerHeight-160)+'px';
+  p.style.top=Math.min(r.bottom+4,window.innerHeight-Math.max(160,(p.offsetHeight||0)+8))+'px';   // 160 = the usual box; one with a note is taller
   setTimeout(()=>{const i=p.querySelector('input');if(i){i.focus();i.select();}},0);
 }
 function tipEditSet(comp,val){
   const name=tipEdit.name,day=tipEdit.day;if(!name)return;
   const num=parseFloat(String(val).replace(/[^\d.]/g,''));
+  // The box showed the import's runner share with the rest of the Unpaid, so what he types is all of it: the share is his from here.
+  if(comp==='u'&&tipRunnerDay(name,day)){tipsState.runnerSplitByDay[day][name]=0;tipsSaveHoursSoon();}
   tipSetComp(name,day,comp,isNaN(num)?0:num);
   tipRefreshCell(name,day);tipRefreshRow(name);tipsSaveSoon();
 }
@@ -8105,7 +8179,7 @@ function tipsGrandTotals(){
   let gp=0,gu=0;const seen={};
   TIP_SECTIONS.forEach(sec=>tipSectionPeople(sec).forEach(n=>{
     if(seen[n])return;seen[n]=1;
-    const t=tipRowTotals(n);gp+=t.paid;gu+=t.upt+tipBusserSplit(n);
+    const t=tipRowTotals(n);gp+=t.paid;gu+=t.upt+tipPoolShare(n);
   }));
   // With no per-person split, the lumped pool row IS how the pool is shown, and it counts.
   const days=tipDays();
@@ -8262,6 +8336,9 @@ async function tipsPull(auto){
   // sweep, a server stayed at the draft's $120 of a $165 night. A night fills the sheet once it is SAVED, by hand or by
   // the tip-out page's own save after 4 AM. Until then check-before-payroll names it, and so does the export's line.
   log.forEach(e=>{if(!e||!e.date||e.practice||e.draft)return;const p=e.date.split('/');if(p.length!==3)return;const lb=parseInt(p[0])+'/'+parseInt(p[1]);if(!inPeriod[lb])return;const cur=byDate[lb];if(!cur||String(e.savedAt||'')>String(cur.savedAt||''))byDate[lb]=e;});
+  // A night the import split between its runners (tipsRunnerSplit) has since been saved with their amounts: those fill the cells
+  // below, so the import's go, from the store too.
+  const R=tipsState.runnerSplitByDay||{},settled=Object.keys(R).filter(lb=>tipRunnersShared(byDate[lb]));settled.forEach(lb=>{delete R[lb];});
   // G2 (Jarvis 12/24, DISPLAY ONLY): `saved` notes, for each night in byDate (saved nights only), what that
   // saved night puts in each Paid/Unpaid cell of a BLANK sheet: the first amount putC is handed for it, which is the one
   // the fill writes into an empty cell. tipsCheckBanner compares the cells with it, to find a night frozen from a draft
@@ -8308,7 +8385,8 @@ async function tipsPull(auto){
   // The saved nights themselves, for what each one's pools say: the runner pool row, and the number a typed busser pool
   // replaced. In memory only; null until the log has been read.
   const poolsOf=(N)=>JSON.stringify(Object.keys(N||{}).sort().map(lb=>[lb,N[lb].pools||{}])),poolsWas=poolsOf(tipsState.nights);tipsState.nights=byDate;
-  if((filled||errWas||JSON.stringify(ck)!==ckWas||poolsOf(byDate)!==poolsWas)&&tipsActive())tipsRedraw();   // the check-before-payroll banner can change with nothing filled (errWas: its red line goes)
+  if(settled.length)tipsSaveHoursSoon();
+  if((filled||errWas||settled.length||JSON.stringify(ck)!==ckWas||poolsOf(byDate)!==poolsWas)&&tipsActive())tipsRedraw();   // the check-before-payroll banner can change with nothing filled (errWas: its red line goes)
   else if(JSON.stringify(saved)!==svWas&&tipsActive())tipsRedraw();   // G2 (display only): so can the saved nights it compares with
   if(filled&&!auto)tipsSaveSoon();   // UNDO auto-save: an auto pull (on load) only DISPLAYS the calculator's numbers now — it no longer freezes them into saved data (that's what stuck the early/partial busser pool). Only a manual pull or a hand edit saves.
   const nt=notes.length?(' · ⚠ '+notes.join(' · ')):'';
@@ -8631,7 +8709,7 @@ function hoursHTML(){
   const secOrd=(all)=>Object.keys(all).filter(k=>!(all[k]&&all[k].x)).sort((a,b)=>{const sa=hoursSrc(all[a])==='rest'?0:1,sb=hoursSrc(all[b])==='rest'?0:1;return sa-sb||a.localeCompare(b);});
   const isPoolRow=(n)=>/\bpool\b/i.test(n)||/\b(private|day)\s*party\b/i.test(n);   // "Busser Pool" / "Private Party" are tracking rows, not people
   const set={};Object.keys(tipsState.hours||{}).forEach(n=>{if(isPoolRow(n))return;const H=tipsState.hours[n]||{};if(!Object.keys(H).some(k=>!(H[k]&&H[k].x)))return;/* every row tombstoned = he took them all out; don't show an empty name */set[n]=1;});Object.keys(tipsState.cells||{}).forEach(n=>{if(isPoolRow(n))return;const t=tipRowTotals(n);if(t.paid>0||t.upt>0)set[n]=1;});
-  tipBusserSplitPeople().forEach(n=>{if(!isPoolRow(n))set[n]=1;});   // same as the CSV — a pool share earns a row
+  tipPoolSharePeople().forEach(n=>{if(!isPoolRow(n))set[n]=1;});   // same as the CSV — a pool share earns a row
   const filt=tipsState.hoursFilter||'all';   // 'all' | 'rest' | 'wed'
   let names=Object.keys(set).sort((a,b)=>{const ra=tipRestSide(a)?0:1,rb=tipRestSide(b)?0:1;return ra-rb||lastOf(a).localeCompare(lastOf(b))||a.localeCompare(b);});   // restaurant first, wedding-only at the bottom
   if(filt==='rest')names=names.filter(tipRestSide);else if(filt==='wed')names=names.filter(n=>!tipRestSide(n));

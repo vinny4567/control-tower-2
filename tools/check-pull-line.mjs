@@ -70,10 +70,10 @@ function world({ labor = REAL, log = [], store = {} } = {}) {
     ${grabLast('tipMoney')}${line('TIP_HAND_SEC')}${grabConst('TS_RULES')}${grabConst('POS_LONG_SAY')}${grabConst('POS_AUTO_SAY')}
     ${all(['docTime', 'kvFailed', 'kvGetOrLegacy', 'tipParseISO', 'tipCurrentPeriod', 'tipPeriodKey', 'tipHoursKey', 'tipLegacyKey', 'tipsInit', 'tipsReload', 'tipsSetStart', 'tipsSetEnd', 'tipsSaveBlocked',
     'tipsRedraw', 'tipsKeptErrs', 'tipsStatusSpan', 'tipsSaveHoursSoon', 'tipCanon', 'tipNormKey', 'tipEnsureRange', 'tipDays', 'tipISO', 'tipDayLabel', 'staffKeyOf', 'staffResolveForTips', 'staffDisplayName',
-    'tipsStaffByEmpId', 'tipsPosPersonName', 'tipPoolsTyped', 'tipPoolSaved', 'tipPoolNow', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsRestHours', 'tipsPullTakes', 'tipsPullFromPos', 'tipsImportTimesheet', 'tipsPosBtnHTML',
+    'tipsStaffByEmpId', 'tipsPosPersonName', 'tipPoolsTyped', 'tipPoolSaved', 'tipPoolNow', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsRestHours', 'tipsPullTakes', 'tipsPullFromPos', 'tipsBusserShifts', 'tipsRunnerSplit', 'tipRunnersShared', 'tipRunnerTyped', 'tipsRunnerSaid', 'tipsImportTimesheet', 'tipsPosBtnHTML',
     'posLongHow', 'posLongShifts', 'posLongMark', 'posFlagged', 'posAutoRule', 'posAutoShifts', 'tipsAutoOuts', 'tipsAutoOutHTML', 'tipsAutoMark',
     'tsDec', 'tsLen', 'tsFmt', 'tsCheckRow', 'tsCheckAll', 'tsChecksHTML', 'tsFetchWeddingRows', 'tsRestaurantRows', 'tipsScanTimesheets',
-    'tipBusserSplit', 'tipBusserSplitPeople', 'tipRowTotals', 'tipId', 'tipPaychexId', 'tipIdBadgeHTML', 'tipHours', 'tipPersonKey', 'tipGroupNames', 'tipRegisterGroups', 'tipGroupTotals',
+    'tipBusserSplit', 'tipBusserSplitPeople', 'tipRunnerDay', 'tipRunnerPeople', 'tipPoolShare', 'tipPoolSharePeople', 'tipRowTotals', 'tipId', 'tipPaychexId', 'tipIdBadgeHTML', 'tipHours', 'tipPersonKey', 'tipGroupNames', 'tipRegisterGroups', 'tipGroupTotals',
     'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHoursPosPay', 'tipHrsMs', 'tipHrs2', 'tipHrsShown', 'tipHoursGroupTot', 'hoursHTML',
     'tipsImportBtnHTML', 'tipsHTML', 'tipsCheckBanner', 'staffEmployed', 'staffFlagIgnored', 'tipNotAPerson', 'tipPersonHasHoursThisPeriod', 'tipBaseSection', 'tipEffSection', 'tipBusserDay', 'tipBusserPoolDay', 'tipStaffLive',
     'tipPersonHasTipsThisPeriod', 'tipSectionPeople', 'tipHasTips', 'tipsGrandTotals', 'tipCell', 'tipCellComps', 'tipNum', 'tipCompsHTML', 'tipGroupFor', 'tipGroupDayCell'].concat(NEW.filter(has)))}
@@ -251,7 +251,8 @@ console.log('\nG. no hours, tips or split change');
   const counted = Object.fromEntries(REAL.people.map((p) => [p.name, p.jobs.reduce((s, j) => s + j.regular_ms, 0)]));
   ok('⛔ the hours saved are the mini\'s counted time, with or without the warnings', Object.keys(counted).length === 7 && Object.keys(counted).every((n) => Object.values(a.hours[n]).reduce((s, j) => s + Math.round(j.h * 3600000), 0) === counted[n]) && same(a.hours, b.hours) && same(a.hours, c.hours));
   ok('⛔ the split is the mini\'s for its night and as it was for the others; a log that can\'t be read changes none of it', same(a.busserSplit, { 'Bo Busser': 42.5 }) && same(a.busserSplitByDay, { '12/9': { 'Bo Busser': 30 }, '12/15': { 'Bo Busser': 12.5 } }) && same(b.busserSplit, a.busserSplit) && same(c.busserSplit, { 'Bo Busser': 30 }) && same(c.busserSplitByDay, { '12/9': { 'Bo Busser': 30 } }), [a.busserSplit, c.busserSplit]);
-  ok('⛔ the saved record is the one it always was, plus pullWarn', same(Object.keys(a).sort(), ['busserSplit', 'busserSplitByDay', 'empIds', 'hours', 'hoursOut', 'pullWarn', 'punches']) && same({ ...b, pullWarn: 0 }, { ...a, pullWarn: 0 }), Object.keys(a));
+  // plus, since 1/1, the runner pools an import split: a register pull carries them along (check-tips-pools.mjs)
+  ok('⛔ the saved record is the one it always was, plus pullWarn and runnerSplitByDay', same(a.runnerSplitByDay, {}) && same(Object.keys(a).sort(), ['busserSplit', 'busserSplitByDay', 'empIds', 'hours', 'hoursOut', 'pullWarn', 'punches', 'runnerSplitByDay']) && same({ ...b, pullWarn: 0 }, { ...a, pullWarn: 0 }), Object.keys(a));
 }
 
 // ── H. the timesheet import's own line ───────────────────────────────────────────────────────────────────────────────

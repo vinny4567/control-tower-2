@@ -42,7 +42,7 @@ function world({ people = {}, aliases = {}, empIds = {}, cells = {}, hours = {},
     let tipsState={empIds:${JSON.stringify(empIds)},cells:${JSON.stringify(cells)},hours:${JSON.stringify(hours)},busserSplit:${JSON.stringify(busserSplit)},start:new Date(2026,10,16),end:new Date(2026,10,29)};
     ${grab('esc')}
     ${grab('staffKeyOf')}${grab('staffResolveForTips')}${grab('staffDisplayName')}
-    ${grab('tipRowTotals')}${grab('tipBusserSplitPeople')}${grab('tipHours')}${grab('csvEsc')}
+    ${grab('tipRowTotals')}${grab('tipBusserSplit')}${grab('tipBusserSplitPeople')}${grab('tipRunnerDay')}${grab('tipRunnerPeople')}${grab('tipPoolShare')}${grab('tipPoolSharePeople')}${grab('tipHours')}${grab('csvEsc')}
     ${grab('tipPaychexId')}${grab('tipIdBadgeHTML')}
     ${grab('tipPersonKey')}${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}
     ${grab('tipHrsMs')}${grab('tipHrs2')}${grab('tipsPaychexCsv')}${grab('tipISO')}

@@ -85,7 +85,7 @@ function world({ people = {}, cells = {}, busserSplitByDay = {}, busserSplit = {
     ${grab('tipEffSection')}
     ${grab('tipBusserSplit')}
     ${grab('tipBusserDay')}
-    ${grab('tipBusserSplitPeople')}
+    ${grab('tipBusserSplitPeople')}${grab('tipRunnerDay')}${grab('tipRunnerPeople')}${grab('tipPoolShare')}${grab('tipPoolSharePeople')}
     ${grab('tipBusserPoolDay')}
     ${grab('tipRowTotals')}
     ${grab('tipStaffLive')}

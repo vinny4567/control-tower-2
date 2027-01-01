@@ -242,7 +242,7 @@ function world(checkNights) {
     ${grab('tipPersonHasHoursThisPeriod')}
     let _ign={}; Object.defineProperty(tipsState,'ignoreSet',{value:_ign,writable:true});
     ${grab('staffFlagIgnored')}${grab('tipNotAPerson')}${grab('tipBaseSection')}${grab('tipEffSection')}${grab('tipBusserSplit')}
-    ${grab('tipBusserDay')}${grab('tipBusserSplitPeople')}${grab('tipBusserPoolDay')}${grab('tipRowTotals')}${grab('tipStaffLive')}
+    ${grab('tipBusserDay')}${grab('tipBusserSplitPeople')}${grab('tipRunnerDay')}${grab('tipRunnerPeople')}${grab('tipPoolShare')}${grab('tipPoolSharePeople')}${grab('tipBusserPoolDay')}${grab('tipRowTotals')}${grab('tipStaffLive')}
     ${grab('tipPersonHasTipsThisPeriod')}${grab('tipSectionPeople')}${grab('tipHasTips')}${grab('tipsGrandTotals')}${grab('tipEnsureRange')}
     ${grab('tipDays')}${grab('tipDayLabel')}${grab('tipISO')}${grab('tipId')}${grab('tipCell')}${grab('tipCellComps')}${grab('tipNum')}
     ${grab('tipCompsHTML')}${grab('tipMoney')}${grab('staffDisplayName')}${grab('tipPaychexId')}${grab('tipIdBadgeHTML')}${grab('tipPersonKey')}

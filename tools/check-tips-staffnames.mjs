@@ -122,8 +122,10 @@ ok('the "taken out" chip also resolves to a display name, while the undo button 
 const csvFn = grab('tipsPaychexCsv');
 ok('⛔ the Paychex CSV Worker ID lookup still keys off the RAW name', /ids\[n\]=tipPaychexId\(n\)/.test(csvFn) && /g\.members\.map\(m=>ids\[m\]\)/.test(csvFn) && /const wid=r\.id/.test(csvFn));
 ok('⛔ every other lookup inside the CSV builder (tipRowTotals/tipHours/busserSplit) still uses the RAW name',
-   // per stored spelling (m) of the person now — still raw keys, summed under one Worker ID
-   /tipRowTotals\(m\)/.test(csvFn) && /tipHours\(m\)/.test(csvFn) && /\(tipsState\.busserSplit\|\|\{\}\)\[m\]/.test(csvFn));
+   // per stored spelling (m) of the person now — still raw keys, summed under one Worker ID. The pool shares (the bussers' and,
+   // since 1/1, the runners') come from tipPoolShare, which looks a name up as it is given.
+   /tipRowTotals\(m\)/.test(csvFn) && /tipHours\(m\)/.test(csvFn) && /tipPoolShare\(m\)/.test(csvFn)
+   && /tipBusserSplit\(name\)/.test(grab('tipPoolShare')) && /tipRunnerDay\(name,lb\)/.test(grab('tipPoolShare')));
 ok('…and ONLY the printed Name column uses the resolved display name', /csvEsc\(dispName\)/.test(csvFn) && !/csvEsc\(name\)/.test(csvFn));
 
 const tsRowFn = grab('tsCheckRow');

@@ -46,7 +46,7 @@ function world({ labor = MINI, hours = {}, cells = {}, staff = STAFF, aliases = 
     ${grabLast('tipMoney')}${grabConst('POS_LONG_SAY')}${grabConst('POS_AUTO_SAY')}
     ${['staffKeyOf', 'staffResolveForTips', 'staffDisplayName', 'tipsStaffByEmpId', 'tipsPosPersonName', 'tipCanon', 'tipNormKey', 'tipEnsureRange', 'tipDays', 'tipISO', 'tipDayLabel', 'tipHoursKey', 'tipsSaveHoursSoon',
     'posLongHow', 'posLongShifts', 'posFlagged', 'posAutoRule', 'posAutoShifts', 'tipsAutoOuts', 'tipPoolsTyped', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsRestHours', 'tipsPullTakes', 'tipsPullFromPos',
-    'tipBusserSplit', 'tipBusserSplitPeople', 'tipRowTotals', 'tipId', 'tipPaychexId', 'tipIdBadgeHTML', 'tipHours', 'tipPersonKey', 'tipGroupNames', 'tipGroupFor', 'tipRegisterGroups', 'tipGroupTotals',
+    'tipBusserSplit', 'tipBusserSplitPeople', 'tipRunnerDay', 'tipRunnerPeople', 'tipPoolShare', 'tipPoolSharePeople', 'tipRowTotals', 'tipId', 'tipPaychexId', 'tipIdBadgeHTML', 'tipHours', 'tipPersonKey', 'tipGroupNames', 'tipGroupFor', 'tipRegisterGroups', 'tipGroupTotals',
     'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHrsMs', 'tipHrs2', 'tipHrsShown', 'tipHoursPosPay', 'tipHoursPersonTot', 'tipHoursGroupTot', 'tipHoursGrandAll', 'tipHoursSetPos', 'tipHoursInput',
     'hoursHTML', 'csvEsc', 'tipsPaychexCsv'].filter((n) => !/^tip(Hrs|HoursPersonTot)/.test(n) || has(n)).map(grab).join('')}
     ctx.press=async()=>{await tipsPullFromPos();for(const f of ctx.timers.splice(0))if(f)f();};ctx.type=tipHoursInput;ctx.draw=tipsRedraw;ctx.st=()=>tipsState;ctx.csv=()=>tipsPaychexCsv().csv;ctx.run=(js,el)=>eval('(function(){'+js+'})').call(el);

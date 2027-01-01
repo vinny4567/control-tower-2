@@ -37,7 +37,7 @@ const grab = (name) => {
 };
 const grabLast = (name) => { const i = src.lastIndexOf('function ' + name + '('); let d = 0, j = src.indexOf('{', i); for (let k = j; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (!d) { j = k; break; } } } return src.slice(i, j + 1); };
 
-function world({ people = {}, aliases = {}, cells = {}, hours = {}, empIds = {}, busserSplit = {}, confirmAnswer = true, readOnly = false, writeOk = true } = {}) {
+function world({ people = {}, aliases = {}, cells = {}, hours = {}, empIds = {}, busserSplit = {}, runnerSplitByDay = {}, confirmAnswer = true, readOnly = false, writeOk = true } = {}) {
   const ctx = { calls: { confirms: [], saves: 0, moveSaves: 0 } };
   new Function('ctx', `
     ${grabConst('TIP_SECTIONS')}
@@ -52,7 +52,7 @@ function world({ people = {}, aliases = {}, cells = {}, hours = {}, empIds = {},
     function tipsRedraw(){ctx.calls.redraws++;}
     let tipsState={loaded:true,view:'tips',start:new Date(2026,10,2),end:new Date(2026,10,15),
       cells:${JSON.stringify(cells)},hours:${JSON.stringify(hours)},empIds:${JSON.stringify(empIds)},
-      busserSplit:${JSON.stringify(busserSplit)},busserSplitByDay:{},adds:{},hoursOut:{},ignoreSet:{}};
+      busserSplit:${JSON.stringify(busserSplit)},busserSplitByDay:{},runnerSplitByDay:${JSON.stringify(runnerSplitByDay)},adds:{},hoursOut:{},ignoreSet:{}};
     const POS='pos',TIPS='tips';let activeTab=POS,posS={sec:'tips'};function tipsActive(){return true;}
     const els={};
     const document={getElementById(id){if(id==='pos-body')return els['pos-body']=els['pos-body']||{innerHTML:''};return els[id]||null;},createElement(){return {style:{},querySelector(){return null;},set innerHTML(v){this._h=v;},get innerHTML(){return this._h;}};},body:{appendChild(){}}};
@@ -67,7 +67,7 @@ function world({ people = {}, aliases = {}, cells = {}, hours = {}, empIds = {},
     const staffDisplayMark=()=>'';const staffFlagHTML=()=>'';const tipsToggleHTML=()=>'';const tipsImportBtnHTML=()=>'';const tipsPosBtnHTML=()=>'';const tipsCsvBtnHTML=()=>'';const tsChecksHTML=()=>'';
     ${grab('staffKeyOf')}${grab('staffEmployed')}${grab('staffResolveForTips')}${grab('staffDisplayName')}
     ${grab('staffFlagIgnored')}${grab('tipNotAPerson')}${grab('tipPersonHasHoursThisPeriod')}
-    ${grab('tipBaseSection')}${grab('tipEffSection')}${grab('tipBusserSplit')}${grab('tipBusserDay')}${grab('tipBusserSplitPeople')}${grab('tipBusserPoolDay')}
+    ${grab('tipBaseSection')}${grab('tipEffSection')}${grab('tipBusserSplit')}${grab('tipBusserDay')}${grab('tipBusserSplitPeople')}${grab('tipRunnerDay')}${grab('tipRunnerPeople')}${grab('tipPoolShare')}${grab('tipPoolSharePeople')}${grab('tipBusserPoolDay')}
     ${grab('tipRowTotals')}${grab('tipStaffLive')}${grab('tipPersonHasTipsThisPeriod')}${grab('tipSectionPeople')}${grab('tipHasTips')}${grab('tipsGrandTotals')}
     ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipDayLabel')}${grab('tipISO')}${grab('tipId')}${grab('tipCell')}${grab('tipSetComp')}${grab('tipCellComps')}${grab('tipNum')}${grab('tipCompsHTML')}${grabLast('tipMoney')}
     ${grab('tipPaychexId')}${grab('tipIdBadgeHTML')}${grab('csvEsc')}${grab('tipHours')}
@@ -201,6 +201,13 @@ const csvLine = (csv, id) => csv.split('\n').filter((l) => l.split(',')[1] === i
   w.setFetch(async () => ({ ok: true, status: 200, json: async () => ({ people: [], dates: 0 }) }));
   await w.pullWed(true);
   ok('(K) the next good read clears it from the redrawn view', spanOf(w.hours()) === SPAN('', 'var(--text-dim)'), spanOf(w.hours()));
+}
+
+console.log('\n(L) someone whose only pay is a share of a pool (the runners\' since 1/1/27)');
+{
+  const names = (w) => ['Ray Testrunner', 'Rue Testrunner', 'Bo Testbusser'].filter((n) => w.hours().includes(n)), people = Object.fromEntries(['Ray Testrunner', 'Rue Testrunner', 'Bo Testbusser'].map((name) => [name.toLowerCase(), { key: name.toLowerCase(), name, active: true }]));
+  ok('⛔ a runner has a row in the Hours view, as a busser does', JSON.stringify(names(world({ people, busserSplit: { 'Bo Testbusser': 30 }, runnerSplitByDay: { '11/3': { 'Ray Testrunner': 42.5 } } }))) === JSON.stringify(['Ray Testrunner', 'Bo Testbusser']));
+  ok('…and not for a share he took away by hand, or with none', names(world({ people, runnerSplitByDay: { '11/3': { 'Rue Testrunner': 0 } } })).length === 0 && names(world({ people })).length === 0);
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');

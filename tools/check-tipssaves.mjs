@@ -190,7 +190,7 @@ function importRun({ bumpDuring }) {
   const fn = new Function('env', 'seen', 'tipsSetStatus', 'tipsExtractPdfLines', 'tipsParseMicros',
     'tipsComputeBusserSplit', 'tipsMergeMicros', 'tipsSaveHoursSoon', 'tipsSaveEmpIds', 'tipsHTML',
     'activeTab', 'TIPS', 'document', 'tipsState', 'fetch', 'TIPS_LOG_URL', 'TIPS_LOG_KEY', 'tipsActive',
-    'tipDays', 'tipDayLabel', 'tipISO', 'tipsPullSay',
+    'tipDays', 'tipDayLabel', 'tipISO', 'tipsPullSay', 'tipsRunnerSplit', 'tipsRunnerSaid',
     `${body.replace(/\btipsGen\b/g, 'env.gen')}
      return tipsImportTimesheet;`
   )(env, seen,
@@ -205,7 +205,8 @@ function importRun({ bumpDuring }) {
     { punches: [] },
     async () => ({ ok: true, json: async () => ({ log: [{ pool: 40 }] }) }),
     '', () => 'k', () => false, () => [], (d) => '', () => '2026-12-07',
-    () => {});   // tipsPullSay: the line that stays is check-pull-line.mjs's
+    () => {},   // tipsPullSay: the line that stays is check-pull-line.mjs's
+    () => null, () => ({ t: '', warn: false }));   // the runner pool's half of an import: check-tips-pools.mjs runs it
   return { run: () => fn({ files: [{ name: 't.pdf', arrayBuffer: async () => new ArrayBuffer(8) }], value: '' }), seen };
 }
 const imp = importRun({ bumpDuring: false });

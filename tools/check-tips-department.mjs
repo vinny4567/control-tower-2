@@ -55,7 +55,7 @@ function world({ people = {}, aliases = {}, adds = {}, moves = {}, cells = {}, b
     ${grab('tipEffSection')}
     ${grab('tipBusserSplit')}
     ${grab('tipBusserDay')}
-    ${grab('tipBusserSplitPeople')}
+    ${grab('tipBusserSplitPeople')}${grab('tipRunnerDay')}${grab('tipRunnerPeople')}${grab('tipPoolShare')}${grab('tipPoolSharePeople')}
     ${grab('tipBusserPoolDay')}
     ${grab('tipRowTotals')}
     ${grab('tipStaffLive')}
