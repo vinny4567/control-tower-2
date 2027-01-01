@@ -49,19 +49,24 @@ function world({ labor = MINI, hours = {}, cells = {}, staff = STAFF, aliases = 
     'tipBusserSplit', 'tipBusserSplitPeople', 'tipRowTotals', 'tipId', 'tipPaychexId', 'tipIdBadgeHTML', 'tipHours', 'tipPersonKey', 'tipGroupNames', 'tipGroupFor', 'tipRegisterGroups', 'tipGroupTotals',
     'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHrsMs', 'tipHrs2', 'tipHrsShown', 'tipHoursPosPay', 'tipHoursPersonTot', 'tipHoursGroupTot', 'tipHoursGrandAll', 'tipHoursSetPos', 'tipHoursInput',
     'hoursHTML', 'csvEsc', 'tipsPaychexCsv'].filter((n) => !/^tip(Hrs|HoursPersonTot)/.test(n) || has(n)).map(grab).join('')}
-    ctx.press=async()=>{await tipsPullFromPos();for(const f of ctx.timers.splice(0))if(f)f();};ctx.type=tipHoursInput;ctx.draw=tipsRedraw;ctx.st=()=>tipsState;ctx.csv=()=>tipsPaychexCsv().csv;
+    ctx.press=async()=>{await tipsPullFromPos();for(const f of ctx.timers.splice(0))if(f)f();};ctx.type=tipHoursInput;ctx.draw=tipsRedraw;ctx.st=()=>tipsState;ctx.csv=()=>tipsPaychexCsv().csv;ctx.run=(js,el)=>eval('(function(){'+js+'})').call(el);
   `)(ctx);
   // the file's lines: who, hours, rate, tips, unpaid tips, overtime, training hours, training rate
   ctx.file = () => ctx.csv().split('\n').slice(1).map((l) => { const c = l.split(','); return [c[2], c[4], c[5], c[6], c[7], c[8], c[9], c[10]].join(' | '); });
   const id = (n) => n.replace(/[^a-z0-9]/gi, '_');
   ctx.cell = (i) => { const m = new RegExp('id="' + i + '"[^>]*>([^<]*)<').exec(ctx.screen); return m ? m[1] : null; };
-  ctx.box = (who, job, f) => { const m = [...ctx.screen.matchAll(/<input inputmode="decimal" value="([^"]*)"[^>]*data-name="([^"]*)" data-sec="([^"]*)" oninput="tipHoursInput\(this\.dataset\.name,this\.dataset\.sec,'(\w)'/g)].find((x) => x[2] === who && x[3] === job && x[4] === f); return m ? m[1] : null; };
+  ctx.tag = (who, job, f) => [...ctx.screen.matchAll(/<input [^>]*>/g)].map((m) => m[0]).find((t) => t.includes(`data-name="${who}"`) && t.includes(`data-sec="${job}"`) && t.includes(`'${f}',this.value`));
+  ctx.box = (who, job, f) => { const t = ctx.tag(who, job, f); return t ? / value="([^"]*)"/.exec(t)[1] : null; };
   ctx.row = (who, job) => [ctx.box(who, job, 'r'), ctx.box(who, job, 'h'), ctx.box(who, job, 'o'), ctx.cell('hp-' + id(who) + '-' + id(job))].join(' | ');   // rate, regular, overtime, pay
   ctx.person = (who) => [ctx.cell('hreg-' + id(who)), ctx.cell('hot-' + id(who)), ctx.cell('hpt-' + id(who))].join(' | ');
   ctx.total = () => ctx.cell('hgrand-hrs') + ' | ' + ctx.cell('hgrand-pay');
+  // does to one box what a browser does on these events: runs whatever the box itself has for them, holding `value`. → how many it had
+  ctx.does = (who, job, f, value, events) => { const on = [...ctx.tag(who, job, f).matchAll(/ on(\w+)="([^"]*)"/g)].filter((m) => events.includes(m[1])); on.forEach((m) => ctx.run(m[2].replace(/&quot;/g, '"').replace(/&amp;/g, '&'), { value, dataset: { name: who, sec: job }, blur() {}, focus() {}, select() {} })); return on.length; };
   return ctx;
 }
 const sum = (lines, at) => lines.reduce((s, l) => s + Math.round((+l.split(' | ')[at] || 0) * 100), 0);   // a column of the file, in hundredths
+
+const one = (people) => ({ ...MINI, shifts: [], people: people.map(([name, r, o]) => ({ emp_id: 50, name, jobs: [{ job: 'Server', num: 200, regular: 0, ot: 0, regular_ms: r, ot_ms: o, rate_cents: 1500 }] })) });   // an answer of its own
 
 console.log('\nA. what the mini sends');
 const by = Object.fromEntries(MINI.people.map((p) => [p.name.split(' ')[0], p]));
@@ -80,6 +85,12 @@ const w = world(); await w.press();
   ok('⛔ 7 h 20 m 42 s is 7.345 h exactly: 7.35', same(of('Gil'), ['Gil Testserver | 7.35 | 15 |  |  |  |  | ']), of('Gil'));
   ok('⛔ a second job that crosses 40 h: 40.00 h and 5.17 h of overtime (rounded shift by shift it was 5.15)', same(of('Hue'), ['Hue Testserver | 40.00 | 15 |  |  | 5.17 |  | ']), of('Hue'));
   ok('…and nobody else is in it', f.length === 8, f);
+  // Rounded from whole milliseconds, never from hours: 8 h 4 m 30 s is 8.075 h, which a computer holds a hair under.
+  const u = world({ labor: one([['Ann Testserver', 29070000, 0]]), staff: { 'ann testserver': { key: 'ann testserver', pid: 'p50', name: 'Ann Testserver', active: true, paychex_id: '150' } } }); await u.press();
+  ok('⛔ 8 h 4 m 30 s: 8.08, where rounding the hours themselves gives 8.07', Math.round(u.st().hours['Ann Testserver'].Server.h * 100) / 100 === 8.07 && same(u.file(), ['Ann Testserver | 8.08 | 15 |  |  |  |  | ']) && u.row('Ann Testserver', 'Server') === '15 | 8.08 |  | $121.20', [u.file(), u.row('Ann Testserver', 'Server')]);
+  const H = {}; for (let k = 0; k < 8000; k++) H['Job ' + k] = { h: (k * 36000 + 18000) / HOUR, r: 1 + k / 100, src: 'rest' };   // every exact half, each at a rate of its own
+  const half = world({ hours: { 'Amy Testserver': H } }).file(), off = half.filter((l, k) => +l.split(' | ')[1] !== (k + 1) / 100);
+  ok('⛔ every exact half of a hundredth up to 80 h goes up in the file, 8,000 of 8,000', half.length === 8000 && off.length === 0, [half.length, off.length, off[0]]);
 }
 
 console.log('\nC. the sheet keeps the exact time');
@@ -119,6 +130,12 @@ console.log('\nE. typing on the sheet');
   const c = live(ids).map(String), d = drawn();
   ok('⛔ typed hours are exactly what he typed, added to the other job\'s exact time: 7.5 + 7 h 20 m 40 s is 14.84', t.st().hours['Cal Testserver'].Server.h === 7.5 && t.person('Cal Testserver') === '14.84 |  | $222.60' && t.file().some((l) => l.startsWith('Cal Testserver | 14.84 | 15 |')), [t.st().hours['Cal Testserver'], t.person('Cal Testserver'), t.file().filter((l) => l.startsWith('Cal'))]);
   ok('⛔ …live as on a redraw', same(c, d), [c, d]);
+  const x = world(); await x.press(); const was = JSON.stringify(x.st().hours), saves = x.pushed; x.timers.length = 0;
+  const had = x.does('Ben Testcook', 'Cook', 'h', '7.34', ['focus', 'focusin', 'select', 'click', 'keydown', 'keyup', 'change', 'blur', 'focusout']);
+  ok('⛔ the box shows 7.34; clicked into and out of, unchanged, it writes nothing: still 7 h 20 m 40 s', x.box('Ben Testcook', 'Cook', 'h') === '7.34' && JSON.stringify(x.st().hours) === was && x.timers.length === 0 && x.pushed === saves, [had, x.st().hours['Ben Testcook']]);
+  ok('…and typing in it does write', x.does('Ben Testcook', 'Cook', 'h', '7.5', ['input']) === 1 && x.st().hours['Ben Testcook'].Cook.h === 7.5, x.st().hours['Ben Testcook']);
+  x.does('Hue Testserver', 'Cook', 'o', '5.5', ['input']); const hue = x.st().hours['Hue Testserver'];
+  ok('⛔ one box typed: the person\'s others keep their exact time', hue.Cook.o === 5.5 && ms(hue.Cook.h) === 3000000 && ms(hue.Server.h) === 141000000, hue);
   const row = () => ({ Server: { h: 26440000 / HOUR, r: 15, src: 'rest' } }), s = world({ hours: { 'Ben Testcook': row(), 'Benny Testcook': row() }, aliases: { 'benny testcook': 'ben testcook' } }); s.draw();
   const two = [s.person('Ben Testcook'), s.cell('hgrand-hrs'), ...s.file()]; s.type('Benny Testcook', 'Server', 'r', '15'); const e = String((s.els['hgrand-hrs'] || {}).textContent); s.draw();
   ok('⛔ one person under two spellings is one line: 14.69 on the sheet, in TOTAL (live too) and in the file', same(two, ['14.69 |  | $220.35', '14.69', 'Ben Testcook | 14.69 | 15 |  |  |  |  | ']) && e === '14.69' && s.cell('hgrand-hrs') === e, [two, e, s.cell('hgrand-hrs')]);
@@ -127,7 +144,6 @@ console.log('\nE. typing on the sheet');
 console.log('\nF. the question a pull asks');
 {
   // six shifts of 7 h 20 m 18 s: rounded one by one 44.04 h (7.34 each), in all 44 h 1 m 48 s = 44.03 h
-  const one = (people) => ({ ...MINI, shifts: [], people: people.map(([name, r, o]) => ({ emp_id: 50, name, jobs: [{ job: 'Server', num: 200, regular: 0, ot: 0, regular_ms: r, ot_ms: o, rate_cents: 1500 }] })) });
   const old = { 'Ann Testserver': { Server: { h: 40, o: 4.04, r: 15, src: 'rest' } } };
   const q = world({ hours: old, labor: one([['Ann Testserver', 40 * HOUR, 4 * HOUR + 108000]]) }); await q.press();
   ok('⛔ hours pulled before, a hundredth over the exact time: it says so, 44.04 → 44.03 h', q.asked.length === 1 && q.asked[0].includes('1 person would have fewer: Ann Testserver 44.04 → 44.03 h.'), q.asked);

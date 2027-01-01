@@ -1409,6 +1409,12 @@ const M=[
     tsub("p.ms+=ms;p.h=tipHrs2(p.ms);","p.ms+=tipHrsMs(tipHrs2(ms));p.h=tipHrs2(p.ms);"),true],
   ['EXACT 20 · ⛔ typing a rate rounds the time beside it','check-exact-hours.mjs',
     tsub("if(v)p[field]=v;else delete p[field];p.m=1;","if(v)p[field]=v;else delete p[field];if(p.h)p.h=tipHrs2(tipHrsMs(p.h));p.m=1;"),true],
+  ['EXACT 22 · ⛔ a box writes the 7.34 it shows over the exact time when he leaves it','check-exact-hours.mjs',
+    tsub('this.value${src?",\'"+src+"\'":\'\'})" style="width:${w||54}px;','this.value${src?",\'"+src+"\'":\'\'})" onblur="tipHoursInput(this.dataset.name,this.dataset.sec,\'${field}\',this.value)" style="width:${w||54}px;'),true],
+  ['EXACT 23 · ⛔ the file rounds the hours, not the milliseconds: 8 h 4 m 30 s is paid as 8.07','check-exact-hours.mjs',
+    tsub("hours:tipHrs2(byRate[r].reg),rate:r,","hours:Math.round(byRate[r].reg/3600000*100)/100,rate:r,"),true],
+  ['EXACT 24 · ⛔ typing in one box rounds the person\'s other jobs','check-exact-hours.mjs',
+    tsub("p.m=1;tipsState.hours[name][sec]=p;}","p.m=1;tipsState.hours[name][sec]=p;Object.values(tipsState.hours[name]).forEach(q=>{if(q.h)q.h=tipHrs2(tipHrsMs(q.h));});}"),true],
   ['EXACT 21 · BENIGN — the same rounding written another way','check-exact-hours.mjs',
     tsub("function tipHrs2(ms){return Math.round(ms/36000)/100;}","function tipHrs2(ms){return +(Math.floor(ms/36000+0.5)/100).toFixed(2);}"),false],
 
