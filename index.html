@@ -1898,12 +1898,26 @@ if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(
 // ── Auto-update: GitHub Pages caches the HTML in the browser, so poll this page's
 // ETag/Last-Modified and refresh when a new version is deployed — but never while
 // a tip cell is being edited (that popup open = don't yank the page). ──
+// ⛔ Nor on top of typing (1/1/2027). An hours box saves what is in it, so a reload between two keys kept half a number. It waits
+// for 5 quiet minutes after the last thing typed. A version that has waited 30 minutes needs only 15 quiet seconds, so an iPad
+// that is typed on all night still gets it.
+// ⛔ Nor over work that only Send or Save keeps: an email that has been started, or a form that opens in here (a catering order, a
+// party, the tip-out). This page can't see typing in such a form, only that it was tapped into, so that holds the reload for as
+// long as the form stays open. 12 hours at most, so nothing stays on an old version for days.
 (function(){
-  let baseTag=null,pending=false;
+  let baseTag=null,pending=0,typed=0;const forms=new Set();   // pending = when the new version was first seen
   async function fetchTag(){try{const r=await fetch(location.pathname+'?_v='+Date.now(),{method:'HEAD',cache:'no-store'});return r.headers.get('etag')||r.headers.get('last-modified')||null;}catch(e){return null;}}
-  function busy(){const p=document.getElementById('tip-pop');return !!(p&&p.style.display!=='none');}
+  document.addEventListener('input',()=>{typed=Date.now();},true);
+  function tapped(){const a=document.activeElement;if(a&&a.tagName==='IFRAME'&&!a.hasAttribute('srcdoc'))forms.add(a);}   // srcdoc = an email being read
+  document.addEventListener('pointerdown',tapped,true);window.addEventListener('blur',()=>setTimeout(tapped,0));
+  // A page that broke while it loaded has no mailx: it must still be able to reload, or it never gets the fix.
+  function unsaved(){try{tapped();for(const f of forms)if(!f.isConnected)forms.delete(f);if(forms.size)return true;
+    const n=mailx.draftNew;return !!(String(mailx.draft||'').trim()||(n&&(n.to||n.subject||n.body)));}catch(e){return false;}}
+  function busy(){const p=document.getElementById('tip-pop');if(p&&p.style.display!=='none')return true;
+    const now=Date.now(),late=now-pending;if(late<43200000&&unsaved())return true;
+    return now-typed<(late>=1800000?15000:300000);}
   function maybeReload(){if(pending&&!busy())location.reload();}
-  async function check(){const t=await fetchTag();if(!t)return;if(baseTag===null){baseTag=t;return;}if(t!==baseTag){pending=true;maybeReload();}}
+  async function check(){const t=await fetchTag();if(!t)return;if(baseTag===null){baseTag=t;return;}if(t!==baseTag){pending=pending||Date.now();maybeReload();}}
   fetchTag().then(t=>{baseTag=t;});
   setInterval(check,90000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){check();maybeReload();}});

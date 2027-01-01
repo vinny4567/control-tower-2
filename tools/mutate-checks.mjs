@@ -65,35 +65,39 @@ const run=(which,text,file)=>{
   catch(e){ return {red:true,out:String(e.stdout||'')+String(e.stderr||'')} }
 };
 
-const sub=(a,b)=>{ if(!SRC.includes(a)) throw new Error('anchor missing: '+a.slice(0,60)); return SRC.replace(a,b) };
+// A broken copy is made when its turn comes, never all of them up front: 614 copies of the page (3.7 MB each) no longer fit in
+// node's memory on an 8 GB Mac, and the list stopped before its first line (1/1/2027). Every anchor is still looked up first.
+const later=(make)=>Object.assign(()=>make(),{replace:(a,b)=>later(()=>make().replace(a,b))});
+const checked=(make)=>{ make(); return later(make) };
+const sub=(a,b)=>{ if(!SRC.includes(a)) throw new Error('anchor missing: '+a.slice(0,60)); return later(()=>SRC.replace(a,b)) };
 // Same, but asserting the anchor is UNIQUE as well as present. `sub` only replaces the
 // first match, so an anchor that occurs four times (every awaited POST in this file writes
 // `if(!r.ok)throw`) mutates a different function than the mutant's name claims — and then
 // scores whatever that one happens to do. New mutants use this.
 const tsub=(a,b)=>{ const n=SRC.split(a).length-1;
-  if(n!==1) throw new Error('page anchor '+(n?'not unique':'missing')+': '+a.slice(0,60)); return SRC.replace(a,b) };
-const tsubs=(...pairs)=>pairs.reduce((h,[a,b])=>{
+  if(n!==1) throw new Error('page anchor '+(n?'not unique':'missing')+': '+a.slice(0,60)); return later(()=>SRC.replace(a,b)) };
+const tsubs=(...pairs)=>checked(()=>pairs.reduce((h,[a,b])=>{
   const n=h.split(a).length-1;
   if(n!==1) throw new Error('page anchor '+(n?'not unique':'missing')+': '+a.slice(0,60));
   return h.replace(a,b);
-},SRC);
+},SRC));
 // Same, against screens-core.js. Anchors are asserted PRESENT and UNIQUE: a mutant whose
 // anchor has drifted is a mutant that silently tests nothing, which reads as a pass.
 const csub=(a,b)=>{ const n=CORE.split(a).length-1;
-  if(n!==1) throw new Error('core anchor '+(n?'not unique':'missing')+': '+a.slice(0,60)); return CORE.replace(a,b) };
+  if(n!==1) throw new Error('core anchor '+(n?'not unique':'missing')+': '+a.slice(0,60)); return later(()=>CORE.replace(a,b)) };
 const wsub=(a,b)=>{ const n=SW.split(a).length-1;
-  if(n!==1) throw new Error('sw anchor '+(n?'not unique':'missing')+': '+a.slice(0,60)); return SW.replace(a,b) };
+  if(n!==1) throw new Error('sw anchor '+(n?'not unique':'missing')+': '+a.slice(0,60)); return later(()=>SW.replace(a,b)) };
 // Two edits in one mutant, for the cases where one plausible change touches two places.
-const subs=(...pairs)=>pairs.reduce((h,[a,b])=>{
+const subs=(...pairs)=>checked(()=>pairs.reduce((h,[a,b])=>{
   if(!h.includes(a)) throw new Error('anchor missing: '+a.slice(0,60));
   return h.replace(a,b);
-},SRC);
+},SRC));
 const TIPS_SOON_HEAD='  const key=tipPeriodKey(),gen=tipsGen;\n  clearTimeout(tipsSaveTimer);\n  tipsSaveTimer=setTimeout(()=>{\n    if(gen!==tipsGen)return;';
 const REG_ABORT="  if(gen!==tipsGen){say('⚠ nothing filled in — the dates changed while the register was being read. Press it again.','#fbbf24');return;}";
 const GOOD_TAKE='const take=(got,cur,empty)=>(!got||kvFailed(got))?cur:(got.v==null?empty:got.v);';
 const ROUTE_DROP="  let dropped=false;\n  for(const i of gone){\n    const k=posNewItemKey(i);\n    if(Object.prototype.hasOwnProperty.call(posRouting,k)){delete posRouting[k];dropped=true;}\n  }\n  if(dropped)kvPush('ct_pos_routing',posRouting,Date.now());\n";
 
-// [name, which check, mutated html, mustGoRed]
+// [name, which check, mutated html (or what makes it), mustGoRed]
 const M=[
   ['BASELINE — the real file', 'check-stations.mjs', SRC, false],
 
@@ -1738,11 +1742,50 @@ const M=[
     tsub("window.innerHeight-Math.max(160,(p.offsetHeight||0)+8)","window.innerHeight-160"),true],
   ['RUN 23 · BENIGN — the same two lists of people, the other way round','check-tips-pools.mjs',
     tsub("tipBusserSplitPeople().concat(tipRunnerPeople())","tipRunnerPeople().concat(tipBusserSplitPeople())"),false],
+  // ── the page's own reload never lands on top of typing (1/1/2027) ──
+  ['RELOAD 1 · ⛔ the page reloads itself in the middle of typing','check-self-reload.mjs',
+    tsub("document.addEventListener('input',()=>{typed=Date.now();},true);",""),true],
+  ['RELOAD 2 · ⛔ …15 seconds after the last key, in the middle of a column','check-self-reload.mjs',
+    tsub("(late>=1800000?15000:300000)","15000"),true],
+  ['RELOAD 3 · ⛔ an iPad that is typed on all night never gets the new version','check-self-reload.mjs',
+    tsub("(late>=1800000?15000:300000)","300000"),true],
+  ['RELOAD 4 · ⛔ …nor any page, once something was typed on it','check-self-reload.mjs',
+    tsub("    return now-typed<(late","    return !!typed||now-typed<(late"),true],
+  ['RELOAD 5 · ⛔ every look starts the 30 minutes again','check-self-reload.mjs',
+    tsub("pending=pending||Date.now();maybeReload();","pending=Date.now();maybeReload();"),true],
+  ['RELOAD 6 · ⛔ coming back to the window gets around it','check-self-reload.mjs',
+    tsub("window.addEventListener('focus',()=>{check();maybeReload();});","window.addEventListener('focus',()=>{check();if(pending)location.reload();});"),true],
+  ['RELOAD 7 · ⛔ an open tip box no longer holds it','check-self-reload.mjs',
+    tsub("if(p&&p.style.display!=='none')return true;\n    const now","const now"),true],
+  ['RELOAD 8 · ⛔ "get the latest version" waits too','check-self-reload.mjs',
+    tsub("function forceUpdate(){try{","function forceUpdate(){if(document.activeElement)return;try{"),true],
+  ['RELOAD 9 · BENIGN — the same five minutes, written another way','check-self-reload.mjs',
+    tsub("15000:300000)","15000:5*60*1000)"),false],
+  ['RELOAD 10 · ⛔ a catering order being typed in the form that opens here is lost','check-self-reload.mjs',
+    tsub("if(forms.size)return true;",""),true],
+  ['RELOAD 11 · ⛔ …as soon as they tap the day next to it','check-self-reload.mjs',
+    tsub("document.addEventListener('pointerdown',tapped,true);window.addEventListener('blur',()=>setTimeout(tapped,0));",""),true],
+  ['RELOAD 12 · ⛔ …or leave it with the Tab key','check-self-reload.mjs',
+    tsub("window.addEventListener('blur',()=>setTimeout(tapped,0));",""),true],
+  ['RELOAD 13 · ⛔ a form that was closed still holds the new version back','check-self-reload.mjs',
+    tsub("for(const f of forms)if(!f.isConnected)forms.delete(f);",""),true],
+  ['RELOAD 14 · ⛔ …and so does an email somebody only read','check-self-reload.mjs',
+    tsub("a.tagName==='IFRAME'&&!a.hasAttribute('srcdoc')","a.tagName==='IFRAME'"),true],
+  ['RELOAD 15 · ⛔ a reply left for the phone is lost','check-self-reload.mjs',
+    tsub("String(mailx.draft||'').trim()||(n&&","(n&&"),true],
+  ['RELOAD 16 · ⛔ …and a new email','check-self-reload.mjs',
+    tsub("(n&&(n.to||n.subject||n.body))","false"),true],
+  ['RELOAD 17 · ⛔ a form left open keeps an iPad on an old version for good','check-self-reload.mjs',
+    tsub("if(late<43200000&&unsaved())return true;","if(unsaved())return true;"),true],
+  ['RELOAD 18 · ⛔ a page that broke while it was loading never picks up the fix','check-self-reload.mjs',
+    tsub("catch(e){return false;}}\n  function busy()","catch(e){return true;}}\n  function busy()"),true],
+  ['RELOAD 19 · BENIGN — the 12 hours, written another way','check-self-reload.mjs',
+    tsub("late<43200000","late<12*3600000"),false],
 ];
 
 let wrong=0;
 for(const [name,which,html,mustRed,file] of M){
-  const r=run(which,html,file);
+  const r=run(which,typeof html==='function'?html():html,file);
   const good = r.red===mustRed;
   if(!good) wrong++;
   const want = mustRed?'must go RED':'must stay GREEN';
