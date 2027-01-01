@@ -48,7 +48,7 @@ const run=(which,text,file)=>{
   if(/^check-(printclasses|categories|specials|buttons)\.mjs$/.test(which)) cpSync(join(REPO,'pos-catalog.json'),join(TMP,'pos-catalog.json'));
   if(/^check-(reg)?buttons\.mjs$/.test(which)) cpSync(join(REPO,'pos-buttons.json'),join(TMP,'pos-buttons.json'));
   if(/^check-exact-hours\.mjs$/.test(which)) cpSync(join(REPO,'tools','fixture-labor-exact.json'),join(TMP,'tools','fixture-labor-exact.json'));
-  if(/^check-labor-exact\.mjs$/.test(which)) for(const f of ['fixture-labor-exact.json','fixture-labor-real.json']) cpSync(join(REPO,'tools',f),join(TMP,'tools',f));
+  if(/^check-labor-exact\.mjs$/.test(which)) for(const f of ['fixture-labor-exact.json','fixture-labor-real.json','fixture-accountant-exact.json']) cpSync(join(REPO,'tools',f),join(TMP,'tools',f));
   // ⛔ JUDGE THE WAY check-all DOES — BY FAIL LINES, NOT ONLY BY EXIT CODE.
   //
   // This read a non-zero exit as the only signal, and three check files (check-publish-shape,
@@ -1438,6 +1438,21 @@ const M=[
     tsub("const hrs=x=>({regular:tipHrs2(x.regular_ms),","const hrs=x=>({regular:Math.round(x.regular_ms/3600000*100)/100,"),true],
   ['LABEX 9 · BENIGN — the same answer, its parts in another order','check-labor-exact.mjs',
     tsub("return {...lb,totals:{...t,...hrs(t),hours:tipHrs2(t.ms),pay:t.exact_pay_cents},","return {...lb,totals:{...t,pay:t.exact_pay_cents,hours:tipHrs2(t.ms),...hrs(t)},"),false],
+  // …and the Labor block of the Accountant report
+  ['LABEX 10 · ⛔ the accountant\'s Labor block reads the older figures: $689.55 where the Labor report says $690.00','check-labor-exact.mjs',
+    tsub("const lb=posAcctLabExact(a.labor||{}),hr=","const lb=a.labor||{},hr="),true],
+  ['LABEX 11 · ⛔ its total stays the older one, and the lines do not add up to it','check-labor-exact.mjs',
+    tsub("total:lb.total&&ex(lb.total),unrated_hours","unrated_hours"),true],
+  ['LABEX 12 · ⛔ a category without its exact pay goes unnoticed','check-labor-exact.mjs',
+    tsub("n(x[k+'_ms'])&&n(x[k+'_exact_cents']))","n(x[k+'_ms']))"),true],
+  ['LABEX 13 · ⛔ an older mini\'s rounded figures go to the accountant with nothing said','check-labor-exact.mjs',
+    tsub(",lb.older?POS_LAB_OLD:''].filter(Boolean);","].filter(Boolean);"),true],
+  ['LABEX 14 · ⛔ the share of sales stays the older one: 27.58% beside $690.00','check-labor-exact.mjs',
+    tsub(",pct_of_sales:x.exact_pct_of_sales});","});"),true],
+  ['LABEX 15 · ⛔ its total hours are the rounded lines added up, and differ from the Labor report\'s','check-labor-exact.mjs',
+    tsub("total:lb.total&&ex(lb.total),","total:lb.total&&{...ex(lb.total),total_hours:(lb.categories||[]).reduce((a,x)=>a+tipHrs2(x.total_ms),0)},"),true],
+  ['LABEX 16 · BENIGN — the block\'s figures set in another order','check-labor-exact.mjs',
+    tsub("const ex=x=>({...x,regular_hours:tipHrs2(x.regular_ms),overtime_hours:tipHrs2(x.overtime_ms),","const ex=x=>({...x,overtime_hours:tipHrs2(x.overtime_ms),regular_hours:tipHrs2(x.regular_ms),"),false],
 
   // ── tipsPull SKIPS PRACTICE-MODE LOG ENTRIES (check-tips-pull-practice) ─────────────────
   ['PRACTICE 1 · ⛔ tipsPull stops skipping practice entries entirely — a newer practice night can replace a real one again','check-tips-pull-practice.mjs',

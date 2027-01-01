@@ -14232,6 +14232,18 @@ function posAcctTie(t){
   const mark=st==='ok'?'✓ ties':(st==='bad'?'✗ off by '+diff:(+t.diff_cents?'differs by '+diff:'✓ 0 here'));
   return `<tr class="acct-tie-${st}"><td>${esc(t.name||'')}${t.note?`<small>${esc(t.note)}</small>`:''}</td><td class="n">${esc(mark)}</td></tr>`;
 }
+// Its Labor block by the exact time, as posLabExact reads the Labor report: beside the older figures, each category and the
+// total carry *_ms, *_exact_cents and exact_pct_of_sales. Every figure is rounded once from its own milliseconds, the total's
+// too, so its hours are the Labor report's (the lines can add up to a hundredth off them); the cents are as sent. All or nothing.
+function posAcctLabExact(lb){
+  const n=Number.isFinite,rows=(lb.categories||[]).concat(lb.total||[]);
+  if(!rows.length)return lb;
+  if(!(n(lb.unrated_ms)&&rows.every(x=>['regular','overtime','total'].every(k=>n(x[k+'_ms'])&&n(x[k+'_exact_cents']))
+    &&(x.exact_pct_of_sales===null||n(x.exact_pct_of_sales)))))return {...lb,older:true};
+  const ex=x=>({...x,regular_hours:tipHrs2(x.regular_ms),overtime_hours:tipHrs2(x.overtime_ms),total_hours:tipHrs2(x.total_ms),
+    regular_cents:x.regular_exact_cents,overtime_cents:x.overtime_exact_cents,total_cents:x.total_exact_cents,pct_of_sales:x.exact_pct_of_sales});
+  return {...lb,categories:(lb.categories||[]).map(ex),total:lb.total&&ex(lb.total),unrated_hours:tipHrs2(lb.unrated_ms)};
+}
 function posAcctHTML(a,opt){
   const NS=!!(opt&&opt.netSales);   // Net sales (posRepSales): the same layout, MICROS-only lines dropped, broken out in front
   const s=a.sales||{},w=a.window||{},cv=a.coverage||{},M=posAcctMoney;
@@ -14325,10 +14337,10 @@ function posAcctHTML(a,opt){
     +posAcctRow('Deposit Redeem',cc(a.deposits&&a.deposits.redeemed),ca(a.deposits&&a.deposits.redeemed))
     +posAcctRow('= Total Payments','',a.total_payments_cents==null?'—':esc(M(a.total_payments_cents)),'t'),
     a.cash_rule);
-  const lb=a.labor||{},hr=(h)=>h==null?'':(+h||0).toFixed(2);
+  const lb=posAcctLabExact(a.labor||{}),hr=(h)=>h==null?'':(+h||0).toFixed(2);
   const lrow=(name,x,cls)=>`<tr class="${cls||''}"><td>${esc(name)}</td><td class="n">${hr(x.regular_hours)}</td><td class="n">${hr(x.overtime_hours)}</td><td class="n">${hr(x.total_hours)}</td><td class="n">${esc(M(x.regular_cents))}</td><td class="n">${esc(M(x.overtime_cents))}</td><td class="n">${esc(M(x.total_cents))}</td><td class="n">${esc(posAcctPct(x.pct_of_sales))}</td></tr>`;
   const lwarn=[lb.unrated_hours?`${hr(lb.unrated_hours)} hrs on ${lb.unrated_jobs} job(s) with no pay rate are in the hours, not the dollars.`:'',
-    lb.open_shifts?`${lb.open_shifts} shift(s) still clocked in.`:'',lb.pay_complete===false?'Some pay rates are unknown: the dollars are a floor.':''].filter(Boolean);
+    lb.open_shifts?`${lb.open_shifts} shift(s) still clocked in.`:'',lb.pay_complete===false?'Some pay rates are unknown: the dollars are a floor.':'',lb.older?POS_LAB_OLD:''].filter(Boolean);
   const H=`<div class="acct-blk acct-wide"><div class="acct-bt">Labor</div><table class="acct-grid">
     <tr><th>Labor Category</th><th>Regular Hours</th><th>Overtime Hours</th><th>Total Hours</th><th>Regular Total</th><th>Overtime Total</th><th>Total</th><th>%Labor/Sales</th></tr>
     ${(lb.categories||[]).map(x=>lrow(x.category||'',x)).join('')}

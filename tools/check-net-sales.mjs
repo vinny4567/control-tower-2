@@ -232,12 +232,16 @@ ok('(kept layout) the rest of the accountant’s layout is all there: Order type
   if (old && old !== src) {
     const OP = make(() => null, undefined, true, pageOf(old)), NP = make(() => null);
     const O = OP.w, N = NP.w;
+    // These two answers are an older mini's (no exact time and pay), and the Labor block says so since 12/31: one sentence at
+    // the end of its amber line (check-labor-exact.mjs). That sentence may come and go; nothing else may.
+    const AMBER = ' The mini is on an older version: hours and pay here are rounded shift by shift, so they can be a little off.</div>', but = (h) => h.split(AMBER).join('</div>'), now = N.acct(clone(ACCT));
+    ok('(the one sentence that is new: an older mini is said so, once, under Labor)', now.split(AMBER).length === 2 && now.indexOf(AMBER) > now.indexOf('Labor Category') && /class="acct-warn">⚠ [^<]*$/.test(now.slice(0, now.indexOf(AMBER))));
     const salesShaped = clone(FIX); delete salesShaped.micros_lines_dropped;   // the accountant view carries the new sections too (never named)
     ok('⛔ the accountant report renders byte for byte as before — its HTML and the whole report (stylesheet included)',
-      N.acct(clone(ACCT)) === O.acct(clone(ACCT)) && N.repAcct({ accountant: clone(ACCT) }) === O.repAcct({ accountant: clone(ACCT) }));
-    ok('⛔ …even given an answer carrying the new sections: no “Broken out”, no party list — identical to before', N.acct(clone(salesShaped)) === O.acct(clone(salesShaped)) && !/Broken out|Private parties —/.test(N.acct(clone(salesShaped))));
+      but(N.acct(clone(ACCT))) === but(O.acct(clone(ACCT))) && but(N.repAcct({ accountant: clone(ACCT) })) === but(O.repAcct({ accountant: clone(ACCT) })));
+    ok('⛔ …even given an answer carrying the new sections: no “Broken out”, no party list — identical to before', but(N.acct(clone(salesShaped))) === but(O.acct(clone(salesShaped))) && !/Broken out|Private parties —/.test(N.acct(clone(salesShaped))));
     O.posS.rep = { accountant: clone(ACCT) }; N.posS.rep = { accountant: clone(ACCT) }; O.acctPrint(); N.acctPrint();
-    ok('⛔ …and its own Print / Save PDF copy is the same document as before (its print rules now shared, not changed)', NP.win.document.html.length > 1000 && NP.win.document.html === OP.win.document.html);
+    ok('⛔ …and its own Print / Save PDF copy is the same document as before (its print rules now shared, not changed)', NP.win.document.html.length > 1000 && but(NP.win.document.html) === but(OP.win.document.html));
   } else if (hasMain) ok('(origin/main has this change already — the before/after comparison is for the branch)', true); }
 
 // ── 4. Download on this report ─────────────────────────────────────────────────────────────────────────────────────

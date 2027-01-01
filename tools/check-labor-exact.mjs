@@ -1,17 +1,19 @@
-// ⏱ THE EXACT TIME ON THE REPORTS: POS → Reports → Labor, and the labor tile on Net sales. Vinny 12/26: "dont round the
-// hours at all". The mini's labor answer carries whole milliseconds, and pay priced from them, beside its older figures, which
+// ⏱ THE EXACT TIME ON THE REPORTS: POS → Reports → Labor, the labor tile on Net sales, and the Labor block of the Accountant
+// report. Vinny 12/26: "dont round the hours at all". The mini's answers carry whole milliseconds, and pay priced from them, beside its older figures, which
 // round each shift first: six shifts of 7 h 20 m at $15 are 44.00 h and $690.00, not 43.98 and $689.55. The page goes by the
 // exact ones, all or nothing; an older mini's answer shows as it came, and the page says so.
 // fixture-labor-exact.json and fixture-labor-real.json are real answers of the mini's own code (live-labnext 9d3ee13b, made-up
 // people): the first is punches that rounding gets wrong, the second has long shifts and clock-outs the mini filed.
+// fixture-accountant-exact.json is its accountant report for the first one's nights, and both answers for one person's six
+// shifts of 7 h 20 m ("six"), so the three screens can be held side by side.
 //
 //     node tools/check-labor-exact.mjs
 //
-// RUN, not read: the real loader, both screens and the Download against a fake mini. Every figure here is worked out by hand.
+// RUN, not read: the real loader, the screens and the Download against a fake mini. Every figure here is worked out by hand.
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const fix = (f) => JSON.parse(readFileSync(new URL('./' + f, import.meta.url), 'utf8'));
-const MINI = fix('fixture-labor-exact.json'), LONG = fix('fixture-labor-real.json');
+const MINI = fix('fixture-labor-exact.json'), LONG = fix('fixture-labor-real.json'), { six: SIX, fortnight: { accountant: BOOK } } = fix('fixture-accountant-exact.json');
 let bad = 0;
 const ok = (t, c, x) => { if (!c) bad++; console.log((c ? '  ok  ' : '  FAIL') + '  ' + t + (c || x === undefined ? '' : '  → ' + JSON.stringify(x).slice(0, 700))); };
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -117,6 +119,42 @@ console.log('\nG. a real fortnight with long shifts and clock-outs the mini file
   ok('⛔ exact: Eve 5.02, $50.17 and Fay 6.83, $68.33 (the older figures say $50.20 and $68.30)', / \| 5\.02 \| \$50\.17$/.test(r.people.Eve) && / \| 6\.83 \| \$68\.33$/.test(r.people.Fay) && / \| \$50\.20$/.test(o.people.Eve) && / \| \$68\.30$/.test(o.people.Fay), [r.people.Eve, r.people.Fay, o.people.Eve, o.people.Fay]);
   const flags = (t) => (t.match(/16h\+ ✓|16h\+|auto|clock-out[s]?|over 16 h|approved/g) || []).join();
   ok('the marks for long shifts and filed clock-outs are all still there', flags(r.L.text) === flags(o.L.text) && flags(r.L.text).length > 40 && flags(r.N.text) === flags(o.N.text), flags(r.L.text)); }
+
+console.log('\nH. the Labor block of the Accountant report');
+// its rows as drawn: category | regular h | overtime h | total h | regular $ | overtime $ | total $ | % of sales
+const block = (html) => { const i = html.indexOf('>Labor Category<'), t = html.slice(i, html.indexOf('</table>', i)); return t.split('<tr').slice(1).map((r) => [...r.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1]).join(' | ')); };
+const acct = async (accountant) => { const r = await report('accountant', { accountant }); return { ...r, rows: block(r.html) }; };
+const ACCT_EXACT = ['regular_ms', 'overtime_ms', 'total_ms', 'unrated_ms', 'regular_exact_cents', 'overtime_exact_cents', 'total_exact_cents', 'exact_pct_of_sales'];
+const plainBook = (o) => JSON.parse(JSON.stringify(o, (k, v) => ACCT_EXACT.includes(k) ? undefined : v));
+const cents = (x) => Math.round(+x.replace(/,/g, '') * 100), B = await acct(BOOK), BO = await acct(plainBook(BOOK));
+ok('⛔ every category and the total by the exact time and cents', same(B.rows, ['Kitchen | 8.18 | 5.17 | 13.35 | 122.72 | 116.31 | 239.03 | 2.39%', 'Restaurant | 127.20 | 4.00 | 131.20 | 1,891.00 | 90.00 | 1,981.00 | 19.81%', 'Total | 135.38 | 9.17 | 144.55 | 2,013.72 | 206.31 | 2,220.03 | 22.20%']), B.rows);
+ok('⛔ the categories add up to the total, to the cent, in all three money columns', [4, 5, 6].every((c) => { const v = B.rows.map((r) => cents(r.split(' | ')[c])); return v[0] + v[1] === v[2]; }), B.rows);
+ok('⛔ an older mini: its own figures, and the amber line, here too', same(BO.rows, ['Kitchen | 8.19 | 5.15 | 13.34 | 122.85 | 115.88 | 238.73 | 2.39%', 'Restaurant | 127.17 | 3.98 | 131.15 | 1,890.53 | 89.55 | 1,980.08 | 19.80%', 'Total | 135.36 | 9.13 | 144.49 | 2,013.38 | 205.43 | 2,218.81 | 22.19%']) && /class="acct-warn">⚠ The mini is on an older version: hours and pay here/.test(BO.html) && !OLD.test(B.text), BO.rows);
+{ const spots = [[(x) => x.labor, 'unrated_ms']]; for (const get of [(x) => x.labor.total, ...BOOK.labor.categories.map((_, i) => (x) => x.labor.categories[i])]) for (const k of ACCT_EXACT) if (k !== 'unrated_ms') spots.push([get, k]);
+  const off = []; for (const [get, k] of spots) { const m = clone(BOOK); if (!(k in get(m))) { off.push('not there: ' + k); continue; } delete get(m)[k]; if ((await acct(m)).html !== BO.html) off.push(k); }
+  ok(`⛔ any one exact field missing (each of ${spots.length}): the older figures, never a mix`, spots.length === 22 && off.length === 0, [spots.length, off]); }
+ok('⛔ nothing else on the report moves: it is the older mini\'s sheet but for the Labor block', (() => { const cut = (h) => { const i = h.indexOf('<div class="acct-bt">Labor</div>'), j = h.indexOf('<div class="acct-sh">Tax Totals</div>'); return i > 0 && j > i ? h.slice(0, i) + h.slice(j) : null; }; return cut(B.html) !== null && cut(B.html) === cut(BO.html) && B.html !== BO.html; })());
+ok('…and the Download has the same figures', B.csv.includes('\r\nTotal,135.38,9.17,144.55,"2,013.72",206.31,"2,220.03",22.20%\r\n') && OLD.test(BO.csv), B.csv.slice(B.csv.indexOf('Labor Category'), B.csv.indexOf('Labor Category') + 400));
+{ const m = clone(BOOK); Object.assign(m.labor, { unrated_hours: 7.34, unrated_ms: 26460000, unrated_jobs: 1, pay_complete: false }); const r = await acct(m);   // 7 h 21 m
+  ok('hours with no pay rate are the exact ones too: 7.35, and the dollars a floor', /7\.35 hrs on 1 job\(s\) with no pay rate are in the hours, not the dollars\. Some pay rates are unknown: the dollars are a floor\./.test(r.text) && !OLD.test(r.text)); }
+{ const m = clone(BOOK); for (const x of [m.labor.total, ...m.labor.categories]) x.pct_of_sales = x.exact_pct_of_sales = null; const r = await acct(m);   // nothing sold: no share of sales
+  ok('no sales in the range: no percentage, and not an older mini for that', r.rows[2] === 'Total | 135.38 | 9.17 | 144.55 | 2,013.72 | 206.31 | 2,220.03 | ' && !OLD.test(r.text), r.rows); }
+
+{ const rows = async (ms) => { const m = clone(BOOK), [k, r] = m.labor.categories, put = (x, a, b) => Object.assign(x, { regular_ms: a, overtime_ms: b, total_ms: a + b });
+    put(k, 26440000, 26440000); put(r, ms, 0); put(m.labor.total, 26440000 + ms, 26440000); return (await acct(m)).rows.map((q) => q.split(' | ').slice(1, 4).join(' | ')); };
+  const x = await rows(29070000), y = await rows(26440000);
+  ok('⛔ each figure is rounded once, from its own milliseconds: 7.34 + 7.34 over 14.69, and 8 h 4 m 30 s is 8.08', same(x, ['7.34 | 7.34 | 14.69', '8.08 | 0.00 | 8.08', '15.42 | 7.34 | 22.76']), x);
+  ok('⛔ …the total too, never the lines added up: 14.69 + 7.34 over 22.03', same(y, ['7.34 | 7.34 | 14.69', '7.34 | 0.00 | 7.34', '14.69 | 7.34 | 22.03']), y); }
+{ const m = clone(BOOK); m.labor = {}; const n = clone(BOOK); delete n.labor;
+  ok('no labor in the answer: an empty block, and nothing about an older mini', !OLD.test((await acct(m)).text) && !OLD.test((await acct(n)).text)); }
+
+console.log('\nI. the three screens, for the same nights');
+{ const sums = async (labor, accountant) => { const s = { ...SALES, net_sales_cents: accountant.sales.net_sales_cents }, x = await both(labor, s), t = (await acct(accountant)).rows.at(-1).split(' | ');
+    return { report: /\$([\d.]+)/.exec(x.head)[1], tile: /^\$([\d.]+)/.exec(x.tile)[1], accountant: t[6].replace(/,/g, ''), hours: [/^([\d.]+) hrs/.exec(x.head)[1], /· ([\d.]+) hrs/.exec(x.tile)[1], t[3]].join(), pct: [/([\d.]+)% of net/.exec(x.head)[1], t[7]].join() }; };
+  const six = await sums(SIX.labor, SIX.accountant), old = await sums(plain(SIX.labor), plainBook(SIX.accountant)), all = await sums(MINI, BOOK);
+  ok('⛔ six shifts of 7 h 20 m at $15: $690.00 and 44.00 h on all three', same(six, { report: '690.00', tile: '690.00', accountant: '690.00', hours: '44.00,44.00,44.00', pct: '27.6,27.60%' }), six);
+  ok('⛔ …an older mini: $689.55 and 43.98 h on all three, as today', same(old, { report: '689.55', tile: '689.55', accountant: '689.55', hours: '43.98,43.98,43.98', pct: '27.6,27.58%' }), old);
+  ok('⛔ the whole fortnight: $2,220.03 and 144.55 h on all three', same(all, { report: '2220.03', tile: '2220.03', accountant: '2220.03', hours: '144.55,144.55,144.55', pct: '22.2,22.20%' }), all); }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);
