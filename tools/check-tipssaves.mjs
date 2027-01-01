@@ -133,12 +133,13 @@ function longRead(name, { bumpDuring }) {
     'fetch', 'TIPS_LOG_URL', 'TIPS_LOG_KEY', 'tipsScanTimesheets', 'tipsRerender', 'tipsActive',
     'tipsPosPersonName', 'tipDays', 'tipDayLabel', 'tipsApplyPosSplit', 'tipsPullSay', 'posLongHow', 'posLongShifts', 'posAutoRule', 'posAutoShifts', 'tipsPullTakes', 'tipsPullAsking', 'posAsk',
     `let tipsGen; Object.defineProperty(this,'x',{});
+     ${/^function tipHrsMs\(.*$/m.exec(src)[0]}
      ${body.replace(/\btipsGen\b/g, 'env.gen')}
      return ${name};`
   ).call({}, env, seen,
     { srv: 'http://mini' },
     async () => { if (bumpDuring) env.gen++; return { ok: true, status: 200, body: {
-        people: [{ emp_id: 7, name: 'Ann', jobs: [{ job: 'Server', regular: 30, ot: 2, rate_cents: 1500 }] }],
+        people: [{ emp_id: 7, name: 'Ann', jobs: [{ job: 'Server', regular: 30, ot: 2, regular_ms: 108000000, ot_ms: 7200000, rate_cents: 1500 }] }],
         shifts: [], tip_name_collisions: [] } }; },
     (t) => seen.status.push(String(t)),
     () => '2026-12-01',

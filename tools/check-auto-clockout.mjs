@@ -7,7 +7,7 @@
 //     node tools/check-auto-clockout.mjs
 //
 // RUN, not read: the real functions are lifted out of index.html, the Hours screen included. tools/fixture-labor-real.json
-// is one real /api/reports/labor answer made by the mini's live code (live-labnext 5906acb9: its Store, its 3:00 AM auto
+// is one real /api/reports/labor answer made by the mini's live code (live-labnext 9d3ee13b: its Store, its 3:00 AM auto
 // clock-out, its pairing and its report, in memory) for seven made-up people. This repo is public.
 process.env.TZ = 'America/Chicago';   // the mini's clock: the fixture's punches are real moments
 import { readFileSync } from 'node:fs';
@@ -128,7 +128,7 @@ function world({ labor, staff = {}, saved = null, wedding = [] }) {
     'tipsStaffByEmpId', 'tipsPosPersonName', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsRestHours', 'tipsPullTakes', 'tipsPullFromPos', 'tipsPosBtnHTML',
     'tsDec', 'tsLen', 'tsFmt', 'tsCheckRow', 'tsCheckAll', 'tsChecksHTML', 'tsFetchWeddingRows', 'tsRestaurantRows', 'tipsScanTimesheets',
     'tipBusserSplit', 'tipBusserSplitPeople', 'tipRowTotals', 'tipId', 'tipPaychexId', 'tipIdBadgeHTML', 'tipHours', 'tipPersonKey', 'tipGroupNames', 'tipRegisterGroups', 'tipGroupTotals',
-    'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHoursPosPay', 'tipHoursPersonTot', 'tipHoursGroupTot', 'hoursHTML'])}${LONG}${AUTO}${all(HOURS_FNS)}
+    'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHoursPosPay', 'tipHrsMs', 'tipHrs2', 'tipHrsShown', 'tipHoursGroupTot', 'hoursHTML'])}${LONG}${AUTO}${all(HOURS_FNS)}
     ${grab('tipsSetStatus').replace('function tipsSetStatus(s,c){', 'function tipsSetStatus(s,c){ctx.status.push({s:String(s),c});')}
     ctx.pull=tipsPullFromPos;ctx.check=tsCheckRow;ctx.checkAll=tsCheckAll;ctx.rules=TS_RULES;ctx.st=()=>tipsState;ctx.html=()=>hoursHTML();ctx.screen=()=>vp.innerHTML;ctx.redraw=tipsRedraw;ctx.line=line;
   `)(ctx);
@@ -154,8 +154,8 @@ console.log('\nC. the pull');
   const un2 = plain(un), u2 = await pressed(un2);
   ok('(control) an unfinished shift without the flags is amber, as before', u2.said.c === '#fbbf24' && !/by the mini|real clock-out/.test(u2.said.s));
   ok('⛔ DISPLAY ONLY: the hours filled in and saved are the same with and without the flags', JSON.stringify(live.st().hours) === JSON.stringify(bare.st().hours) && JSON.stringify(live.pushed[0].hours) === JSON.stringify(bare.pushed[0].hours) && Object.keys(live.st().hours).length === 7);
-  const h = (who, job) => ((live.st().hours[who] || {})[job] || {}).h;
-  ok('⛔ …and they are the mini\'s own: Eve 5.02, Fay 6.83, Gus 12', h('Eve Testserver', 'Server') === 5.02 && h('Fay Testserver', 'Server') === 6.83 && h('Gus Testcook', 'Cook') === 12);
+  const min = (who, job) => Math.round(((live.st().hours[who] || {})[job] || {}).h * 3600000) / 60000;
+  ok('⛔ …and they are the mini\'s own, to the second: Eve 5 h 1 m, Fay 6 h 50 m, Gus 12 h', min('Eve Testserver', 'Server') === 301 && min('Fay Testserver', 'Server') === 410 && min('Gus Testcook', 'Cook') === 720, [min('Eve Testserver', 'Server'), min('Fay Testserver', 'Server'), min('Gus Testcook', 'Cook')]);
   const flag = Object.fromEntries(live.st().punches.filter((p) => 'auto' in p).map((p) => [p.name + ' ' + p.date, p.auto]));
   ok('⛔ each punch keeps the rule that filed it, saved with the period; a punched one carries no key', JSON.stringify(flag) === JSON.stringify({ 'Gus Testcook 12/15': 'cutoff', 'Fay Testserver 12/15': 'last_check', 'Ida Testcook 12/16': 'cutoff', 'Eve Testserver 12/19': 'stale' })
     && live.pushed[0].punches.filter((p) => 'auto' in p).length === 4 && live.pushed[0].punches.length === 8, flag);

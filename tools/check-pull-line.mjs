@@ -74,7 +74,7 @@ function world({ labor = REAL, log = [], store = {} } = {}) {
     'posLongHow', 'posLongShifts', 'posLongMark', 'posFlagged', 'posAutoRule', 'posAutoShifts', 'tipsAutoOuts', 'tipsAutoOutHTML', 'tipsAutoMark',
     'tsDec', 'tsLen', 'tsFmt', 'tsCheckRow', 'tsCheckAll', 'tsChecksHTML', 'tsFetchWeddingRows', 'tsRestaurantRows', 'tipsScanTimesheets',
     'tipBusserSplit', 'tipBusserSplitPeople', 'tipRowTotals', 'tipId', 'tipPaychexId', 'tipIdBadgeHTML', 'tipHours', 'tipPersonKey', 'tipGroupNames', 'tipRegisterGroups', 'tipGroupTotals',
-    'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHoursPosPay', 'tipHoursPersonTot', 'tipHoursGroupTot', 'hoursHTML',
+    'hoursSrc', 'isRestEmp', 'tipHandSrc', 'tipRestSide', 'tipHoursPosPay', 'tipHrsMs', 'tipHrs2', 'tipHrsShown', 'tipHoursGroupTot', 'hoursHTML',
     'tipsImportBtnHTML', 'tipsHTML', 'tipsCheckBanner', 'staffEmployed', 'staffFlagIgnored', 'tipNotAPerson', 'tipPersonHasHoursThisPeriod', 'tipBaseSection', 'tipEffSection', 'tipBusserDay', 'tipBusserPoolDay', 'tipStaffLive',
     'tipPersonHasTipsThisPeriod', 'tipSectionPeople', 'tipHasTips', 'tipsGrandTotals', 'tipCell', 'tipCellComps', 'tipNum', 'tipCompsHTML', 'tipGroupFor', 'tipGroupDayCell'].concat(NEW.filter(has)))}
     ${grab('tipsSetStatus').replace('function tipsSetStatus(s,c){', 'function tipsSetStatus(s,c){ctx.statuses.push({s:String(s),c});')}
@@ -248,8 +248,8 @@ console.log('\nG. no hours, tips or split change');
   const run = async (labor, down) => { const w = world({ labor, log: [POS_NIGHT] }); w.st().busserSplit = { 'Bo Busser': 30 }; w.st().busserSplitByDay = { '12/9': { 'Bo Busser': 30 } }; w.st().hours = { 'Hal Testserver': { Server: { h: 1, r: 9.5, src: 'rest' } } };
     if (down) w.log = async () => ({ ok: false, status: 500, json: async () => ({}) }); await w.pull(); w.fire(); await w.settle(); w.hide(); return w.store[KEY]; };
   const a = await run(REAL), b = await run(busy), c = await run(busy, true);
-  const counted = Object.fromEntries(REAL.people.map((p) => [p.name, Math.round(p.jobs.reduce((s, j) => s + (+j.regular || 0), 0) * 100) / 100]));
-  ok('⛔ the hours saved are the mini\'s counted hours, with or without the warnings', Object.keys(counted).length === 7 && Object.keys(counted).every((n) => Math.round(Object.values(a.hours[n]).reduce((s, j) => s + j.h, 0) * 100) / 100 === counted[n]) && same(a.hours, b.hours) && same(a.hours, c.hours));
+  const counted = Object.fromEntries(REAL.people.map((p) => [p.name, p.jobs.reduce((s, j) => s + j.regular_ms, 0)]));
+  ok('⛔ the hours saved are the mini\'s counted time, with or without the warnings', Object.keys(counted).length === 7 && Object.keys(counted).every((n) => Object.values(a.hours[n]).reduce((s, j) => s + Math.round(j.h * 3600000), 0) === counted[n]) && same(a.hours, b.hours) && same(a.hours, c.hours));
   ok('⛔ the split is the mini\'s for its night and as it was for the others; a log that can\'t be read changes none of it', same(a.busserSplit, { 'Bo Busser': 42.5 }) && same(a.busserSplitByDay, { '12/9': { 'Bo Busser': 30 }, '12/15': { 'Bo Busser': 12.5 } }) && same(b.busserSplit, a.busserSplit) && same(c.busserSplit, { 'Bo Busser': 30 }) && same(c.busserSplitByDay, { '12/9': { 'Bo Busser': 30 } }), [a.busserSplit, c.busserSplit]);
   ok('⛔ the saved record is the one it always was, plus pullWarn', same(Object.keys(a).sort(), ['busserSplit', 'busserSplitByDay', 'empIds', 'hours', 'hoursOut', 'pullWarn', 'punches']) && same({ ...b, pullWarn: 0 }, { ...a, pullWarn: 0 }), Object.keys(a));
 }

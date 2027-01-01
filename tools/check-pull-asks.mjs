@@ -52,7 +52,7 @@ function world({ store = {}, labor = REAL, log = [], staff = {}, aliases = {}, s
     ${grabLast('tipMoney')}${grabConst('POS_LONG_SAY')}${grabConst('POS_AUTO_SAY')}
     ${['posAsk', 'docTime', 'tipsPullSay', 'tipsPullSaidHTML', 'kvFailed', 'kvGetOrLegacy', 'tipParseISO', 'tipCurrentPeriod', 'tipPeriodKey', 'tipHoursKey', 'tipLegacyKey', 'tipsInit', 'tipsReload', 'tipsSetStart', 'tipsSetEnd',
     'tipsSaveBlocked', 'tipsSaveHoursSoon', 'tipCanon', 'tipNormKey', 'tipEnsureRange', 'tipDays', 'tipISO', 'tipDayLabel', 'staffKeyOf', 'staffResolveForTips', 'staffDisplayName', 'tipPersonKey', 'tipsStaffByEmpId', 'tipsPosPersonName',
-    'tipsClockDec', 'tipsClock24', 'tipsParseMicros', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsPullFromPos', 'tipsImportTimesheet', 'tipsRestHours',
+    'tipsClockDec', 'tipsClock24', 'tipsParseMicros', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsPullFromPos', 'tipsImportTimesheet', 'tipHrsMs', 'tipHrs2', 'tipsRestHours',
     'posLongHow', 'posLongShifts', 'posFlagged', 'posAutoRule', 'posAutoShifts'].concat(never ? [] : 'tipsPullTakes').filter((n) => !/^tips(RestHours|PullTakes)$/.test(n) || has(n)).map(grab).join('')}
     ${never ? "const tipsPullTakes=()=>'';" : ''}
     ctx.pull=()=>{tipsPullFromPos().catch((e)=>{ctx.threw=String(e);});};ctx.st=()=>tipsState;ctx.reload=tipsReload;ctx.setStart=tipsSetStart;ctx.setEnd=tipsSetEnd;ctx.saidHTML=tipsPullSaidHTML;
@@ -83,9 +83,9 @@ const card = (n, name, job, date, reg, ot = 0) => [n + ' - ' + name, 'Job # and 
 const PDF = [...card(4, 'Eve Testserver', '101 - Server', '12/17/26', 40, 2), ...card(7, 'Bo Busser', '102 - Busser', '12/16/26', 40, 2), ...card(9, 'Lee Testserver', '101 - Server', '12/15/26', 40, 2)];
 const WED = { 'Eve Testserver': { Wedding: { h: 4, r: 12, src: 'wed' } }, 'Hand Typed': { Hours: { h: 3, r: 10, m: 1, src: 'hand' } } };
 // The register while staff are still on MICROS: one person, one shift, 0.02 h. It also names two people who share a name, and did one night's tips.
-const EVE = REAL.people[0], ONE = { ...REAL, people: [{ ...EVE, jobs: [{ ...EVE.jobs[0], regular: 0.02, pay_cents: 20 }] }], shifts: REAL.shifts.slice(-1), tip_name_collisions: ['Eve Testserver'] };
+const EVE = REAL.people[0], ONE = { ...REAL, people: [{ ...EVE, jobs: [{ ...EVE.jobs[0], regular: 0.02, regular_ms: 72000, pay_cents: 20 }] }], shifts: REAL.shifts.slice(-1), tip_name_collisions: ['Eve Testserver'] };
 const night = (share) => [{ date: '12/19/2026', source: 'pos', bussers: [{ emp_id: 90, name: 'Bo Busser', share }], pools: { busser: share } }];   // 12.50 at the import, saved again as 15.00 before the pull
-const hoursOf = (people) => ({ ...REAL, people: people.map(([name, ...jobs], i) => ({ emp_id: 50 + i, name, jobs: jobs.map(([job, regular, ot = 0]) => ({ job, regular, ot, rate_cents: null })) })), shifts: [] });
+const hoursOf = (people) => ({ ...REAL, people: people.map(([name, ...jobs], i) => ({ emp_id: 50 + i, name, jobs: jobs.map(([job, regular, ot = 0]) => ({ job, regular, ot, regular_ms: Math.round(regular * 3600000), ot_ms: Math.round(ot * 3600000), rate_cents: null })) })), shifts: [] });
 // The timesheet imported and saved, with a wedding row and hours typed for someone who had none already on the sheet; then the register's answer is `labor`.
 const imported = async (labor = ONE, more = {}) => { const w = world({ log: night(12.5), store: { [KEY]: { hours: copy(WED) } }, ...more }); w.reload(); await w.settle(); w.pdf = more.pdf || PDF; await w.importPdf(); w.fire(); await w.settle(); w.labor = labor; w.log = night(15); return w; };
 

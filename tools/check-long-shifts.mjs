@@ -168,7 +168,7 @@ function world({ labor, state = {}, from = [2026, 10, 16], to = [2026, 10, 29], 
     ${grab('staffKeyOf')}${grab('staffResolveForTips')}
     ${grab('tipsStaffByEmpId')}${grab('tipsPosPersonName')}${grab('tipsComputeBusserSplit')}${grab('tipsApplyPosSplit')}
     let tipsPullAsking=false;const posAsk=async()=>true;   // what a pull asks first is check-pull-asks.mjs's; here the answer is yes
-    ${grab('staffDisplayName')}${grab('tipPersonKey')}${grab('tipsRestHours')}${grab('tipsPullTakes')}
+    ${grab('staffDisplayName')}${grab('tipPersonKey')}${grab('tipHrsMs')}${grab('tipHrs2')}${grab('tipsRestHours')}${grab('tipsPullTakes')}
     ${grab('tipsMergeMicros')}${LONG_SRC}${AUTO_SRC}${grab('tipsPullFromPos')}const document={getElementById:()=>null};${grab('tipsPullSay')}
     ${grabConst('TS_RULES')}
     ${grab('tsDec')}${grab('tsLen')}${grab('tsFmt')}${grab('tsCheckRow')}${grab('tsCheckAll')}
@@ -179,8 +179,8 @@ function world({ labor, state = {}, from = [2026, 10, 16], to = [2026, 10, 29], 
 // A shift clocked in at 5pm on 11/18 and out at 6pm on 11/29: the punch keeps 17:00 → 18:00, which reads as 1 h.
 const LABOR = {
   people: [
-    { emp_id: 5, name: 'C. Lee on the register', long_shifts: 1, open_shifts: 0, jobs: [{ job: 'Server', regular: 30, ot: 2, rate_cents: 1500 }] },
-    { emp_id: 31, name: 'Ana Busser', open_shifts: 0, jobs: [{ job: 'Busser', regular: 12, ot: 0, rate_cents: null }] },
+    { emp_id: 5, name: 'C. Lee on the register', long_shifts: 1, open_shifts: 0, jobs: [{ job: 'Server', regular: 30, ot: 2, regular_ms: 108000000, ot_ms: 7200000, rate_cents: 1500 }] },
+    { emp_id: 31, name: 'Ana Busser', open_shifts: 0, jobs: [{ job: 'Busser', regular: 12, ot: 0, regular_ms: 43200000, ot_ms: 0, rate_cents: null }] },
   ],
   shifts: [
     { emp_id: 5, date: '2026-11-18', in: at(2026, 11, 18, 17, 0), out: at(2026, 11, 29, 18, 0), job: 'Server', hours: 265, edited: false, open: false, long: true, span_hours: 265 },

@@ -7079,6 +7079,14 @@ async function tipsImportTimesheet(input){
     }
   }catch(e){say('⚠ import failed: '+(e&&e.message||e),'#f87171');}
 }
+// ── HOURS ARE KEPT EXACT, AND ROUNDED ONCE ───────────────────────────────────
+//
+// Vinny, 12/26: "dont round the hours at all"; 12/31: 2 decimals in the Paychex file. A pull used to add hours the mini had
+// rounded shift by shift, so six shifts of 7 h 20 m came to 43.98 h instead of 44. It now keeps the exact time, as unrounded
+// hours. Hours are added as whole milliseconds and rounded only where they are written: once per pay line in the file, and
+// on the sheet. MICROS and typed hours have 2 decimals already, so this changes nothing about them.
+function tipHrsMs(h){return Math.round((+h||0)*3600000);}
+function tipHrs2(ms){return Math.round(ms/36000)/100;}
 // ── A PULL ASKS BEFORE IT TAKES ANYONE'S HOURS (Jarvis 12/27) ─────────────────
 //
 // A pull puts the register's hours in place of every restaurant row on the sheet. On dates whose hours came from the
@@ -7092,8 +7100,8 @@ let tipsPullAsking=false;   // its question is on the screen
 function tipsRestHours(){
   const by={};
   Object.keys(tipsState.hours||{}).forEach(nm=>{if(/\b(private|day)\s*party\b|\bpool\b/i.test(nm))return;   // not people: the merge skips them, the sheet hides them
-    const H=tipsState.hours[nm]||{};Object.keys(H).forEach(j=>{const c=H[j]||{},h=(+c.h||0)+(+c.o||0);if(c.src!=='rest'||!h)return;
-      const k=tipPersonKey(nm),p=by[k]||(by[k]={name:staffDisplayName(nm).name,h:0});p.h=Math.round((p.h+h)*100)/100;});});
+    const H=tipsState.hours[nm]||{};Object.keys(H).forEach(j=>{const c=H[j]||{},ms=tipHrsMs(c.h)+tipHrsMs(c.o);if(c.src!=='rest'||!ms)return;
+      const k=tipPersonKey(nm),p=by[k]||(by[k]={name:staffDisplayName(nm).name,ms:0,h:0});p.ms+=ms;p.h=tipHrs2(p.ms);});});
   return by;
 }
 function tipsPullTakes(people){
@@ -7165,18 +7173,21 @@ async function tipsPullFromPos(){
     if(usedBy[n]&&usedBy[n]!==k)n=n+' #'+(eid!=null?eid:'?');
     usedBy[n]=k;nameOf[k]=n;return n;
   };
-  const people={},warn=[];let posTips=0;
+  const people={},warn=[];let posTips=0,oldMini=false;
   rows.forEach(pr=>{
     const eid=pr.emp_id!=null?String(pr.emp_id):('x'+(pr.name||''));
     const jobs={};
     (pr.jobs||[]).forEach(j=>{
       const name=j.job||j.name||'Hourly';
       const e=jobs[name]||(jobs[name]={reg:0,ot:0,rate:undefined});
-      e.reg=Math.round((e.reg+(+j.regular||0))*100)/100;
-      e.ot=Math.round((e.ot+(+j.ot||0))*100)/100;
+      // The exact time, in ms. A mini from before 12/31 has only the hours it rounded shift by shift: those, and the line says so.
+      const exact=Number.isFinite(j.regular_ms)&&Number.isFinite(j.ot_ms);if(!exact)oldMini=true;
+      e.reg+=exact?j.regular_ms:tipHrsMs(j.regular);
+      e.ot+=exact?j.ot_ms:tipHrsMs(j.ot);
       if(j.rate_cents!=null)e.rate=Math.round(+j.rate_cents)/100;
     });
     if(!Object.keys(jobs).length)return;
+    Object.values(jobs).forEach(e=>{e.reg/=3600000;e.ot/=3600000;});   // to hours, unrounded
     const nm=nameFor(pr.emp_id,pr.name);
     people[eid]={name:nm,jobs:jobs};
     if(pr.open_shifts)warn.push(nm+' — '+pr.open_shifts+' shift'+(pr.open_shifts>1?'s':'')+' never punched out');
@@ -7233,16 +7244,17 @@ async function tipsPullFromPos(){
     :'  ·  no register-run tip-out nights in these dates yet — the busser split still comes from the 📄 timesheet PDF';
   const splitWarn=!!logErr||(!ps.posNights.length&&!Object.keys(tipsState.busserSplit||{}).length);
   // A shift over 16 h is somebody's pay being wrong too, so it is said here as loudly as an unpunched one, unless a manager
-  // approved it in full. The hours filled in are the mini's COUNTED hours (jobs[].regular and .ot): 16.00 for one it
+  // approved it in full. The hours filled in are the mini's COUNTED time (jobs[].regular_ms and .ot_ms): 16 h for one it
   // caps, the full span for an approved one (Vinny's B). Nothing here works them out from the punches.
   const longNote=[longS.cappedText,longS.lookText].filter(Boolean).map(t=>'  ·  ⚠ '+t).join('')+(longS.approvedText?'  ·  ✓ '+longS.approvedText:'');
   // (M1) …and so is a clock-out the mini filed itself. One that needs a real time goes first, in red: the hours just
   // filled in hold almost nothing for it. tipsAutoOutHTML keeps both on the Hours view after this line is dismissed.
   const staleNote=autoS.stale?('  ·  ⚠ '+autoS.staleText):'',filedNote=autoS.filed?('  ·  ⚠ '+autoS.filedText):'';
+  const oldNote=oldMini?'  ·  ⚠ the mini is on an older version: it sent hours rounded shift by shift, so some can be a few hundredths off':'';
   if(warn.length){
-    say('✓ '+n+' from the register — ⚠ '+warn.length+' unfinished shift'+(warn.length>1?'s':'')+': '+warn.slice(0,3).join('; ')+(warn.length>3?' …':'')+staleNote+longNote+filedNote+tipNote+clashNote+splitNote,autoS.stale?'#f87171':'#fbbf24');
+    say('✓ '+n+' from the register — ⚠ '+warn.length+' unfinished shift'+(warn.length>1?'s':'')+': '+warn.slice(0,3).join('; ')+(warn.length>3?' …':'')+staleNote+longNote+filedNote+oldNote+tipNote+clashNote+splitNote,autoS.stale?'#f87171':'#fbbf24');
   }else{
-    say('✓ hours for '+n+' employee'+(n===1?'':'s')+' pulled from the register — rates and tips untouched'+staleNote+longNote+filedNote+tipNote+clashNote+splitNote,autoS.stale?'#f87171':(longS.count||autoS.filed||clash.length||splitWarn)?'#fbbf24':'#34d399');
+    say('✓ hours for '+n+' employee'+(n===1?'':'s')+' pulled from the register — rates and tips untouched'+staleNote+longNote+filedNote+oldNote+tipNote+clashNote+splitNote,autoS.stale?'#f87171':(longS.count||autoS.filed||oldMini||clash.length||splitWarn)?'#fbbf24':'#34d399');
   }
 }
 // WHAT A PULL OR A TIMESHEET IMPORT SAID STAYS (Jarvis 12/27). Every save and redraw writes over the status line: their
@@ -7337,13 +7349,15 @@ function tipsPaychexCsv(){
     g.members.forEach(m=>{
       const tt=tipRowTotals(m);tips+=tt.paid;unpaid+=tt.upt+((tipsState.busserSplit||{})[m]||0);
       const h=tipHours(m);
-      Object.keys(h).forEach(sec=>{const p=h[sec],r=Math.round((+p.r||0)*100)/100,reg=+p.h||0,ot=+p.o||0;if(!(reg||ot))return;
+      Object.keys(h).forEach(sec=>{const p=h[sec],r=Math.round((+p.r||0)*100)/100,reg=tipHrsMs(p.h),ot=tipHrsMs(p.o);if(!(reg||ot))return;
         if(/training/i.test(sec)){trainH+=reg+ot;trainR=r;return;}
         byRate[r]=byRate[r]||{reg:0,ot:0};byRate[r].reg+=reg;byRate[r].ot+=ot;});
     });
     tips=Math.round(tips*100)/100;unpaid=Math.round(unpaid*100)/100;
     const rates=Object.keys(byRate).map(Number).sort((a,b)=>a-b);
-    const rows=rates.map(r=>({hours:byRate[r].reg,rate:r,ot:byRate[r].ot}));
+    // A pay line is one rate: its exact time over every position and spelling, rounded ONCE, here. Under 18 seconds is 0.00 h: no line.
+    const rows=rates.map(r=>({hours:tipHrs2(byRate[r].reg),rate:r,ot:tipHrs2(byRate[r].ot)})).filter(w=>w.hours||w.ot);
+    trainH=tipHrs2(trainH);if(!trainH)trainR=0;
     if(!rows.length&&(tips||unpaid||trainH))rows.push({hours:0,rate:0,ot:0});
     // The printed NAME column only — Worker ID is what Paychex actually matches on, so
     // this never risks an import; it only fixes what prints next to it. Vinny, with
@@ -7409,11 +7423,12 @@ function tipsCsvBtnHTML(){return `<button onclick="tipsDownloadCsv()" title="Sav
 function tipsRerender(){tipsRedraw();}   // kept as a name callers already use; same helper
 // ── Hours page — per person, hours by POSITION (weddings pull + MICROS import) ──
 // tipsState.hours[name] = { <section>: {h:hours, r:rate, o:ot} }  (a person can work
-// several positions at different rates — e.g. Bar $15 + Servers $25).
+// several positions at different rates — e.g. Bar $15 + Servers $25). h and o are not rounded after a register pull:
+// add them with tipHrsMs, show them with tipHrsShown.
 function tipHoursKey(){tipEnsureRange();const s=tipsState.start;return 'ct_hours_'+s.getFullYear()+'_'+(s.getMonth()+1)+'_'+s.getDate();}
 function tipHours(name){return (tipsState.hours&&tipsState.hours[name])?tipsState.hours[name]:{};}
-function tipHoursPosPay(p){const r=+(p&&p.r)||0;return Math.round((r*(+(p&&p.h)||0)+r*1.5*(+(p&&p.o)||0))*100)/100;}
-function tipHoursPersonTot(name){const h=tipHours(name);let reg=0,ot=0,pay=0;Object.keys(h).forEach(sec=>{reg+=+h[sec].h||0;ot+=+h[sec].o||0;pay+=tipHoursPosPay(h[sec]);});return {reg:Math.round(reg*100)/100,ot:Math.round(ot*100)/100,pay:Math.round(pay*100)/100};}
+function tipHrsShown(h){return typeof h==='number'?tipHrs2(tipHrsMs(h)):h;}   // as the sheet shows them: 2 decimals, like the file
+function tipHoursPosPay(p){const r=+(p&&p.r)||0;return Math.round((r*(+tipHrsShown(p&&p.h)||0)+r*1.5*(+tipHrsShown(p&&p.o)||0))*100)/100;}
 let tipsHoursSaveTimer=null;
 function tipsSaveHoursSoon(){
   // Same gate as every other save (see tipsSaveBlocked). This used to carry its own copy of
@@ -7448,8 +7463,18 @@ function hoursSrc(p){return (p&&p.src)||'wed';}   // legacy positions (no src) d
 // person shows ONCE, in the restaurant table, with ALL their positions (incl weddings)
 // under their name. Wedding-ONLY people (no rest position) show in the weddings table.
 function isRestEmp(name){const h=tipsState.hours[name]||{};return Object.keys(h).some(sec=>hoursSrc(h[sec])==='rest');}
-function tipHoursGrandAll(){let reg=0,ot=0,pay=0;Object.keys(tipsState.hours||{}).forEach(n=>{const t=tipHoursPersonTot(n);reg+=t.reg;ot+=t.ot;pay+=t.pay;});const he=document.getElementById('hgrand-hrs'),pe=document.getElementById('hgrand-pay');if(he)he.textContent=(Math.round((reg+ot)*100)/100).toFixed(2);if(pe)pe.textContent=tipMoney(pay);}
-function tipHoursGroupTot(g){let reg=0,ot=0,pay=0;g.members.forEach(m=>{const t=tipHoursPersonTot(m);reg+=t.reg;ot+=t.ot;pay+=t.pay;});return {reg:Math.round(reg*100)/100,ot:Math.round(ot*100)/100,pay:Math.round(pay*100)/100};}
+function tipHoursGrandAll(){let reg=0,ot=0,pay=0;tipGroupNames(Object.keys(tipsState.hours||{})).forEach(g=>{const t=tipHoursGroupTot(g);reg+=t.reg;ot+=t.ot;pay+=t.pay;});const he=document.getElementById('hgrand-hrs'),pe=document.getElementById('hgrand-pay');if(he)he.textContent=(Math.round((reg+ot)*100)/100).toFixed(2);if(pe)pe.textContent=tipMoney(pay);}
+// A person's hours are what the file writes: each rate's exact time over every position and spelling, rounded once (training
+// together, the way the file has it). So two positions at one rate can read 7.34 and 7.34 over a 14.69, and the file says 14.69.
+// The pay is the positions' own, moved by that hundredth. With 2-decimal hours all three are the plain sums they always were.
+function tipHoursGroupTot(g){
+  const by={},r2=v=>Math.round(v*100)/100;let reg=0,ot=0,pay=0;
+  g.members.forEach(m=>{const h=tipHours(m);Object.keys(h).forEach(sec=>{const p=h[sec],r=+p.r||0,tr=/training/i.test(sec),k=tr?'training':r2(r);
+    const l=by[k]||(by[k]={r,tr,reg:0,ot:0,sumR:0,sumO:0}),a=tipHrsMs(p.h),b=tipHrsMs(p.o);
+    l.reg+=a;l.ot+=b;l.sumR+=tipHrs2(a);l.sumO+=tipHrs2(b);pay+=tipHoursPosPay(p);});});
+  Object.values(by).forEach(l=>{const o=tipHrs2(l.ot),h=l.tr?tipHrs2(l.reg+l.ot)-o:tipHrs2(l.reg);reg+=h;ot+=o;pay+=l.r*(h-l.sumR)+l.r*1.5*(o-l.sumO);});
+  return {reg:r2(reg),ot:r2(ot),pay:r2(pay)};
+}
 // The position cell is the spelling's own; the person totals are the merged row's (every spelling).
 function tipHoursInput(name,sec,field,val){tipHoursSetPos(name,sec,field,val);const sid=sec.replace(/[^a-z0-9]/gi,'_');const pe=document.getElementById('hp-'+tipId(name)+'-'+sid);if(pe){const pp=tipHoursPosPay((tipsState.hours[name]||{})[sec]||{});pe.textContent=pp?tipMoney(pp):'';}const g=tipGroupFor(name),id=tipId(g.primary),t=tipHoursGroupTot(g);const re=document.getElementById('hreg-'+id);if(re)re.textContent=t.reg||'';const oe=document.getElementById('hot-'+id);if(oe)oe.textContent=t.ot||'';const te=document.getElementById('hpt-'+id);if(te)te.textContent=t.pay?tipMoney(t.pay):'';tipHoursGrandAll();tipsSaveHoursSoon();}
 // The hours line for someone with none (see hoursHTML).
@@ -8473,8 +8498,8 @@ function hoursHTML(){
   const inp=(name,sec,field,val,w,src)=>`<input inputmode="decimal" value="${val!=null?val:''}" placeholder="0" data-name="${esc(name)}" data-sec="${esc(sec)}" oninput="${src?'tipHoursInputHand':'tipHoursInput'}(this.dataset.name,this.dataset.sec,'${field}',this.value${src?",'"+src+"'":''})" style="width:${w||54}px;background:transparent;border:none;color:var(--text);text-align:right;padding:1px 2px 1px 4px;font-size:13px;font-family:inherit;outline:none">`;
   const cells=(name,sec,src)=>{const h=src?{}:(tipHours(name)[sec]||{}),id=tipId(name),sid=sec.replace(/[^a-z0-9]/gi,'_'),pay=tipHoursPosPay(h);
     return `<td style="border-right:1px solid var(--border);${bb};text-align:right;white-space:nowrap;padding-right:6px"><span style="color:var(--text-muted);font-size:12px">$</span>${inp(name,sec,'r',h.r,28,src)}</td>
-      <td style="border-right:1px solid var(--border);${bb};text-align:right">${inp(name,sec,'h',h.h,undefined,src)}</td>
-      <td style="border-right:1px solid var(--border);${bb};text-align:right">${inp(name,sec,'o',h.o,undefined,src)}</td>
+      <td style="border-right:1px solid var(--border);${bb};text-align:right">${inp(name,sec,'h',tipHrsShown(h.h),undefined,src)}</td>
+      <td style="border-right:1px solid var(--border);${bb};text-align:right">${inp(name,sec,'o',tipHrsShown(h.o),undefined,src)}</td>
       <td id="hp-${id}-${sid}" style="padding:2px 10px;text-align:right;font-weight:600;color:#34d399;border-left:2px solid var(--border);${bb};white-space:nowrap">${pay?tipMoney(pay):''}</td>`;};
   const posInput=(name,sec)=>{const id=tipId(name),sid=sec.replace(/[^a-z0-9]/gi,'_');return `<input id="hn-${id}-${sid}" value="${esc(sec)}" data-name="${esc(name)}" data-sec="${esc(sec)}" onchange="tipHoursRenamePos(this.dataset.name,this.dataset.sec,this.value)" placeholder="position" style="background:transparent;border:none;border-bottom:1px dashed var(--border);color:var(--text-dim);font-size:12px;width:82px;padding:1px 0;font-family:inherit;outline:none">`;};
   const addBtn=(name,src)=>`<button data-name="${esc(name)}" onclick="tipHoursAddRow(this.dataset.name,'${src}')" title="Add a position / special-rate row" style="background:transparent;border:1px solid var(--border);color:var(--text-muted);border-radius:5px;font-size:12px;line-height:1;padding:2px 6px;cursor:pointer;margin-left:8px">＋</button>`;

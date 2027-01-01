@@ -45,7 +45,7 @@ function world({ people = {}, aliases = {}, empIds = {}, cells = {}, hours = {},
     ${grab('tipRowTotals')}${grab('tipBusserSplitPeople')}${grab('tipHours')}${grab('csvEsc')}
     ${grab('tipPaychexId')}${grab('tipIdBadgeHTML')}
     ${grab('tipPersonKey')}${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}
-    ${grab('tipsPaychexCsv')}${grab('tipISO')}
+    ${grab('tipHrsMs')}${grab('tipHrs2')}${grab('tipsPaychexCsv')}${grab('tipISO')}
     const tipsPeriodFolder=()=>'11-16 to 11-29';
     const tipsSetStatus=(s,c)=>{ctx.status.push({s,c});};
     const window={};
