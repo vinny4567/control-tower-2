@@ -6760,8 +6760,10 @@ function tipBusserPoolDay(label){const d=(tipsState.busserSplitByDay||{})[label]
 // 0 is a number too: all of it was paid in cash. It stays through every pull, the time sheet import divides it instead of
 // the saved night's pool, and emptying the box takes it out again. The 'Busser Pool' cell always holds the number in force,
 // so the totals, check before payroll and the export work from it without knowing any of this.
-function tipPoolsTyped(){const P=tipsState.busserPools||{},out={};   // {"12/31":240.5}, the nights on the sheet only
-  tipDays().forEach(d=>{const v=P[tipISO(d)];if(v!=null)out[tipDayLabel(d)]=v;});return out;}
+function tipPoolsTyped(all){const P=tipsState.busserPools||{},out={};   // {"12/31":240.5}, the nights on the sheet only
+  // all = the nights outside the dates picked as well: the import divides every night on the time sheet, picked or not.
+  if(all)Object.keys(P).forEach(k=>{const p=k.split('-');out[(+p[1])+'/'+(+p[2])]=P[k];});
+  tipDays().forEach(d=>{const v=P[tipISO(d)];if(v!=null)out[tipDayLabel(d)]=v;else delete out[tipDayLabel(d)];});return out;}
 function tipPoolSaved(label){const e=(tipsState.nights||{})[label];return Math.round((+(e&&e.pools&&e.pools.busser)||0)*100)/100;}   // what the saved night says
 function tipPoolNow(label){const t=tipPoolsTyped();return label in t?t[label]:((tipCell('Busser Pool',label)||{}).u||tipBusserPoolDay(label));}
 // Everyone the split pays, whether or not they are on the roster. A busser who worked the
@@ -7078,7 +7080,7 @@ async function tipsImportTimesheet(input){
     const inPeriod={};tipDays().forEach(d=>inPeriod[tipDayLabel(d)]=true);
     // POS nights take the mini's shares, a night he typed a pool for divides that. ⛔ Not when the log could not be read: the
     // typed nights would be all there is, and the merge below would put them in place of every night already split.
-    const {split,byDay}=tipsComputeBusserSplit(shifts,log,inPeriod,null,logErr?{}:tipPoolsTyped());
+    const {split,byDay}=tipsComputeBusserSplit(shifts,log,inPeriod,null,logErr?{}:tipPoolsTyped(true));
     const stot=Object.values(split).reduce((a,b)=>a+b,0),nb=Object.keys(split).length;
     // An import that worked out no split must not erase the one already there. Passing an
     // empty split through is how a good period gets wiped by a bad read.

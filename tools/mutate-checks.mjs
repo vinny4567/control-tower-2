@@ -1657,7 +1657,7 @@ const M=[
   ['POOLS 9 · ⛔ the shares no longer add up to the pool: the odd cents are lost','check-tips-pools.mjs',
     tsub("    if(resid&&Object.keys(amts).length){const big=","    if(false){const big="),true],
   ['POOLS 10 · ⛔ an import that could not read the log throws away every other night\'s shares','check-tips-pools.mjs',
-    tsub("null,logErr?{}:tipPoolsTyped());","null,tipPoolsTyped());"),true],
+    tsub("null,logErr?{}:tipPoolsTyped(true));","null,tipPoolsTyped(true));"),true],
   ['POOLS 11 · ⛔ hours before 3:30 count in the split','check-tips-pools.mjs',
     tsub("const a=Math.max(0,o-Math.max(i,15.5));if(a>0)out.push(","const a=Math.max(0,o-i);if(a>0)out.push("),true],
   ['POOLS 12 · ⛔ a slipped decimal is paid out without a question','check-tips-pools.mjs',
@@ -1682,6 +1682,10 @@ const M=[
     tsub("  const _grand=tipsGrandTotals();","  const _grand=tipsGrandTotals();_grand.upt+=sumOf(runnerPool);"),true],
   ['POOLS 22 · BENIGN — the same row, its parts in another order','check-tips-pools.mjs',
     tsub("{name:'Runner Pool',line:'FOOD RUNNERS',","{line:'FOOD RUNNERS',name:'Runner Pool',"),false],
+  ['POOLS 23 · ⛔ a time sheet brought in with fewer dates picked divides the saved pool of a night he typed one for','check-tips-pools.mjs',
+    tsub("tipPoolsTyped(true)","tipPoolsTyped()"),true],
+  ['POOLS 24 · ⛔ …or uses what was typed for the same day of another year','check-tips-pools.mjs',
+    tsub("else delete out[tipDayLabel(d)];",""),true],
 ];
 
 let wrong=0;

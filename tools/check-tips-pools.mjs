@@ -244,6 +244,21 @@ console.log('\nE. it belongs to one date');
 // a register answer: [emp_id, name, hours from 4 PM on 12/31]
 const mini = (rows) => ({ tip_name_collisions: [], people: rows.map(([id, name, h]) => ({ emp_id: id, name, jobs: [{ job: 'Busser', regular: h, ot: 0, regular_ms: Math.round(h * 3600000), ot_ms: 0, rate_cents: 900 }] })),
   shifts: rows.map(([id, name, h]) => ({ emp_id: id, name, job: 'Busser', date: '2026-12-31', in: +new Date(2026, 11, 31, 16), out: +new Date(2026, 11, 31, 16) + h * 3600000 })) });
+console.log('\nE2. the time sheet is brought in with fewer dates picked');
+{
+  // the import divides every night on the time sheet, picked or not, so it has to know the pools he typed for the others too
+  const to = async (w, m, d) => { w.st().end = new Date(m === 1 ? 2027 : 2026, m - 1, d); w.reload(); await w.wait(); };
+  const fewer = async (w) => { await to(w, 12, 30); w.pdf = PDF; await w.import(); await w.wait(); const then = copy(w.split(NYE)); await to(w, 1, 10); return [then, copy(w.split(NYE))]; };
+  const typedAt = async (text, o) => { const w = await imported(o); if (text) await w.set(NYE, text); return w; };
+  const plain = await typedAt(''), p2 = await fewer(plain); ok('nothing typed: a night outside them keeps its shares', same(p2, [by(500, H31), by(500, H31)]), p2);
+  const his = await typedAt('240.50'), ref = await typedAt('240.50'), h2 = await fewer(his);
+  ok('⛔ a night outside them is still divided by the pool he typed, there and when all the dates are back', same(h2, [by(240.5, H31), by(240.5, H31)]) && his.pool(NYE) === 240.5, h2);
+  ok('⛔ …and the file is the one of a sheet whose dates were never changed', same(moved(ref, his), {}), moved(ref, his));
+  const nil = await fewer(await typedAt('0')); ok('⛔ …a typed 0 still leaves nobody a share', same(nil, [{}, {}]), nil);
+  const none = await imported({ log: [LOG[0]] }); none.tap(NYE); none.type('240.50'); none.useIt(); none.away(); await none.wait(); const only = await fewer(none); ok('⛔ …and a night the calculator never saved is still divided', same(only, [by(240.5, H31), by(240.5, H31)]), only);
+  const year = await imported(); year.st().busserPools = { '2025-12-31': 20 }; await year.import(); await year.wait(); ok('the same day of another year is not that night', same(year.split(NYE), by(500, H31)), year.split(NYE));
+}
+
 console.log('\nF. nothing to divide it by');
 {
   const older = { 'Ann Testbusser': 300, 'Bo Testbusser': 200 };   // a split saved without its clock times
