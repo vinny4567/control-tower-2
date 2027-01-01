@@ -48,6 +48,7 @@ const run=(which,text,file)=>{
   if(/^check-(printclasses|categories|specials|buttons)\.mjs$/.test(which)) cpSync(join(REPO,'pos-catalog.json'),join(TMP,'pos-catalog.json'));
   if(/^check-(reg)?buttons\.mjs$/.test(which)) cpSync(join(REPO,'pos-buttons.json'),join(TMP,'pos-buttons.json'));
   if(/^check-exact-hours\.mjs$/.test(which)) cpSync(join(REPO,'tools','fixture-labor-exact.json'),join(TMP,'tools','fixture-labor-exact.json'));
+  if(/^check-labor-exact\.mjs$/.test(which)) for(const f of ['fixture-labor-exact.json','fixture-labor-real.json']) cpSync(join(REPO,'tools',f),join(TMP,'tools',f));
   // ⛔ JUDGE THE WAY check-all DOES — BY FAIL LINES, NOT ONLY BY EXIT CODE.
   //
   // This read a non-zero exit as the only signal, and three check files (check-publish-shape,
@@ -1417,6 +1418,26 @@ const M=[
     tsub("p.m=1;tipsState.hours[name][sec]=p;}","p.m=1;tipsState.hours[name][sec]=p;Object.values(tipsState.hours[name]).forEach(q=>{if(q.h)q.h=tipHrs2(tipHrsMs(q.h));});}"),true],
   ['EXACT 21 · BENIGN — the same rounding written another way','check-exact-hours.mjs',
     tsub("function tipHrs2(ms){return Math.round(ms/36000)/100;}","function tipHrs2(ms){return +(Math.floor(ms/36000+0.5)/100).toFixed(2);}"),false],
+
+  // the exact time on the reports: POS → Reports → Labor and the labor tile on Net sales (check-labor-exact.mjs)
+  ['LABEX 1 · ⛔ the Labor report reads the older figures: $689.55 for 44 h','check-labor-exact.mjs',
+    tsub("const lb=r.labor&&posLabExact(r.labor);","const lb=r.labor;"),true],
+  ['LABEX 2 · ⛔ the Net sales tile reads them, so the two screens disagree','check-labor-exact.mjs',
+    tsub("const lb=posLabExact(r.labor),t=lb.totals||{},people=","const lb=r.labor,t=lb.totals||{},people="),true],
+  ['LABEX 3 · ⛔ a job without its exact pay goes unnoticed: exact and older figures on one screen','check-labor-exact.mjs',
+    tsub("&&(p.jobs||[]).every(j=>time(j)&&c(j.regular_pay_cents)&&c(j.ot_pay_cents))",""),true],
+  ['LABEX 4 · ⛔ an older mini\'s rounded hours are shown, and the report does not say so','check-labor-exact.mjs',
+    tsub("color:#fbbf24;font-size:13px\">⚠ ${POS_LAB_OLD}</div>`:''}","color:#fbbf24;font-size:13px\"></div>`:''}"),true],
+  ['LABEX 5 · ⛔ …nor the tile','check-labor-exact.mjs',
+    tsub("lb.older?`<span style=\"color:#fbbf24\">⚠ ${POS_LAB_OLD}</span>`:''","''"),true],
+  ['LABEX 6 · ⛔ a job with no pay rate on file reads as $0.00','check-labor-exact.mjs',
+    tsub("pay_cents:j.regular_pay_cents===null||j.ot_pay_cents===null?null:j.regular_pay_cents+j.ot_pay_cents}","pay_cents:j.regular_pay_cents+j.ot_pay_cents}"),true],
+  ['LABEX 7 · ⛔ the total adds up hours that were rounded already: 22.02 for 22 h 2 m','check-labor-exact.mjs',
+    tsub("hours:tipHrs2(t.ms),pay:","hours:Math.round(people.reduce((a,p)=>a+tipHrs2(p.ms),0)*100)/100,pay:"),true],
+  ['LABEX 8 · ⛔ hundredths made from hours, not milliseconds: 8 h 4 m 30 s reads 8.07','check-labor-exact.mjs',
+    tsub("const hrs=x=>({regular:tipHrs2(x.regular_ms),","const hrs=x=>({regular:Math.round(x.regular_ms/3600000*100)/100,"),true],
+  ['LABEX 9 · BENIGN — the same answer, its parts in another order','check-labor-exact.mjs',
+    tsub("return {...lb,totals:{...t,...hrs(t),hours:tipHrs2(t.ms),pay:t.exact_pay_cents},","return {...lb,totals:{...t,pay:t.exact_pay_cents,hours:tipHrs2(t.ms),...hrs(t)},"),false],
 
   // ── tipsPull SKIPS PRACTICE-MODE LOG ENTRIES (check-tips-pull-practice) ─────────────────
   ['PRACTICE 1 · ⛔ tipsPull stops skipping practice entries entirely — a newer practice night can replace a real one again','check-tips-pull-practice.mjs',

@@ -109,6 +109,7 @@ const plain = (b) => JSON.parse(JSON.stringify(b, (k, v) => (k === 'long' || k =
 
 // ── B. POS → Reports → Labor ─────────────────────────────────────────────────────────────────────────────────────────
 const moneyLine = src.match(/const posRepMoney=.*;/)[0];
+const EXACT = src.includes('function posLabExact(') ? grab('tipHrs2') + src.match(/const POS_LAB_OLD=.*\n/)[0] + grab('posLabExact') : '';   // the report reads the mini's exact time and pay (check-labor-exact.mjs)
 const R = new Function(`
   function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   ${moneyLine}
@@ -118,7 +119,7 @@ const R = new Function(`
   const posRange=()=>({to:'2026-12-14'}),posBizToday=()=>'2026-12-20';
   const posStat=(label,value,sub)=>'STAT|'+label+'|'+value+'|'+sub;
   ${grab('posLabHrs')}${grab('posLabOt')}${grab('posLabPay')}${grab('posLabPct')}${grab('posLabNet')}${grab('posLabPctColor')}${LONG_SRC}${AUTO_SRC}
-  ${grab('posRepLabor')}${grab('posNsLaborHTML')}
+  ${EXACT}${grab('posRepLabor')}${grab('posNsLaborHTML')}
   return {posRepLabor,posNsLaborHTML};`)();
 {
   const html = R.posRepLabor({ labor: BODY, sales: { net_sales_cents: 500000 } });

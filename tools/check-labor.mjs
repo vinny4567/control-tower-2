@@ -22,6 +22,7 @@ const grab = (name) => {
 const moneyLine = src.match(/const posRepMoney=.*;/)[0];
 const longSay = src.slice(src.indexOf('const POS_LONG_SAY='), src.indexOf('};', src.indexOf('const POS_LONG_SAY=')) + 2);   // …and says how a shift over 16 h counts (check-long-shifts.mjs)
 const autoSay = src.slice(src.indexOf('const POS_AUTO_SAY='), src.indexOf('}};', src.indexOf('const POS_AUTO_SAY=')) + 3);   // the report also names the clock-outs the mini filed (check-auto-clockout.mjs)
+const EXACT = src.includes('function posLabExact(') ? grab('tipHrs2') + src.match(/const POS_LAB_OLD=.*\n/)[0] + grab('posLabExact') : '';   // the report reads the mini's exact time and pay (check-labor-exact.mjs)
 const L = new Function(`
   function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   ${moneyLine}
@@ -29,7 +30,7 @@ const L = new Function(`
   const posRepEmpty=(m)=>'EMPTY:'+m;
   const posRepMissing=(w,t)=>'MISSING:'+w;
   ${grab('posLabHrs')}${grab('posLabOt')}${grab('posLabPay')}${grab('posLabPct')}${grab('posLabNet')}${grab('posLabPctColor')}${longSay}${grab('posLongHow')}${grab('posLongShifts')}${grab('posLongMark')}
-  ${autoSay}${grab('posFlagged')}${grab('posAutoRule')}${grab('posAutoShifts')}${grab('posRepLabor')}
+  ${autoSay}${grab('posFlagged')}${grab('posAutoRule')}${grab('posAutoShifts')}${EXACT}${grab('posRepLabor')}
   return {posLabHrs,posLabOt,posLabPay,posRepLabor};`)();
 
 let bad = 0;

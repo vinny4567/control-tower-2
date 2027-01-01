@@ -78,11 +78,12 @@ console.log('\nA. what the mini sent, counted and named');
 console.log('\nB. the Labor report and the Net sales tile');
 const HTMLESC = "function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');}\n";
 const LONG = has('posLongHow') ? grabConst('POS_LONG_SAY') + all(['posLongHow', 'posLongShifts', 'posLongMark']) : grab('posLongShifts');   // how a shift over 16 h is said is check-long-shifts.mjs's
+const EXACT = src.includes('function posLabExact(') ? grab('tipHrs2') + src.match(/const POS_LAB_OLD=.*\n/)[0] + grab('posLabExact') : '';   // the report reads the mini's exact time and pay (check-labor-exact.mjs)
 const R = new Function(HTMLESC + src.match(/const posRepMoney=.*;/)[0] + `
   const posCardCss='card';const posRepEmpty=(m)=>'EMPTY:'+m;const posRepMissing=(w)=>'MISSING:'+w;
   const posRange=()=>({to:'2026-12-20'}),posBizToday=()=>'2026-12-28';
   const posStat=(label,value,sub)=>'STAT|'+label+'|'+value+'|'+sub;
-  ${all(['posLabHrs', 'posLabOt', 'posLabPay', 'posLabPct', 'posLabNet', 'posLabPctColor'])}${LONG}${AUTO}${all(['posRepLabor', 'posNsLaborHTML'])}
+  ${all(['posLabHrs', 'posLabOt', 'posLabPay', 'posLabPct', 'posLabNet', 'posLabPctColor'])}${LONG}${AUTO}${EXACT}${all(['posRepLabor', 'posNsLaborHTML'])}
   return {posRepLabor,posNsLaborHTML};`)();
 {
   const rep = (lb) => R.posRepLabor({ labor: lb, sales: { net_sales_cents: 500000 } }), html = rep(REAL), c = strip(html), w = c.indexOf('WHO');
