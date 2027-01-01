@@ -55,7 +55,7 @@ function world({ people = STAFF, aliases = {}, state = {}, labor = null, log = [
     ${grab('tipCanon')}
     ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipISO')}${grab('tipDayLabel')}
     ${grab('staffKeyOf')}${grab('staffResolveForTips')}
-    ${grab('tipsStaffByEmpId')}${grab('tipsPosPersonName')}${grab('tipsComputeBusserSplit')}${grab('tipsApplyPosSplit')}
+    ${grab('tipsStaffByEmpId')}${grab('tipsPosPersonName')}${grab('tipPoolsTyped')}${grab('tipsComputeBusserSplit')}${grab('tipsApplyPosSplit')}
     let tipsPullAsking=false;const posAsk=async()=>true;   // what a pull asks first is check-pull-asks.mjs's; here the answer is yes
     ${grab('staffDisplayName')}${grab('tipPersonKey')}${grab('tipHrsMs')}${grab('tipHrs2')}${grab('tipsRestHours')}${grab('tipsPullTakes')}
     ${grab('tipsMergeMicros')}${grabConst('POS_LONG_SAY')}${grab('posLongHow')}${grab('posLongShifts')}${grabConst('POS_AUTO_SAY')}${grab('posFlagged')}${grab('posAutoRule')}${grab('posAutoShifts')}${grab('tipsPullFromPos')}const document={getElementById:()=>null};${grab('tipsPullSay')}
@@ -215,7 +215,7 @@ const LABOR = {
 
 // ── the MICROS import passes its period, so POS nights count there too ──────────────────
 ok('the MICROS timesheet import hands the period to the split (a POS night inside it uses the mini\'s shares)',
-   /tipsComputeBusserSplit\(shifts,log,inPeriod\)/.test(grab('tipsImportTimesheet')));
+   /tipsComputeBusserSplit\(shifts,log,inPeriod,/.test(grab('tipsImportTimesheet')));   // 1/1/27: the pool he types comes after it (check-tips-pools)
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

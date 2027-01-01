@@ -167,7 +167,7 @@ function world({ labor, state = {}, from = [2026, 10, 16], to = [2026, 10, 29], 
     ${grab('tipCanon')}
     ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipISO')}${grab('tipDayLabel')}
     ${grab('staffKeyOf')}${grab('staffResolveForTips')}
-    ${grab('tipsStaffByEmpId')}${grab('tipsPosPersonName')}${grab('tipsComputeBusserSplit')}${grab('tipsApplyPosSplit')}
+    ${grab('tipsStaffByEmpId')}${grab('tipsPosPersonName')}${grab('tipPoolsTyped')}${grab('tipsComputeBusserSplit')}${grab('tipsApplyPosSplit')}
     let tipsPullAsking=false;const posAsk=async()=>true;   // what a pull asks first is check-pull-asks.mjs's; here the answer is yes
     ${grab('staffDisplayName')}${grab('tipPersonKey')}${grab('tipHrsMs')}${grab('tipHrs2')}${grab('tipsRestHours')}${grab('tipsPullTakes')}
     ${grab('tipsMergeMicros')}${LONG_SRC}${AUTO_SRC}${grab('tipsPullFromPos')}const document={getElementById:()=>null};${grab('tipsPullSay')}

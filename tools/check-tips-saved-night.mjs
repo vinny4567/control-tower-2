@@ -84,7 +84,7 @@ async function sheet(steps, { preCells = {}, code = src } = {}) {
       let cur=null; const TIPS_LOG_URL='x';
       const fetch=async ()=>cur.refuse?{ok:false,status:cur.refuse,json:async()=>({error:'Unauthorized'})}:{ok:true,status:200,json:async()=>JSON.parse(JSON.stringify({log:cur.log}))};
       const schedFetch=(...a)=>fetch(...a);
-      ${grab('tipsCheckNights', code)}${grab('tipsPartyName', code)}${grab('tipsPullLiveNight', code)}${grab('tipsPull', code)}
+      ${grab('tipsCheckNights', code)}${grab('tipsPartyName', code)}${grab('tipsPullLiveNight', code)}${grab('tipISO', code)}${grab('tipPoolsTyped', code)}${grab('tipsPull', code)}
       const tipsSaveHoursSoon=()=>{}; const tipsRerender=()=>{}; const confirm=()=>true;
       ${grab('tipHoursDelPerson', code)}
       ${grab('tipBusserPoolDay', code)}${grab('tipMoney', code)}${grab('tipsCheckBanner', code)}
@@ -135,7 +135,8 @@ const G = await sheet([
     { lb: '12/21', t: WHY + 'Bea Test, Unpaid $38.00 on the sheet, $35.00 in the saved night' },
     { lb: '12/22', t: WHY + 'Ana Example, Paid $120.00 on the sheet, $165.00 in the saved night; Rob Sample, Unpaid $30.00 on the sheet, not in the saved night' },
   ]), pay.differs);
-  ok('⭐ nothing G2 notes is saved: every save is just cells and adds', G.every((a) => a.saves.every((v) => Object.keys(v).sort().join() === 'adds,cells')), G.map((a) => a.saves.map((v) => Object.keys(v))));
+  // (1/1/27: and the busser pools he typed, busserPools: check-tips-pools.)
+  ok('⭐ nothing G2 notes is saved: every save is just cells, adds and the busser pools he typed', G.every((a) => a.saves.every((v) => Object.keys(v).sort().join() === 'adds,busserPools,cells')), G.map((a) => a.saves.map((v) => Object.keys(v))));
   ok('…and it is not a check-before-payroll ⚠ on the date (box only)', !Object.keys(pay.byDay).length, pay.byDay);
 }
 
@@ -244,7 +245,7 @@ function world({ cells = {}, savedNights = null, hoursOut = {} } = {}) {
     ${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}
     ${grab('tipsCheckBanner')}
     ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}
-    ${grab('tipsPullSaidHTML')}${grab('tipsHTML')}
+    ${grab('tipsPullSaidHTML')}${grab('tipPoolsTyped')}${grab('tipPoolSaved')}${grab('tipPoolNow')}${grab('tipsHTML')}
     ctx.html=tipsHTML;
   `)(ctx);
   return ctx.html();

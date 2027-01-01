@@ -130,7 +130,7 @@ async function pulls(steps, preCells = {}, code = src) {
       const TIPS_LOG_URL='x';
       ${FETCH}
       ${grab('tipsCheckNights', code)}
-      ${grab('tipsPullLiveNight', code)}
+      ${grab('tipsPullLiveNight', code)}${grab('tipISO', code)}${grab('tipPoolsTyped', code)}
       ${grab('tipsPull', code)}
       ctx.after=[];
       for(const st of steps){const r0=redraws,s0=shown.length;let threw=null;
@@ -349,7 +349,7 @@ function world({ start = '2026,11,21', end = '2027,0,3', cells = {}, split = {},
     ${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}
     ${HAS_BANNER ? grab('tipsCheckBanner') : ''}
     ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}
-    ${grab('tipsPullSaidHTML')}${grab('tipsHTML')}
+    ${grab('tipsPullSaidHTML')}${grab('tipPoolsTyped')}${grab('tipPoolSaved')}${grab('tipPoolNow')}${grab('tipsHTML')}
     ctx.html=tipsHTML;
   `)(ctx);
   return ctx.html();

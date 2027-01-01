@@ -189,7 +189,7 @@ async function pull(log, preCells = {}, code = src) {
       ${grab('tipSetComp', code)}
       const TIPS_LOG_URL='x'; const fetch=async ()=>({ok:true,status:200,json:async()=>(${JSON.stringify({ log })})}); const schedFetch=(...a)=>fetch(...a);
       ${HAS ? grab('tipsCheckNights', code) : ''}
-      ${grab('tipsPullLiveNight', code)}
+      ${grab('tipsPullLiveNight', code)}${grab('tipISO', code)}${grab('tipPoolsTyped', code)}
       ${grab('tipsPull', code)}
       await tipsPull(false);
       const first=redraws;
@@ -210,7 +210,8 @@ console.log('\n6. tipsPull: display only');
   ok('⛔ tipsPull keeps the flags for the tab to show: 12/25 same as 12/24', (ck.byDay['12/25'] || []).includes('same people and amounts as 12/24'), ck);
   const st = w.statusCalls.filter((x) => /calculator|Nothing new/.test(x.s)).shift() || {};
   ok('⛔ the pull status says "check before payroll", in amber', /⚠ check before payroll: 12\/24 — .*12\/25 — /.test(st.s || '') && st.c === '#fbbf24', st);
-  ok('⭐ nothing new is saved: the sheet still saves only its cells and adds', w.saved.length >= 1 && w.saved.every((v) => Object.keys(v).sort().join() === 'adds,cells'), w.saved.map((v) => Object.keys(v)));
+  // (1/1/27: and the busser pools he typed, busserPools: check-tips-pools.)
+  ok('⭐ nothing new is saved: the sheet still saves only its cells, adds and the busser pools he typed', w.saved.length >= 1 && w.saved.every((v) => Object.keys(v).sort().join() === 'adds,busserPools,cells'), w.saved.map((v) => Object.keys(v)));
   // every amount already on the sheet (typed earlier, or a pull before this one): this pull fills nothing new
   const typed = await pull([eve, copyOf(eve, '12/25/2026', '2026-12-26T21:00:00Z')], w.cells);
   ok('⛔ the tab is redrawn when the flags first appear, though the pull filled nothing new', typed.redraws[0] === 1 && !typed.statusCalls.some((x) => /Pulled \d/.test(x.s)), { redraws: typed.redraws, status: typed.statusCalls.map((x) => x.s) });
@@ -248,7 +249,7 @@ function world(checkNights) {
     ${grab('tipGroupNames')}${grab('tipGroupFor')}${grab('tipRegisterGroups')}${grab('tipGroupDayCell')}${grab('tipGroupTotals')}
     ${src.includes('function tipsCheckBanner(') ? grab('tipsCheckBanner') : ''}
     ${src.includes('function tipsStatusSpan(') ? grab('tipsKeptErrs') + grab('tipsStatusSpan') : ''}
-    ${grab('tipsPullSaidHTML')}${grab('tipsHTML')}
+    ${grab('tipsPullSaidHTML')}${grab('tipPoolsTyped')}${grab('tipPoolSaved')}${grab('tipPoolNow')}${grab('tipsHTML')}
     ctx.html=tipsHTML;
   `)(ctx);
   return ctx.html();

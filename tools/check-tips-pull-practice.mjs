@@ -56,7 +56,7 @@ async function run(log, code = src) {
       ${grab('tipCell', code)}
       ${grab('tipSetComp', code)}
       const TIPS_LOG_URL='x'; const TIPS_LOG_KEY=()=>''; const fetch=async (url)=>({ok:true,status:200,json:async()=>(${JSON.stringify({ log })})}); const schedFetch=(...a)=>fetch(...a);
-      ${grab('tipsCheckNights', code)}
+      ${grab('tipsCheckNights', code)}${grab('tipISO', code)}${grab('tipPoolsTyped', code)}
       ${grab('tipsPull', code)}
       await tipsPull(false);
       ctx.cells=tipsState.cells;ctx.statusCalls=statusCalls;ctx.savedSoonCalled=savedSoonCalled;

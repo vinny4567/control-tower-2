@@ -52,7 +52,7 @@ function world({ store = {}, labor = REAL, log = [], staff = {}, aliases = {}, s
     ${grabLast('tipMoney')}${grabConst('POS_LONG_SAY')}${grabConst('POS_AUTO_SAY')}
     ${['posAsk', 'docTime', 'tipsPullSay', 'tipsPullSaidHTML', 'kvFailed', 'kvGetOrLegacy', 'tipParseISO', 'tipCurrentPeriod', 'tipPeriodKey', 'tipHoursKey', 'tipLegacyKey', 'tipsInit', 'tipsReload', 'tipsSetStart', 'tipsSetEnd',
     'tipsSaveBlocked', 'tipsSaveHoursSoon', 'tipCanon', 'tipNormKey', 'tipEnsureRange', 'tipDays', 'tipISO', 'tipDayLabel', 'staffKeyOf', 'staffResolveForTips', 'staffDisplayName', 'tipPersonKey', 'tipsStaffByEmpId', 'tipsPosPersonName',
-    'tipsClockDec', 'tipsClock24', 'tipsParseMicros', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsPullFromPos', 'tipsImportTimesheet', 'tipHrsMs', 'tipHrs2', 'tipsRestHours',
+    'tipsClockDec', 'tipsClock24', 'tsDec', 'tipsBusserShifts', 'tipsParseMicros', 'tipPoolsTyped', 'tipsComputeBusserSplit', 'tipsApplyPosSplit', 'tipsMergeMicros', 'tipsPullFromPos', 'tipsImportTimesheet', 'tipHrsMs', 'tipHrs2', 'tipsRestHours',
     'posLongHow', 'posLongShifts', 'posFlagged', 'posAutoRule', 'posAutoShifts'].concat(never ? [] : 'tipsPullTakes').filter((n) => !/^tips(RestHours|PullTakes)$/.test(n) || has(n)).map(grab).join('')}
     ${never ? "const tipsPullTakes=()=>'';" : ''}
     ctx.pull=()=>{tipsPullFromPos().catch((e)=>{ctx.threw=String(e);});};ctx.st=()=>tipsState;ctx.reload=tipsReload;ctx.setStart=tipsSetStart;ctx.setEnd=tipsSetEnd;ctx.saidHTML=tipsPullSaidHTML;

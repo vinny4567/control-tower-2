@@ -57,7 +57,7 @@ async function sheet(steps, { preCells = {} } = {}) {
       ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipDayLabel')}${grab('tipISO')}${grab('tipCell')}${grab('tipSetComp')}
       let cur=null; const TIPS_LOG_URL='log', EVENTS_TIPS_URL='events';
       const schedFetch=async (u)=>({ok:true,status:200,json:async()=>JSON.parse(JSON.stringify(u==='log'?{log:cur.log}:{events:cur.wed}))});
-      ${grab('tipsCheckNights')}${grab('tipsPartyName')}${grab('tipsPullLiveNight')}${grab('tipsPull')}${grab('tipsPullWeddings')}
+      ${grab('tipsCheckNights')}${grab('tipsPartyName')}${grab('tipsPullLiveNight')}${grab('tipPoolsTyped')}${grab('tipsPull')}${grab('tipsPullWeddings')}
       ${grab('tipBusserPoolDay')}${grab('tipMoney')}${grab('tipsCheckBanner')}
       ctx.after=[];
       for(const st of steps){
