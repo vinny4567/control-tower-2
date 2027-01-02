@@ -3,7 +3,7 @@
 //     node tools/check-staff-carry.mjs
 //
 // The retired tip roster's alias map (cloud KV ct_tips_roster → .aliases) did the import-time
-// canonicalising — "priscill lagace" (MICROS) → Priscilla. Staff aliases do it now, but not
+// canonicalising — "penelop lamont" (MICROS) → Penelope. Staff aliases do it now, but not
 // every old spelling made it across, so a MICROS import would file those people under a second
 // name. One-time: list each old spelling that doesn't already reach the right Staff person;
 // Apply sends one op:'alias' per row. Never applied: a target not live on Staff, or a spelling
@@ -55,22 +55,22 @@ function world({ people = {}, aliases = {}, roster, kvFails = false, confirmAnsw
 }
 const P = (key, name, extra = {}) => ({ [key]: { key, name, ...extra } });
 
-// The real shape that broke: Staff knows "priscilla la gace" → Lagace, but not the MICROS spelling.
+// The real shape that broke: Staff knows "penelope la mont" → Lamont, but not the MICROS spelling.
 const people = {
-  ...P('priscilla lagace', 'Priscilla Lagace', { pid: 'p1' }),
+  ...P('penelope lamont', 'Penelope Lamont', { pid: 'p1' }),
   ...P('amy server', 'Amy Server', { pid: 'p2' }),
   ...P('bea busser', 'Bea Busser', { pid: 'p3' }),
   ...P('olive old', 'Olive Old', { pid: 'p4', removed: { at: 1 } }),
 };
-const aliases = { 'priscilla la gace': 'priscilla lagace' };
+const aliases = { 'penelope la mont': 'penelope lamont' };
 const roster = {
   sections: {},
   aliases: {
-    'priscill lagace': 'Priscilla La Gace',   // MICROS spelling → old canon → (Staff alias) → Lagace : TO ADD
-    'priscilla la gace': 'Priscilla La Gace', // already reaches Lagace                              : done
+    'penelop lamont': 'Penelope La Mont',   // MICROS spelling → old canon → (Staff alias) → Lamont : TO ADD
+    'penelope la mont': 'Penelope La Mont', // already reaches Lamont                              : done
     'amy servr': 'Amy Server',                // new (typo) spelling for a live person                : TO ADD
     'amy s': 'Amy Server',                    // keys to just "amy" — would catch every Amy             : short
-    'mike fornero': 'Mike Fornero',           // old canon not on Staff                               : nostaff
+    'mike forrest': 'Mike Forrest',           // old canon not on Staff                               : nostaff
     'olive olde': 'Olive Old',                   // target is a removed person                          : former
     'bea busser': 'Amy Server',               // spelling already reaches SOMEBODY ELSE (Bea)        : clash
   },
@@ -81,11 +81,11 @@ const roster = {
   await w.build();
   const rows = w.st().carry.rows, by = s => rows.find(r => r.spelling === s);
   ok('reads the retired roster from the cloud, read-only (one kvGet of ct_tips_roster)', w.calls.kvGets.length === 1 && w.calls.kvGets[0] === 'ct_tips_roster');
-  ok('⛔ the MICROS spelling "priscill lagace" is proposed for Priscilla LAGACE — through the old canon AND Staff\'s own alias', by('priscill lagace') && by('priscill lagace').status === 'todo' && by('priscill lagace').pid === 'p1' && by('priscill lagace').targetName === 'Priscilla Lagace');
-  ok('a spelling that already reaches the right person is not listed — counted as done', !by('priscilla la gace') && w.st().carry.done === 1);
+  ok('⛔ the MICROS spelling "penelop lamont" is proposed for Penelope LAMONT — through the old canon AND Staff\'s own alias', by('penelop lamont') && by('penelop lamont').status === 'todo' && by('penelop lamont').pid === 'p1' && by('penelop lamont').targetName === 'Penelope Lamont');
+  ok('a spelling that already reaches the right person is not listed — counted as done', !by('penelope la mont') && w.st().carry.done === 1);
   ok('a new spelling for a live person is proposed', by('amy servr') && by('amy servr').status === 'todo' && by('amy servr').pid === 'p2');
   ok('⛔ a spelling that keys to ONE word ("amy s" → "amy") is too broad — listed, never applied', by('amy s') && by('amy s').status === 'short');
-  ok('⛔ an old name that isn\'t on Staff is listed as "not on Staff", never guessed', by('mike fornero') && by('mike fornero').status === 'nostaff' && by('mike fornero').pid === null);
+  ok('⛔ an old name that isn\'t on Staff is listed as "not on Staff", never guessed', by('mike forrest') && by('mike forrest').status === 'nostaff' && by('mike forrest').pid === null);
   ok('⛔ a target who is no longer on staff is listed as former, not applied', by('olive olde') && by('olive olde').status === 'former');
   ok('⛔ a spelling that already reaches SOMEBODY ELSE is a clash — listed, not applied', by('bea busser') && by('bea busser').status === 'clash' && by('bea busser').nowName === 'Bea Busser');
   ok('rows to add sort first', rows[0].status === 'todo' && rows[1].status === 'todo');
@@ -96,7 +96,7 @@ const roster = {
   await w.apply();
   ok('Apply asks first', w.calls.confirms.length === 1);
   ok('⛔ exactly one op:"alias" per addable row — nothing for nostaff / former / clash', w.calls.writes.length === 2 && w.calls.writes.every(o => o.op === 'alias'));
-  ok('⛔ each write carries the right person and the old spelling', w.calls.writes.some(o => o.pid === 'p1' && o.spelling === 'priscill lagace') && w.calls.writes.some(o => o.pid === 'p2' && o.spelling === 'amy servr'));
+  ok('⛔ each write carries the right person and the old spelling', w.calls.writes.some(o => o.pid === 'p1' && o.spelling === 'penelop lamont') && w.calls.writes.some(o => o.pid === 'p2' && o.spelling === 'amy servr'));
   ok('the panel closes afterwards and reports the count', w.st().showCarry === false && /2 carried over/.test(w.calls.alerts[0] || ''));
 }
 {
@@ -110,7 +110,7 @@ const roster = {
   await w.build();
   w.st().aliases['amy servr'] = 'amy server';
   await w.apply();
-  ok('⛔ a spelling linked elsewhere in the meantime is re-checked and NOT re-sent', w.calls.writes.length === 1 && w.calls.writes[0].spelling === 'priscill lagace');
+  ok('⛔ a spelling linked elsewhere in the meantime is re-checked and NOT re-sent', w.calls.writes.length === 1 && w.calls.writes[0].spelling === 'penelop lamont');
 }
 {
   const w = world({ people, aliases, roster, kvFails: true });
@@ -123,7 +123,7 @@ const roster = {
   ok('a roster with no alias map says so', /no old spellings/.test(w.st().carry.err || ''));
 }
 {
-  const w = world({ people, aliases: { ...aliases, 'priscill lagace': 'priscilla lagace', 'amy servr': 'amy server' }, roster });
+  const w = world({ people, aliases: { ...aliases, 'penelop lamont': 'penelope lamont', 'amy servr': 'amy server' }, roster });
   await w.build(); await w.apply();
   ok('nothing left to add → Apply refuses with a message, sends nothing', w.calls.writes.length === 0 && w.calls.alerts.length === 1);
 }

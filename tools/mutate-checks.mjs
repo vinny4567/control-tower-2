@@ -849,26 +849,6 @@ const M=[
   ['JOB3 6 · ⛔ a variant with no rate is published as 0','check-job-rate-override.mjs',
     tsub("    if(!s||s===job||!(r>0))return;","    if(!s||s===job)return;"),true],
 
-  // ── STAFF CLEANUP 1: PLAN BEFORE APPLY (check-staff-cleanup-1) ─────────────────────
-  ['SC1 1 · ⛔ the mutations move back INTO the plan pass — Cancel no longer undoes anything','check-staff-cleanup-1.mjs',
-    tsub("    note('merge: '+loserName+' → '+keeperName,()=>{\n      const loser=staffS.people[lk];\n      if(loser&&!loser.removed){",
-         "    const loser=staffS.people[lk];\n    if(loser&&!loser.removed){"),true],
-  ['SC1 2 · the "nothing left to do" short-circuit is removed — a second press shows an empty confirm dialog','check-staff-cleanup-1.mjs',
-    tsub("  if(!actions.length){alert('Nothing left to do — every line already matches:\\n\\n'+lines.join('\\n'));return}\n  if(!confirm(",
-         "  if(!confirm("),true],
-  ['SC1 3 · ⛔ actions run even when confirm() is declined','check-staff-cleanup-1.mjs',
-    tsub("  actions.forEach(fn=>fn());\n  staffSave();",
-         "  staffSave();\n  actions.forEach(fn=>fn());"),true],
-  ['SC1 4 · ⛔ Sophia Evans’s removed tombstone gets un-removed by the merge path (Jarvis said keep it removed)','check-staff-cleanup-1.mjs',
-    tsub("      staffS.aliases[lk]=kk;\n      // Deliberately NOT touching staffS.people[lk].removed — Jarvis: \"keep it removed\".\n    });",
-         "      staffS.aliases[lk]=kk;\n      delete staffS.people[lk].removed;\n    });"),true],
-  ['SC1 5 · a position fill overwrites someone who ALREADY has a position','check-staff-cleanup-1.mjs',
-    tsub("    if(p.positions&&p.positions.length){note('✓ already has positions, left alone: '+name);return}\n",
-         ""),true],
-  ['SC1 6 · BENIGN — a status-line wording tweak, no behaviour change','check-staff-cleanup-1.mjs',
-    tsub("note('no position to give (hours were all skip-listed types): '+name);return}",
-         "note('no position to give — the hours were all a skip-listed type: '+name);return}"),false],
-
   // ── REGISTER SIGN-IN NUMBER: NEVER LOCAL, FOR GOOD (check-signin-number) ───────────
   ['SIGN 1 · ⛔ the retired plaintext write comes back onto p.register.signin','check-signin-number.mjs',
     tsub("    p.register=p.register||{};\n    const wasNewEmpId=p.register.emp_id==null;   // decides whether to carry emp_id in the patch below\n    p.register.pin_set=true;\n    delete p.register.pin_pending;\n    delete p.register.signin;      // in case this record still carries the retired field\n    delete p.register.signin_at;",
@@ -922,7 +902,7 @@ const M=[
   ['NAMES 5 · ⛔ the row\'s department dropdown switches to the RESOLVED name as its key — the write targets whoever that display name happens to resolve to','check-tips-staffnames.mjs',
     tsub("data-name=\"${esc(name)}\" onchange=\"tipSetDept(this.dataset.name,this.value)\"",
          "data-name=\"${esc(disp.name)}\" onchange=\"tipSetDept(this.dataset.name,this.value)\""),true],
-  ['NAMES 6 · ⛔ the ID lookup skips the alias chain — an alias spelling ("Mike Fornero") loses its Staff ID','check-tips-paychex-id.mjs',
+  ['NAMES 6 · ⛔ the ID lookup skips the alias chain — an alias spelling ("Mike Forrest") loses its Staff ID','check-tips-paychex-id.mjs',
     tsub("  const p=staffResolveForTips(name);\n  const staff=String((p&&p.paychex_id)||'').trim();",
          "  const p=staffS.people[staffKeyOf(name)];\n  const staff=String((p&&p.paychex_id)||'').trim();"),true],
   ['NAMES 7 · ⛔ hoursHTML stops resolving the per-person row label — reverts to the raw stored spelling','check-tips-staffnames.mjs',
@@ -944,7 +924,7 @@ const M=[
   ['MERGE 1 · ⛔ the Paychex-ID-mismatch refusal is dropped — two different people silently merge','check-staff-mergeinto.mjs',
     tsub("  const lid=(loser.paychex_id||'').trim(), kid=(keeper.paychex_id||'').trim();\n  if(lid&&kid&&lid!==kid){\n    alert('Payroll has these as two different people — Paychex '+lid+' and '+kid+'.\\n\\n'\n      +'Two Paychex IDs outrank two similar names. If one of them is wrong, fix the ID first; if they really are one person, payroll has to retire one of the numbers.');\n    return;\n  }\n",''),true],
   ['MERGE 2 · ⛔ the both-can-sign-in refusal is dropped — two live register credentials merge into one record','check-staff-mergeinto.mjs',
-    tsub("  const bothSignIn=!!(loser.register&&loser.register.emp_id)&&!!(keeper.register&&keeper.register.emp_id);\n  if(bothSignIn){\n    alert('Both of these can sign in at a register, with their own numbers.\\n\\n'\n      +'Two live sign-ins means two people until somebody says otherwise — exactly the Kamrin/Kristina case. Take the sign-in off the one you are merging away first, if it really is a duplicate.');\n    return;\n  }\n",''),true],
+    tsub("  const bothSignIn=!!(loser.register&&loser.register.emp_id)&&!!(keeper.register&&keeper.register.emp_id);\n  if(bothSignIn){\n    alert('Both of these can sign in at a register, with their own numbers.\\n\\n'\n      +'Two live sign-ins means two people until somebody says otherwise. Take the sign-in off the one you are merging away first, if it really is a duplicate.');\n    return;\n  }\n",''),true],
   ['MERGE 3 · ⛔ the confirm() gate is dropped — pressing Merge acts immediately with no chance to back out','check-staff-mergeinto.mjs',
     tsub("  if(!confirm('Merge “'+loser.name+'” into “'+keeper.name+'”?\\n\\n'\n    +'“'+keeper.name+'” is the name that stays. “'+loser.name+'” is kept as an alias, so that spelling still finds this person on a timesheet.\\n\\n'\n    +'Anything on the merged record that '+keeper.name+' is missing — Paychex ID, rates, register — moves across. Nothing already set on '+keeper.name+' is overwritten.'))return;\n",''),true],
   // MERGE 4-6 (the local gap-fill/alias-write/alias-chain mutants) retired 11/20/26 along
@@ -1080,7 +1060,7 @@ const M=[
   ['DEPT 11 · ⛔ tipSectionPeople stops including every LIVE staff person unconditionally — someone with no tips yet, and no department, just silently never appears','check-tips-department.mjs',
     tsub("  Object.values(staffS.people||{}).forEach(p=>{if(staffEmployed(p)&&p.name)add(p.name);});\n",
          ""),true],
-  ['DEPT 12 · ⛔ MONEY GOES INVISIBLE — an unmatched name with real tips/hours (the "Mike Fornero" case) is no longer surfaced in NoDept, Jarvis\'s review-gate catch reverted','check-tips-department.mjs',
+  ['DEPT 12 · ⛔ MONEY GOES INVISIBLE — an unmatched name with real tips/hours (the "Mike Forrest" case) is no longer surfaced in NoDept, Jarvis\'s review-gate catch reverted','check-tips-department.mjs',
     tsub("  if(!tipNotAPerson(name)&&(tipPersonHasTipsThisPeriod(name)||tipPersonHasHoursThisPeriod(name)))return 'NoDept';\n  return null;\n}",
          "  return null;\n}"),true],
   ['DEPT 13 · ⛔ an unmatched name with only UNPAID or busser-pool money (not plain paid) stops being surfaced — only half of "has tips" checked','check-tips-department.mjs',
@@ -1127,7 +1107,7 @@ const M=[
     tsub("// ── CARRY OVER OLD SPELLINGS — Jarvis, 11/20/26 ──────────────────────────────────────",
          "// ── Carry the old tip sheet's spellings into Staff — Jarvis, 11/20/26 ─────────────────"),false],
   // ── NO IMPORTER WRITES A PAYCHEX ID (check-tipssaves) ───────────────────────────────────
-  ['OLDID 1 · ⛔ the MICROS import writes the employee number into ct_emp_ids again — Ethan Browning paid as Worker 13','check-tipssaves.mjs',
+  ['OLDID 1 · ⛔ the MICROS import writes the employee number into ct_emp_ids again — someone paid under a MICROS number','check-tipssaves.mjs',
     tsub("    // Paychex ID comes only from Staff now; ct_emp_ids is left alone as history.\n  });",
          "    // Paychex ID comes only from Staff now; ct_emp_ids is left alone as history.\n    if(eid&&!tipsState.empIds[fname])tipsState.empIds[fname]=String(eid);\n  });"),true],
   ['OLDID 2 · ⛔ the wedding pull copies the scheduler workerId into ct_emp_ids again','check-tipssaves.mjs',
@@ -1138,7 +1118,7 @@ const M=[
          "    tipsSaveHoursSoon();tipsSaveEmpIds();"),true],
 
   // ── PAYCHEX ID FROM STAFF (check-tips-paychex-id) ─────────────────────────────────────────
-  ['PAYID 1 · ⛔ the old ID list is read again as a fallback — Ethan Browning paid as Worker 13 (his MICROS number)','check-tips-paychex-id.mjs',
+  ['PAYID 1 · ⛔ the old ID list is read again as a fallback — someone paid under a MICROS number','check-tips-paychex-id.mjs',
     tsub("  return staff?{id:staff,src:'staff'}:{id:'',src:'none'};",
          "  const sheet=String((tipsState.empIds||{})[name]||'').trim();\n  return staff?{id:staff,src:'staff'}:sheet?{id:sheet,src:'staff'}:{id:'',src:'none'};"),true],
   ['PAYID 2 · ⛔ the old list WINS over Staff again','check-tips-paychex-id.mjs',
@@ -1363,7 +1343,7 @@ const M=[
   ['ONEROW 6 · ⛔ the CSV exports each stored spelling as its own person again','check-tips-one-row.mjs',
     tsub("  const groups=tipGroupNames(Object.keys(set)).map(g=>{",
          "  const groups=Object.keys(set).map(n=>({members:[n],primary:n})).map(g=>{"),true],
-  ['ONEROW 7 · ⛔ a person with no Staff ID is named once PER SPELLING on the left-off list (Priscilla listed twice)','check-tips-one-row.mjs',
+  ['ONEROW 7 · ⛔ a person with no Staff ID is named once PER SPELLING on the left-off list (Penelope listed twice)','check-tips-one-row.mjs',
     tsub("    if(!wid){skipped.push(name);return;}","    if(!wid){g.members.forEach(m=>skipped.push(m));return;}"),true],
   ['ONEROW 8 · ⛔ "take out" on a merged Hours row removes only one spelling — the rest stays on the pay sheet','check-tips-one-row.mjs',
     tsub("  g.members.forEach(m=>tipHoursDelPerson(m,true));",
@@ -1371,8 +1351,8 @@ const M=[
   ['ONEROW 9 · ⛔ the Hours summary row totals only its own spelling','check-tips-one-row.mjs',
     tsub("let reg=0,ot=0,pay=0;\n  g.members.forEach(m=>{","let reg=0,ot=0,pay=0;\n  [g.primary].forEach(m=>{"),true],
   ['ONEROW 10 · BENIGN — the one-row-per-person comment reworded, no behaviour change','check-tips-one-row.mjs',
-    tsub("// ── ONE ROW PER STAFF PERSON — Jarvis/Vinny, 11/20/26: \"just delete la gace and keep lagace\"",
-         "// ── One row per person — Jarvis/Vinny, 11/20/26: \"just delete la gace and keep lagace\""),false],
+    tsub("// ── ONE ROW PER STAFF PERSON — Jarvis/Vinny, 11/20/26: of two spellings, one goes and one stays",
+         "// ── One row per person — Jarvis/Vinny, 11/20/26: of two spellings, one goes and one stays"),false],
 
   // ── HOURS ARE KEPT EXACT, AND ROUNDED ONCE (check-exact-hours) ──────────────────────────
   ['EXACT 1 · ⛔ a pull adds the hours the mini rounded shift by shift: six shifts of 7 h 20 m are 43.98 h','check-exact-hours.mjs',

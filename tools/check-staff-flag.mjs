@@ -107,12 +107,12 @@ const person = (name, extra = {}) => ({ name, sources: {}, at: 0, ...extra });
 
 // ── staffFlagFindRemoved: by NAME, not key (a removed person's key is mangled) ─────
 {
-  // the real-world case: "Adelyn Porter" (same spelling) is removed, but her
-  // projection KEY is now mangled with her pid — so staffS.people['adelyn porter']
+  // the real-world case: "Adele Pryor" (same spelling) is removed, but her
+  // projection KEY is now mangled with her pid — so staffS.people['adele pryor']
   // does not exist any more, which is WHY she flags at all. Must be found by scanning
   // every record's NAME, never by treating staffKeyOf(name) as a key lookup.
-  const w = world({ people: { 'adelyn porter a1b2': person('Adelyn Porter', { pid: 'p1', removed: { at: 1 } }) } });
-  w.open('Adelyn Porter');
+  const w = world({ people: { 'adele pryor a1b2': person('Adele Pryor', { pid: 'p1', removed: { at: 1 } }) } });
+  w.open('Adele Pryor');
   ok('⛔ the mangled-key removed record is found by scanning NAMES, not by looking up staffKeyOf(name) as a key', w.getState().removedPerson && w.getState().removedPerson.pid === 'p1');
 }
 {
@@ -151,7 +151,7 @@ const person = (name, extra = {}) => ({ name, sources: {}, at: 0, ...extra });
 
 // ── staffFlagAlias: the real op, and the real refusal path ─────────────────────────
 {
-  const w = world({ people: { k: person('Gabriella Chavez', { pid: 'keeper-pid' }) } });
+  const w = world({ people: { k: person('Greta Chase', { pid: 'keeper-pid' }) } });
   w.open('Gabby Chavez');
   await w.alias('keeper-pid');
   ok('⛔ exactly the alias op, with the raw spelling and the chosen pid', w.calls.writeOps.length === 1 && w.calls.writeOps[0].op === 'alias' && w.calls.writeOps[0].pid === 'keeper-pid' && w.calls.writeOps[0].spelling === 'Gabby Chavez');
@@ -168,22 +168,22 @@ const person = (name, extra = {}) => ({ name, sources: {}, at: 0, ...extra });
 // ── staffFlagCreate: confirm-gated, the right op, refusal and cancel do nothing ────
 {
   const w = world({});
-  w.open('Jack Fitzgerald');
+  w.open('Jack Fielding');
   await w.create();
-  ok('⛔ exactly one create op with the raw name', w.calls.writeOps.length === 1 && w.calls.writeOps[0].op === 'create' && w.calls.writeOps[0].person.name === 'Jack Fitzgerald');
+  ok('⛔ exactly one create op with the raw name', w.calls.writeOps.length === 1 && w.calls.writeOps[0].op === 'create' && w.calls.writeOps[0].person.name === 'Jack Fielding');
   ok('panel closes on success', w.getState().name === null);
 }
 {
   const w = world({ confirmAnswer: false });
-  w.open('Jack Fitzgerald');
+  w.open('Jack Fielding');
   await w.create();
   ok('⛔ declining the confirm sends no op', w.calls.writeOps.length === 0);
 }
 
 // ── staffFlagRestore: the right op ──────────────────────────────────────────────────
 {
-  const w = world({ people: { k: person('Adelyn Porter', { pid: 'ap-pid', removed: { at: 1 } }) } });
-  w.open('Adelyn Porter');
+  const w = world({ people: { k: person('Adele Pryor', { pid: 'ap-pid', removed: { at: 1 } }) } });
+  w.open('Adele Pryor');
   await w.restore('ap-pid');
   ok('⛔ a status:active op naming the removed pid, nothing else', w.calls.writeOps.length === 1 && w.calls.writeOps[0].op === 'status' && w.calls.writeOps[0].pid === 'ap-pid' && w.calls.writeOps[0].status === 'active');
 }
@@ -211,15 +211,15 @@ const person = (name, extra = {}) => ({ name, sources: {}, at: 0, ...extra });
   w.getTipsState().ignoreSet = { 'private party': 'Private Party' };
   ok('⛔ an ignored name renders NOTHING — settled, not flagged', w.mark(false, 'Private Party') === '');
   ok('a matched name renders nothing regardless', w.mark(true, 'Anyone') === '');
-  const html = w.mark(false, 'Jack Fitzgerald');
-  ok('⛔ an unmatched, non-ignored name renders a CLICKABLE mark, wired to staffFlagOpen with the raw name', /onclick="staffFlagOpen\('Jack Fitzgerald'\)"/.test(asCalled(html)));
+  const html = w.mark(false, 'Jack Fielding');
+  ok('⛔ an unmatched, non-ignored name renders a CLICKABLE mark, wired to staffFlagOpen with the raw name', /onclick="staffFlagOpen\('Jack Fielding'\)"/.test(asCalled(html)));
 }
 
 // ── tipsFetchIgnore: loads once, tolerates a missing/malformed key ─────────────────
 {
-  const w = world({ kvValue: { names: ['Private Party', 'Jack Fitzgerald'] } });
+  const w = world({ kvValue: { names: ['Private Party', 'Jack Fielding'] } });
   await w.fetchIgnore();
-  ok('builds the ignore set from the stored names', Object.values(w.getTipsState().ignoreSet).sort().join(',') === 'Jack Fitzgerald,Private Party');
+  ok('builds the ignore set from the stored names', Object.values(w.getTipsState().ignoreSet).sort().join(',') === 'Jack Fielding,Private Party');
   const before = w.calls.kvGets.length;
   await w.fetchIgnore();
   ok('⛔ a second call does not re-fetch — loads once', w.calls.kvGets.length === before);
@@ -238,29 +238,29 @@ const person = (name, extra = {}) => ({ name, sources: {}, at: 0, ...extra });
 // ── staffAliasesFor / staffAddSpelling (Staff row: "Other spellings") ──────────────
 {
   const w = world({
-    people: { keeper: person('Michael Fornero', { pid: 'p1', key: 'keeper' }) },
-    aliases: { 'mike fornero': 'keeper', 'unrelated name': 'someone else' },
+    people: { keeper: person('Michael Forrest', { pid: 'p1', key: 'keeper' }) },
+    aliases: { 'mike forrest': 'keeper', 'unrelated name': 'someone else' },
   });
   const al = w.aliasesFor(w.getStaffS().people.keeper);
-  ok('⛔ only aliases pointing AT this person\'s own key, sorted', al.join(',') === 'mike fornero');
+  ok('⛔ only aliases pointing AT this person\'s own key, sorted', al.join(',') === 'mike forrest');
 }
 {
-  const w = world({ people: { keeper: person('Michael Fornero', { pid: 'p1', key: 'keeper' }) } });
+  const w = world({ people: { keeper: person('Michael Forrest', { pid: 'p1', key: 'keeper' }) } });
   ok('nobody aliased yet → empty list, not a throw', w.aliasesFor(w.getStaffS().people.keeper).length === 0);
 }
 {
   // ⛔ 11/20/26, Jarvis's review: a real input, never window.prompt() — iPad Safari
   // silently drops a paste into prompt(). staffAddSpelling reads the live box by id.
   const w = world({
-    people: { keeper: person('Michael Fornero', { pid: 'p1', key: 'keeper' }) },
-    inputValues: { 'staff-addspell-keeper': 'Mike Fornero' },
+    people: { keeper: person('Michael Forrest', { pid: 'p1', key: 'keeper' }) },
+    inputValues: { 'staff-addspell-keeper': 'Mike Forrest' },
   });
   await w.addSpelling('keeper');
-  ok('⛔ typing a spelling into the real input sends exactly one alias op for this pid', w.calls.writeOps.length === 1 && w.calls.writeOps[0].op === 'alias' && w.calls.writeOps[0].pid === 'p1' && w.calls.writeOps[0].spelling === 'Mike Fornero');
+  ok('⛔ typing a spelling into the real input sends exactly one alias op for this pid', w.calls.writeOps.length === 1 && w.calls.writeOps[0].op === 'alias' && w.calls.writeOps[0].pid === 'p1' && w.calls.writeOps[0].spelling === 'Mike Forrest');
 }
 {
   const w = world({
-    people: { keeper: person('Michael Fornero', { pid: 'p1', key: 'keeper' }) },
+    people: { keeper: person('Michael Forrest', { pid: 'p1', key: 'keeper' }) },
     inputValues: { 'staff-addspell-keeper': '   ' },
   });
   await w.addSpelling('keeper');
@@ -269,7 +269,7 @@ const person = (name, extra = {}) => ({ name, sources: {}, at: 0, ...extra });
 {
   // a refused write re-enables the box so the typed text can be fixed and retried
   const w = world({
-    people: { keeper: person('Michael Fornero', { pid: 'p1', key: 'keeper' }) },
+    people: { keeper: person('Michael Forrest', { pid: 'p1', key: 'keeper' }) },
     inputValues: { 'staff-addspell-keeper': 'Already Taken Spelling' },
     writeOpResults: { 'p1:alias': null },
   });
@@ -278,7 +278,7 @@ const person = (name, extra = {}) => ({ name, sources: {}, at: 0, ...extra });
 }
 {
   // a missing input element (the row isn't actually open) must not throw
-  const w = world({ people: { keeper: person('Michael Fornero', { pid: 'p1', key: 'keeper' }) } });
+  const w = world({ people: { keeper: person('Michael Forrest', { pid: 'p1', key: 'keeper' }) } });
   let threw = false;
   try { await w.addSpelling('nobody-such-key'); } catch (e) { threw = true; }
   ok('a key with no matching person is a no-op, not a throw', !threw && w.calls.writeOps.length === 0);

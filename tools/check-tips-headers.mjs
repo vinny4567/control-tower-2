@@ -213,8 +213,8 @@ const PAID_DIV = 'border-left:4px solid var(--border)';
 }
 
 
-// ── SETTING A DEPARTMENT MOVES THE ROW AND KEEPS EVERY FIGURE (Trinette, 11/20/26) ──────
-// Vinny set Trinette Notarangeli → server and reported her 11/17 tips "didn't come up". The
+// ── SETTING A DEPARTMENT MOVES THE ROW AND KEEPS EVERY FIGURE (Trina, 11/20/26) ──────
+// Vinny set Trina Novello → server and reported her 11/17 tips "didn't come up". The
 // period was unsaved, so every figure was an in-memory auto-pull fill. Setting a department
 // must only MOVE the row — the cells are keyed by the raw name and nothing about Staff
 // touches them. Pinned here against the real tipsHTML(), paid AND unpaid, grand total too.
@@ -222,17 +222,17 @@ const PAID_DIV = 'border-left:4px solid var(--border)';
   const rowTotal = (html, name) => { const i = html.indexOf('>' + name + '<'); if (i < 0) return null; const tr = html.slice(i, html.indexOf('</tr>', i)); const p = tr.match(/id="tp-[^"]+"[^>]*>([^<]*)</); const u = tr.match(/id="tu-[^"]+"[^>]*>([^<]*)</); return (p ? p[1] : '') + '|' + (u ? u[1] : ''); };
   const sectionOf = (html, name) => { const i = html.indexOf('>' + name + '<'); if (i < 0) return null; const m = [...html.slice(0, i).matchAll(/<tr style="background:var\(--surface2\)"(?: data-sec-label)?>\s*<th[^>]*>([^<]+)<\/th>/g)]; return m.length ? m[m.length - 1][1] : null; };
   const w = world({
-    people: { 'trinette notarangeli': { key: 'trinette notarangeli', name: 'Trinette Notarangeli', active: true, positions: ['Server'] } },
-    cells: { 'Trinette Notarangeli': { '11/3': { p: 120 }, '11/4': { u: 35 } } },
+    people: { 'trina novello': { key: 'trina novello', name: 'Trina Novello', active: true, positions: ['Server'] } },
+    cells: { 'Trina Novello': { '11/3': { p: 120 }, '11/4': { u: 35 } } },
   });
   let html = w.html();
-  const beforeTotals = rowTotal(html, 'Trinette Notarangeli'), beforeGrand = JSON.stringify(w.grand());
-  ok('fixture: a tipped person with no department starts in NO DEPARTMENT YET with her pulled figures', sectionOf(html, 'Trinette Notarangeli') === 'NO DEPARTMENT YET' && beforeTotals === '$120.00|$35.00');
-  w.staffS.people['trinette notarangeli'].department = 'server';   // what the Staff write + staffLoad(true) lands
+  const beforeTotals = rowTotal(html, 'Trina Novello'), beforeGrand = JSON.stringify(w.grand());
+  ok('fixture: a tipped person with no department starts in NO DEPARTMENT YET with her pulled figures', sectionOf(html, 'Trina Novello') === 'NO DEPARTMENT YET' && beforeTotals === '$120.00|$35.00');
+  w.staffS.people['trina novello'].department = 'server';   // what the Staff write + staffLoad(true) lands
   html = w.html();
-  ok('⛔ after a department is set her row MOVES to SERVERS', sectionOf(html, 'Trinette Notarangeli') === 'SERVERS');
-  ok('⛔ …and keeps every pulled figure, paid and unpaid', rowTotal(html, 'Trinette Notarangeli') === beforeTotals);
-  ok('⛔ …and appears exactly once (not left behind in NO DEPARTMENT YET as well)', html.split('>Trinette Notarangeli<').length - 1 === 1);
+  ok('⛔ after a department is set her row MOVES to SERVERS', sectionOf(html, 'Trina Novello') === 'SERVERS');
+  ok('⛔ …and keeps every pulled figure, paid and unpaid', rowTotal(html, 'Trina Novello') === beforeTotals);
+  ok('⛔ …and appears exactly once (not left behind in NO DEPARTMENT YET as well)', html.split('>Trina Novello<').length - 1 === 1);
   ok('⛔ the grand total is unchanged by the move', JSON.stringify(w.grand()) === beforeGrand);
 }
 

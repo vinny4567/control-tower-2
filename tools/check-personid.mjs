@@ -4,8 +4,8 @@
 //
 // ⚠️ The staff key is the lowercased name. That is fine for looking somebody up and
 // fatal as an identity: fix a spelling and the key changes, and every hour already filed
-// under the old one silently stops reaching that person's pay. Priscilla Lagace is the
-// standing case — MICROS exports her as "Priscill" and payroll rewrites it every period.
+// under the old one silently stops reaching that person's pay. Penelope Lamont is the
+// standing case — MICROS exports her as "Penelop" and payroll rewrites it every period.
 // Two Mike Smiths would share one key as well, and payroll would merge them silently.
 //
 // So `pid` is minted once, stored, never regenerated, never reused, and meaningless by

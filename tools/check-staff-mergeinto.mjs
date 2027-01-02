@@ -1,5 +1,5 @@
-// staffMergeInto — wired to a real button for the first time (11/20/26, Mauricio
-// Perez → Gomez). The function existed, tested never, called by nobody: the duplicates
+// staffMergeInto — wired to a real button for the first time (11/20/26, Marcelo
+// Perry → Grant). The function existed, tested never, called by nobody: the duplicates
 // panel only ever offered Delete and Not-a-dupe. RUN, not read.
 //
 //     node tools/check-staff-mergeinto.mjs
@@ -58,18 +58,18 @@ function world(people, { typedAnswer, confirmAnswer = true, writeOpResult = {} }
 
 const person = (name, extra = {}) => ({ key: '', name, sources: {}, at: 0, ...extra });
 
-// ── THE WORKED EXAMPLE: Mauricio Perez → Mauricio Gomez ────────────────────────────
+// ── THE WORKED EXAMPLE: Marcelo Perry → Marcelo Grant ────────────────────────────
 {
   const w = world({
-    'mauricio perez': person('Mauricio Perez', { pid: 'perez-pid', paychex_id: '605' }),
-    'mauricio gomez': person('Mauricio Gomez', { pid: 'gomez-pid', paychex_id: '605', register: { emp_id: 76 } }),
-  }, { typedAnswer: 'Mauricio Gomez' });
-  await w.run('mauricio perez');
+    'marcelo perry': person('Marcelo Perry', { pid: 'perry-pid', paychex_id: '605' }),
+    'marcelo grant': person('Marcelo Grant', { pid: 'grant-pid', paychex_id: '605', register: { emp_id: 76 } }),
+  }, { typedAnswer: 'Marcelo Grant' });
+  await w.run('marcelo perry');
   ok('⛔ exactly one write op is sent, and it is the merge op with the right pids',
      w.calls.writeOps.length === 1 && w.calls.writeOps[0].op === 'merge' &&
-     w.calls.writeOps[0].loser === 'perez-pid' && w.calls.writeOps[0].keeper === 'gomez-pid');
+     w.calls.writeOps[0].loser === 'perry-pid' && w.calls.writeOps[0].keeper === 'grant-pid');
   ok('it asked who to keep, and asked to confirm before sending anything', w.calls.prompts.length === 1 && w.calls.confirms.length === 1);
-  ok('…and the note names both people', w.calls.notes.some((m) => /Mauricio Perez/.test(m || '') && /Mauricio Gomez/.test(m || '')));
+  ok('…and the note names both people', w.calls.notes.some((m) => /Marcelo Perry/.test(m || '') && /Marcelo Grant/.test(m || '')));
 }
 
 // ── REFUSES THE TWO CASES THAT WOULD COST MONEY, BEFORE EVER CALLING staffWriteOp ──

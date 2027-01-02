@@ -29,7 +29,7 @@ const grabConst = (name) => { const i = src.indexOf('const ' + name + '='); let 
   return src.slice(i, src.indexOf(';', k) + 1); };
 
 const STAFF = {
-  'michael fornero': { key: 'michael fornero', pid: 'm1', name: 'Michael Fornero', register: { emp_id: 21 } },
+  'michael forrest': { key: 'michael forrest', pid: 'm1', name: 'Michael Forrest', register: { emp_id: 21 } },
   'chris lee': { key: 'chris lee', pid: 'c1', name: 'Chris Lee', register: { emp_id: 5 } },
   'ana busser': { key: 'ana busser', pid: 'a1', name: 'Ana Busser', register: { emp_id: 31 } },
   'old timer': { key: 'old timer', pid: 'o1', name: 'Old Timer', removed: true, register: { emp_id: 44 } },
@@ -50,7 +50,7 @@ function world({ people = STAFF, aliases = {}, state = {}, labor = null, log = [
     function tipsSaveHoursSoon(){ctx.saved++;} function tipsActive(){return false;} function tipsRedraw(){}
     function tipsScanTimesheets(){ctx.scanned++;}
     function esc(s){return String(s);} function tipMoney(v){return '$'+v;}
-    const TIP_NAME_ALIASES={'michael fornero':'Mike Fornero'},TIP_ROSTER_CANON={};   // a legacy re-spelling, to prove the POS pull never applies it
+    const TIP_NAME_ALIASES={'michael forrest':'Mike Forrest'},TIP_ROSTER_CANON={};   // a legacy re-spelling, to prove the POS pull never applies it
     ${grab('tipNormKey')}
     ${grab('tipCanon')}
     ${grab('tipEnsureRange')}${grab('tipDays')}${grab('tipISO')}${grab('tipDayLabel')}
@@ -130,7 +130,7 @@ const MICROS_SHIFTS = [
 // ── who is who: emp_id first, the name only as a fallback ───────────────────────────────
 {
   const w = world();
-  ok('⛔ emp_id 21 is Michael Fornero, whatever the register calls him', w.nameOf(21, 'Mike F') === 'Michael Fornero');
+  ok('⛔ emp_id 21 is Michael Forrest, whatever the register calls him', w.nameOf(21, 'Mike F') === 'Michael Forrest');
   ok('a person removed mid-period is still found by emp_id (they still get paid)', w.nameOf(44, 'O T') === 'Old Timer');
   ok('no Staff person with that emp_id → the register\'s name', w.nameOf(77, 'Dee New') === 'Dee New');
   ok('⛔ a name that is SOMEONE ELSE on the register (Chris Lee is emp 5) is kept apart: "Chris Lee #9"', w.nameOf(9, 'Chris Lee') === 'Chris Lee #9');
@@ -163,13 +163,13 @@ const LABOR = {
   });
   await w.pull();
   const st = w.st();
-  ok('⛔ emp_id 21 lands on Michael Fornero\'s row, not a new "Mike F" row', st.hours['Michael Fornero'] && st.hours['Michael Fornero'].Server.h === 20 && !st.hours['Mike F']);
+  ok('⛔ emp_id 21 lands on Michael Forrest\'s row, not a new "Mike F" row', st.hours['Michael Forrest'] && st.hours['Michael Forrest'].Server.h === 20 && !st.hours['Mike F']);
   ok('⛔ two people named "Chris Lee" keep their OWN hours — never one overwriting the other', st.hours['Chris Lee'].Bartender.h === 10 && st.hours['Chris Lee #9'].Cook.h === 30 && !st.hours['Chris Lee'].Cook);
   ok('…the emp_id-matched one keeps the plain name (Staff\'s), the other is marked', !st.hours['Chris Lee #5']);
   const pp = st.punches.filter(p => p.src === 'pos');
-  ok('⛔ the register\'s shifts are kept as punches (same shape as the MICROS import), by the night they belong to', pp.length === 5 && pp.some(p => p.name === 'Michael Fornero' && p.date === '11/18' && p.inTime === '16:00' && p.outTime === '22:30'));
+  ok('⛔ the register\'s shifts are kept as punches (same shape as the MICROS import), by the night they belong to', pp.length === 5 && pp.some(p => p.name === 'Michael Forrest' && p.date === '11/18' && p.inTime === '16:00' && p.outTime === '22:30'));
   ok('…a shift past midnight stays on its service night (in 11/19 17:00, out 00:15)', pp.some(p => p.name === 'Ana Busser' && p.date === '11/19' && p.outTime === '00:15'));
-  ok('⛔ a shift clocked in after midnight (1:10am on the 18th) is dated by the MINI\'s service night, 11/17 — not the calendar day', pp.some(p => p.name === 'Michael Fornero' && p.date === '11/17' && p.inTime === '01:10'));
+  ok('⛔ a shift clocked in after midnight (1:10am on the 18th) is dated by the MINI\'s service night, 11/17 — not the calendar day', pp.some(p => p.name === 'Michael Forrest' && p.date === '11/17' && p.inTime === '01:10'));
   ok('…the same-named people stay apart in the punches too', pp.some(p => p.name === 'Chris Lee #9' && p.date === '11/18') && pp.some(p => p.name === 'Chris Lee' && p.date === '11/20'));
   ok('⛔ MICROS punches stay for nights the register has none (11/16), and are replaced on nights it has (11/18)', st.punches.some(p => p.name === 'Old Micros') && !st.punches.some(p => p.name === 'Gone'));
   const checks = st.punches.flatMap(p => w.check(p, 'Restaurant', null));
@@ -210,7 +210,7 @@ const LABOR = {
   const w = world({ labor: LABOR, state: { busserSplit: { 'Bo Busser': 30 }, busserSplitByDay: { '11/17': { 'Bo Busser': 30 } } }, logFails: true });
   await w.pull();
   ok('⛔ a tip-out log that can\'t be read leaves the split alone — and says so', JSON.stringify(w.st().busserSplit) === JSON.stringify({ 'Bo Busser': 30 }) && /busser split not updated/.test(w.status.at(-1).s) && w.status.at(-1).c === '#fbbf24');
-  ok('…while the hours still come in', w.st().hours['Michael Fornero']?.Server.h === 20);
+  ok('…while the hours still come in', w.st().hours['Michael Forrest']?.Server.h === 20);
 }
 
 // ── the MICROS import passes its period, so POS nights count there too ──────────────────

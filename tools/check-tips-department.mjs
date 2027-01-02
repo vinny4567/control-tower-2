@@ -5,7 +5,7 @@
 // Server/Bartender/Busser/Food Runner(=runner)/Weddings(=events) come from the Staff
 // person's own `department` field, among LIVE staff only. ⚠️ 11/20/26, SAME DAY: the tip
 // roster (ct_tips_roster/TIP_ROSTER_DATA) is RETIRED entirely as a section source — Vinny,
-// seeing "Mike Fornero" on Tips while Staff has "Michael Fornero": "that is why i said
+// seeing "Mike Forrest" on Tips while Staff has "Michael Forrest": "that is why i said
 // wipe the other lists... the staff list in the back office trumps any other version of
 // someones name." ⚠️ SAME DAY AGAIN: the sheet covers the WHOLE staff list — every live person
 // with no department (tipped or not) lands in NO DEPARTMENT YET, and kitchen has its own KITCHEN
@@ -163,21 +163,21 @@ ok('⛔ a person not matched to any Staff record and not in adds resolves to no 
 
 // ── staffResolveForTips: alias chain, direct key, and the mangled-removed-key fallback ──
 {
-  const w = world({ people: { ...person('michael fornero', 'Michael Fornero', { pid: 'p1', department: 'server' }) } });
-  ok('direct key match resolves', w.resolve('Michael Fornero').pid === 'p1');
+  const w = world({ people: { ...person('michael forrest', 'Michael Forrest', { pid: 'p1', department: 'server' }) } });
+  ok('direct key match resolves', w.resolve('Michael Forrest').pid === 'p1');
 }
 {
   const w = world({
-    people: { ...person('keeper', 'Michael Fornero', { pid: 'p1', department: 'server' }) },
-    aliases: { 'mike fornero': 'keeper' },
+    people: { ...person('keeper', 'Michael Forrest', { pid: 'p1', department: 'server' }) },
+    aliases: { 'mike forrest': 'keeper' },
   });
-  ok('an alias resolves to the keeper, same chain staffDisplayName uses', w.resolve('Mike Fornero')?.pid === 'p1');
+  ok('an alias resolves to the keeper, same chain staffDisplayName uses', w.resolve('Mike Forrest')?.pid === 'p1');
 }
 {
   // the real-world case: a removed person's projection key is mangled with their pid, so
   // the plain key lookup misses — must be found by scanning removed records by NAME.
-  const w = world({ people: { ...person('adelyn porter a1b2', 'Adelyn Porter', { pid: 'p1', removed: { at: 1 } }) } });
-  ok('⛔ a removed person at a mangled key is still found, by NAME, not by key', w.resolve('Adelyn Porter')?.pid === 'p1');
+  const w = world({ people: { ...person('adele pryor a1b2', 'Adele Pryor', { pid: 'p1', removed: { at: 1 } }) } });
+  ok('⛔ a removed person at a mangled key is still found, by NAME, not by key', w.resolve('Adele Pryor')?.pid === 'p1');
 }
 {
   // a LIVE person is never found by a name-scan — only a removed one
@@ -268,14 +268,14 @@ ok('no match at all → null, not a throw', world({}).resolve('Totally Unknown')
 function TIP_SECTIONS_ALL(w) { return ['Server', 'Bartender', 'Busser', 'Food Runner', 'Weddings', 'NoDept', 'Kitchen']; }
 
 // ── MONEY MUST NEVER GO INVISIBLE (Jarvis's review catch, 11/20/26) ─────────────────
-// The exact "Mike Fornero" case: a raw name that doesn't resolve to any Staff record (not
+// The exact "Mike Forrest" case: a raw name that doesn't resolve to any Staff record (not
 // aliased, not yet linked via the ⚑ picker) and isn't in `adds` either. Before the wipe the
 // roster placed him; now nothing else will. He MUST still render — in NoDept, with his ⚑ —
 // and his dollars MUST still reach the grand total, or his money is silently off the grid.
 {
-  const w = world({ cells: { 'Mike Fornero': { '11/3': { p: 212.5 } } } });
-  ok('⛔ an unmatched name with real PAID tips this period still renders, in NoDept', w.sectionPeople('NoDept').indexOf('Mike Fornero') >= 0);
-  ok('…and nowhere else', TIP_SECTIONS_ALL(w).filter(sec => sec !== 'NoDept').every(sec => w.sectionPeople(sec).indexOf('Mike Fornero') < 0));
+  const w = world({ cells: { 'Mike Forrest': { '11/3': { p: 212.5 } } } });
+  ok('⛔ an unmatched name with real PAID tips this period still renders, in NoDept', w.sectionPeople('NoDept').indexOf('Mike Forrest') >= 0);
+  ok('…and nowhere else', TIP_SECTIONS_ALL(w).filter(sec => sec !== 'NoDept').every(sec => w.sectionPeople(sec).indexOf('Mike Forrest') < 0));
   ok('⛔ his dollars reach tipsGrandTotals too — not just a visible row with money that never gets summed', w.grand().paid === 212.5);
 }
 {
@@ -303,11 +303,11 @@ function TIP_SECTIONS_ALL(w) { return ['Server', 'Bartender', 'Busser', 'Food Ru
 // ── NOT-A-PERSON ROWS STAY OUT OF NO DEPARTMENT YET (Vinny saw "Busser Pool" there) ──
 {
   // the lumped pool has money in cells exactly like a person would — that's what fooled it
-  const w = world({ cells: { 'Busser Pool': { '11/3': { u: 300 } }, 'Mike Fornero': { '11/3': { p: 50 } } } });
+  const w = world({ cells: { 'Busser Pool': { '11/3': { u: 300 } }, 'Mike Forrest': { '11/3': { p: 50 } } } });
   ok('⛔ "Busser Pool" never lands in NO DEPARTMENT YET, despite having money in cells', w.sectionPeople('NoDept').indexOf('Busser Pool') < 0);
   ok('…nor in any other section via tipSectionPeople (its own row is drawn separately in Busser)', TIP_SECTIONS_ALL(w).every(sec => w.sectionPeople(sec).indexOf('Busser Pool') < 0));
   ok('⛔ the grand total counts the unsplit pool EXACTLY once, not twice ($300 pool + $50 Mike)', w.grand().upt === 300 && w.grand().paid === 50);
-  ok('…while a real unmatched name with money still surfaces right beside it', w.sectionPeople('NoDept').indexOf('Mike Fornero') >= 0);
+  ok('…while a real unmatched name with money still surfaces right beside it', w.sectionPeople('NoDept').indexOf('Mike Forrest') >= 0);
 }
 {
   const w = world({ cells: { 'Private Party': { '11/3': { p: 200 } } } });

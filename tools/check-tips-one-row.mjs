@@ -2,7 +2,7 @@
 //
 //     node tools/check-tips-one-row.mjs
 //
-// Vinny on two Priscillas: "just delete la gace and keep lagace" — he means ONE Priscilla, not
+// Vinny on one person with two spellings: one goes, one stays. He means ONE person, not
 // deleting her money. Two stored spellings that resolve to the same Staff person are shown as
 // one row on Tips and Hours, summed, and exported as ONE person under ONE Worker ID. Stored keys
 // stay raw: every edit still writes a real stored spelling. RUN, not read — the real tipsHTML,
@@ -86,12 +86,12 @@ const rowsNamed = (html, label) => html.split('>' + label + '<').length - 1;
 const rowHtml = (html, label) => { const i = html.indexOf('>' + label + '<'); return i < 0 ? '' : html.slice(i, html.indexOf('</tr>', i)); };
 const paidOf = (tr) => { const m = tr.match(/id="tp-[^"]+"[^>]*>([^<]*)</); return m ? m[1] : null; };
 
-// The shape that started it: Staff has Priscilla Lagace, aliased from "priscilla la gace" AND
-// (after the carry-over) "priscill lagace". The calculator wrote one spelling, MICROS the other.
-const people = { ...P('priscilla lagace', 'Priscilla Lagace', { pid: 'p1', department: 'server', paychex_id: '455' }) };
-const aliases = { 'priscilla la gace': 'priscilla lagace', 'priscill lagace': 'priscilla lagace' };
-const cells = { 'Priscilla La Gace': { '11/3': { p: 100 } }, 'Priscill Lagace': { '11/5': { p: 60, u: 15 } } };
-const hours = { 'Priscill Lagace': { Server: { h: 20, r: 9, src: 'rest' } }, 'Priscilla La Gace': { Wedding: { h: 6, r: 25, src: 'wed' } } };
+// The shape that started it: Staff has Penelope Lamont, aliased from "penelope la mont" AND
+// (after the carry-over) "penelop lamont". The calculator wrote one spelling, MICROS the other.
+const people = { ...P('penelope lamont', 'Penelope Lamont', { pid: 'p1', department: 'server', paychex_id: '455' }) };
+const aliases = { 'penelope la mont': 'penelope lamont', 'penelop lamont': 'penelope lamont' };
+const cells = { 'Penelope La Mont': { '11/3': { p: 100 } }, 'Penelop Lamont': { '11/5': { p: 60, u: 15 } } };
+const hours = { 'Penelop Lamont': { Server: { h: 20, r: 9, src: 'rest' } }, 'Penelope La Mont': { Wedding: { h: 6, r: 25, src: 'wed' } } };
 
 // ── Jarvis's push-gate case: two spellings, money on different days ───────────────────────
 {
@@ -99,52 +99,52 @@ const hours = { 'Priscill Lagace': { Server: { h: 20, r: 9, src: 'rest' } }, 'Pr
   const sepGrand = sepW.grand();
   const w = world({ people, aliases, cells, hours });
   const html = w.tips();
-  ok('⛔ ONE row on Tips for the two spellings, under the Staff name', rowsNamed(html, 'Priscilla Lagace') === 1 && !html.includes('>Priscill Lagace<') && !html.includes('>Priscilla La Gace<'));
-  const tr = rowHtml(html, 'Priscilla Lagace');
+  ok('⛔ ONE row on Tips for the two spellings, under the Staff name', rowsNamed(html, 'Penelope Lamont') === 1 && !html.includes('>Penelop Lamont<') && !html.includes('>Penelope La Mont<'));
+  const tr = rowHtml(html, 'Penelope Lamont');
   ok('⛔ its Paid total is the SUM of both spellings ($160)', paidOf(tr) === '$160.00');
   ok('…its 11/3 cell carries the first spelling\'s $100 and its 11/5 cell the other\'s $60', tr.includes('100') && tr.includes('60'));
   // On Tips the live Staff name is itself a member (every live person is listed), so the row is
   // keyed by the STAFF spelling and carries the two stored spellings as "+2".
-  ok('the row is keyed by the Staff spelling and says it holds the two stored spellings', /onchange="tipSetDept\('Priscilla Lagace'/.test(asCalled(tr)) && /\+2 spellings/.test(tr));
+  ok('the row is keyed by the Staff spelling and says it holds the two stored spellings', /onchange="tipSetDept\('Penelope Lamont'/.test(asCalled(tr)) && /\+2 spellings/.test(tr));
   ok('⛔ the grand total is unchanged by merging ($160 paid, $15 unpaid either way)', JSON.stringify(w.grand()) === JSON.stringify(sepGrand) && w.grand().paid === 160 && w.grand().upt === 15);
   const out = w.csv(), lines = out.csv.split('\n').slice(1);
   ok('⛔ ONE person in the CSV — every line under one Worker ID (455)', out.people.length === 1 && lines.length > 0 && lines.every(l => l.split(',')[1] === '455'));
   ok('…tips summed onto ONE base line ($160 tips, $15 unpaid)', lines.filter(l => l.split(',')[6] !== '').length === 1 && lines.some(l => l.split(',')[6] === '160.00' && l.split(',')[7] === '15.00'));
   ok('…and both spellings\' hours exported (20h @ $9 and 6h @ $25) — one line per rate, as always', lines.some(l => /,20\.00,9,/.test(l)) && lines.some(l => /,6\.00,25,/.test(l)));
-  ok('…printed with the Staff name', lines.every(l => l.split(',')[2] === 'Priscilla Lagace'));
+  ok('…printed with the Staff name', lines.every(l => l.split(',')[2] === 'Penelope Lamont'));
   const hh = w.hours();
-  ok('⛔ ONE summary row on Hours for the person', rowsNamed(hh, 'Priscilla Lagace') === 1);
-  const hid = w.st().rowGroups['Priscill Lagace'].primary.replace(/[^a-z0-9]/gi, '_');   // the row's ids are keyed by its own stored spelling
+  ok('⛔ ONE summary row on Hours for the person', rowsNamed(hh, 'Penelope Lamont') === 1);
+  const hid = w.st().rowGroups['Penelop Lamont'].primary.replace(/[^a-z0-9]/gi, '_');   // the row's ids are keyed by its own stored spelling
   ok('…with summed hours (26) and pay ($330 = 20×9 + 6×25)', new RegExp('id="hreg-' + hid + '"[^>]*>26<').test(hh) && new RegExp('id="hpt-' + hid + '"[^>]*>\\$330\\.00<').test(hh));
-  ok('…each position row still edits ITS OWN stored spelling, tagged with it', /tipHoursInput\('Priscill Lagace','Server'/.test(asCalled(hh)) && /tipHoursInput\('Priscilla La Gace','Wedding'/.test(asCalled(hh)) && /\(as Priscill Lagace\)|\(as Priscilla La Gace\)/.test(hh));
-  ok('⛔ the stored keys are untouched (still two raw spellings in cells and hours)', Object.keys(w.st().cells).sort().join('|') === 'Priscill Lagace|Priscilla La Gace' && Object.keys(w.st().hours).length === 2);
+  ok('…each position row still edits ITS OWN stored spelling, tagged with it', /tipHoursInput\('Penelop Lamont','Server'/.test(asCalled(hh)) && /tipHoursInput\('Penelope La Mont','Wedding'/.test(asCalled(hh)) && /\(as Penelop Lamont\)|\(as Penelope La Mont\)/.test(hh));
+  ok('⛔ the stored keys are untouched (still two raw spellings in cells and hours)', Object.keys(w.st().cells).sort().join('|') === 'Penelop Lamont|Penelope La Mont' && Object.keys(w.st().hours).length === 2);
 }
 
 // ── editing a merged row writes a REAL stored spelling, and refreshes the merged row ──────
 {
   const w = world({ people, aliases, cells, hours });
   w.tips();
-  w.editGroup('Priscilla La Gace', '11/5');   // the row's own spelling; 11/5 is held by the OTHER spelling
-  ok('⛔ a click on a day held by the other spelling edits THAT spelling', w.edit().name === 'Priscill Lagace');
-  w.editGroup('Priscilla La Gace', '11/9');   // nobody holds 11/9
-  ok('⛔ a click on an EMPTY day writes under the Staff spelling — new entries land on the master name', w.edit().name === 'Priscilla Lagace');
-  w.editGroup('Priscilla La Gace', '11/5');
-  w.els['tp-Priscilla_La_Gace'] = { textContent: '' };
-  w.els['tc-Priscilla_La_Gace-11_5'] = { innerHTML: '' };
-  const primary = w.st().rowGroups['Priscill Lagace'].primary;
+  w.editGroup('Penelope La Mont', '11/5');   // the row's own spelling; 11/5 is held by the OTHER spelling
+  ok('⛔ a click on a day held by the other spelling edits THAT spelling', w.edit().name === 'Penelop Lamont');
+  w.editGroup('Penelope La Mont', '11/9');   // nobody holds 11/9
+  ok('⛔ a click on an EMPTY day writes under the Staff spelling — new entries land on the master name', w.edit().name === 'Penelope Lamont');
+  w.editGroup('Penelope La Mont', '11/5');
+  w.els['tp-Penelope_La_Mont'] = { textContent: '' };
+  w.els['tc-Penelope_La_Mont-11_5'] = { innerHTML: '' };
+  const primary = w.st().rowGroups['Penelop Lamont'].primary;
   w.els['tp-' + primary.replace(/[^a-z0-9]/gi, '_')] = { textContent: '' };
   w.els['tc-' + primary.replace(/[^a-z0-9]/gi, '_') + '-11_5'] = { innerHTML: '' };
   w.set('p', '80');
-  ok('⛔ the edit landed on the stored spelling that held it', w.st().cells['Priscill Lagace']['11/5'].p === 80 && w.st().cells['Priscilla La Gace']['11/3'].p === 100);
+  ok('⛔ the edit landed on the stored spelling that held it', w.st().cells['Penelop Lamont']['11/5'].p === 80 && w.st().cells['Penelope La Mont']['11/3'].p === 100);
   ok('⛔ the merged row\'s Paid total refreshes to the SUM ($180), not just the edited spelling', w.els['tp-' + primary.replace(/[^a-z0-9]/gi, '_')].textContent === '$180.00');
   ok('…and the day cell shows the merged figure', /80/.test(w.els['tc-' + primary.replace(/[^a-z0-9]/gi, '_') + '-11_5'].innerHTML));
 }
 {
   // two spellings BOTH holding money on the same day: the row's own spelling is edited, and the
   // editor says what else is there instead of silently summing it in
-  const w = world({ people, aliases, cells: { 'Priscilla La Gace': { '11/3': { p: 100 } }, 'Priscill Lagace': { '11/3': { p: 40 } } } });
+  const w = world({ people, aliases, cells: { 'Penelope La Mont': { '11/3': { p: 100 } }, 'Penelop Lamont': { '11/3': { p: 40 } } } });
   w.tips();
-  const primary = w.st().rowGroups['Priscill Lagace'].primary;
+  const primary = w.st().rowGroups['Penelop Lamont'].primary;
   w.editGroup(primary, '11/3');
   ok('two spellings on one day → the row\'s own spelling is edited', w.edit().name === primary);
   ok('…and the editor names the other amount, "not edited here"', /not edited here/.test(w.popup && w.popup.innerHTML || ''));
@@ -155,15 +155,15 @@ const hours = { 'Priscill Lagace': { Server: { h: 20, r: 9, src: 'rest' } }, 'Pr
 const deptSection = (html, label) => { const i = html.indexOf('>' + label + '<'); if (i < 0) return null; const m = [...html.slice(0, i).matchAll(/<tr style="background:var\(--surface2\)">\s*<th[^>]*>([^<]+)<\/th>/g)]; return m.length ? m[m.length - 1][1] : null; };
 {
   // Jarvis's test: picking Bar on a NO DEPARTMENT YET row
-  const w = world({ people: { ...P('priscilla lagace', 'Priscilla Lagace', { pid: 'p1', paychex_id: '455' }) }, aliases, cells });
+  const w = world({ people: { ...P('penelope lamont', 'Penelope Lamont', { pid: 'p1', paychex_id: '455' }) }, aliases, cells });
   let html = w.tips();
-  const before = { sec: deptSection(html, 'Priscilla Lagace'), paid: paidOf(rowHtml(html, 'Priscilla Lagace')), grand: JSON.stringify(w.grand()) };
+  const before = { sec: deptSection(html, 'Penelope Lamont'), paid: paidOf(rowHtml(html, 'Penelope Lamont')), grand: JSON.stringify(w.grand()) };
   ok('fixture: the person starts in NO DEPARTMENT YET', before.sec === 'NO DEPARTMENT YET' && before.paid === '$160.00');
-  await w.setDept('Priscilla Lagace', 'bartender');
+  await w.setDept('Penelope Lamont', 'bartender');
   ok('⛔ ONE write, through staffWriteOp, setting department on the Staff person the row resolves to', w.calls.writes.length === 1 && w.calls.writes[0].op === 'update' && w.calls.writes[0].pid === 'p1' && w.calls.writes[0].patch.department === 'bartender');
   html = w.tips();
-  ok('⛔ the row moves to BARTENDERS — every spelling with it, still ONE row', deptSection(html, 'Priscilla Lagace') === 'BARTENDERS' && rowsNamed(html, 'Priscilla Lagace') === 1);
-  ok('⛔ …with the same figures', paidOf(rowHtml(html, 'Priscilla Lagace')) === before.paid);
+  ok('⛔ the row moves to BARTENDERS — every spelling with it, still ONE row', deptSection(html, 'Penelope Lamont') === 'BARTENDERS' && rowsNamed(html, 'Penelope Lamont') === 1);
+  ok('⛔ …with the same figures', paidOf(rowHtml(html, 'Penelope Lamont')) === before.paid);
   ok('⛔ …and the grand total unchanged', JSON.stringify(w.grand()) === before.grand);
   ok('⛔ nothing is written to the retired per-sheet moves', w.st().moves === undefined);
 }
@@ -184,10 +184,10 @@ const deptSection = (html, label) => { const i = html.indexOf('>' + label + '<')
   ok('a refused write redraws, so the dropdown shows what is actually saved', w.calls.redraws === 1 && w.st() && true);
 }
 {
-  const w = world({ people, aliases, cells: { ...cells, 'Mike Fornero': { '11/3': { p: 50 } } } });
+  const w = world({ people, aliases, cells: { ...cells, 'Mike Forrest': { '11/3': { p: 50 } } } });
   const html = w.tips();
-  ok('⛔ an unlinked ⚑ name shows NO department dropdown — its fix is the ⚑ link first', !/onchange="tipSetDept\('Mike Fornero'/.test(asCalled(rowHtml(html, 'Mike Fornero'))));
-  await w.setDept('Mike Fornero', 'server');
+  ok('⛔ an unlinked ⚑ name shows NO department dropdown — its fix is the ⚑ link first', !/onchange="tipSetDept\('Mike Forrest'/.test(asCalled(rowHtml(html, 'Mike Forrest'))));
+  await w.setDept('Mike Forrest', 'server');
   ok('…and even called directly, nothing is written for it', w.calls.writes.length === 0);
 }
 {
@@ -204,16 +204,16 @@ const deptSection = (html, label) => { const i = html.indexOf('>' + label + '<')
 {
   const w = world({ people, aliases, cells, hours });
   w.hours();
-  const primary = w.st().rowGroups['Priscill Lagace'].primary;
+  const primary = w.st().rowGroups['Penelop Lamont'].primary;
   w.delGroup(primary);
-  ok('⛔ one confirm, naming every spelling', w.calls.confirms.length === 1 && /Priscill Lagace/.test(w.calls.confirms[0]) && /Priscilla La Gace/.test(w.calls.confirms[0]));
-  ok('⛔ both spellings\' hours and tips are gone from the period', !w.st().hours['Priscill Lagace'] && !w.st().hours['Priscilla La Gace'] && !w.st().cells['Priscill Lagace'] && !w.st().cells['Priscilla La Gace']);
-  ok('…and both are remembered as taken out (the wedding pull can\'t re-add either)', w.st().hoursOut['Priscill Lagace'] && w.st().hoursOut['Priscilla La Gace']);
+  ok('⛔ one confirm, naming every spelling', w.calls.confirms.length === 1 && /Penelop Lamont/.test(w.calls.confirms[0]) && /Penelope La Mont/.test(w.calls.confirms[0]));
+  ok('⛔ both spellings\' hours and tips are gone from the period', !w.st().hours['Penelop Lamont'] && !w.st().hours['Penelope La Mont'] && !w.st().cells['Penelop Lamont'] && !w.st().cells['Penelope La Mont']);
+  ok('…and both are remembered as taken out (the wedding pull can\'t re-add either)', w.st().hoursOut['Penelop Lamont'] && w.st().hoursOut['Penelope La Mont']);
 }
 {
   const w = world({ people, aliases, cells, hours, confirmAnswer: false });
   w.hours();
-  w.delGroup(w.st().rowGroups['Priscill Lagace'].primary);
+  w.delGroup(w.st().rowGroups['Penelop Lamont'].primary);
   ok('declining the confirm removes nothing', Object.keys(w.st().cells).length === 2 && Object.keys(w.st().hours).length === 2);
 }
 
@@ -226,21 +226,21 @@ const deptSection = (html, label) => { const i = html.indexOf('>' + label + '<')
 }
 {
   // a name Staff can't resolve is its own row (nothing to merge it with until it's linked)
-  const w = world({ people, aliases, cells: { ...cells, 'Mike Fornero': { '11/3': { p: 50 } } } });
+  const w = world({ people, aliases, cells: { ...cells, 'Mike Forrest': { '11/3': { p: 50 } } } });
   const html = w.tips();
-  ok('an unmatched name stays its own row, beside the merged one', rowsNamed(html, 'Mike Fornero') === 1 && rowsNamed(html, 'Priscilla Lagace') === 1);
+  ok('an unmatched name stays its own row, beside the merged one', rowsNamed(html, 'Mike Forrest') === 1 && rowsNamed(html, 'Penelope Lamont') === 1);
 }
 
 // ── one person, one Worker ID — and it comes ONLY from Staff ──────────────────────────────
 {
   // no Staff ID; the old list had IDs for the spellings (MICROS numbers) → ignored, person left off, named once
-  const w = world({ people: { ...P('priscilla lagace', 'Priscilla Lagace', { pid: 'p1', department: 'server' }) }, aliases, cells, empIds: { 'Priscill Lagace': '455', 'Priscilla La Gace': '409' } });
+  const w = world({ people: { ...P('penelope lamont', 'Penelope Lamont', { pid: 'p1', department: 'server' }) }, aliases, cells, empIds: { 'Penelop Lamont': '455', 'Penelope La Mont': '409' } });
   const out = w.csv();
   ok('⛔ no Staff ID → the person is LEFT OFF (old-list 455/409 never used), and named ONCE, not once per spelling', out.people.length === 0 && !/,455,|,409,/.test(out.csv) && out.skipped.length === 1);
 }
 {
   // Staff has the ID → every spelling exports under it, as one person
-  const w = world({ people: { ...P('priscilla lagace', 'Priscilla Lagace', { pid: 'p1', department: 'server', paychex_id: '455' }) }, aliases, cells, empIds: { 'Priscill Lagace': '13' } });
+  const w = world({ people: { ...P('penelope lamont', 'Penelope Lamont', { pid: 'p1', department: 'server', paychex_id: '455' }) }, aliases, cells, empIds: { 'Penelop Lamont': '13' } });
   const out = w.csv(), lines = out.csv.split('\n').slice(1);
   ok('Staff\'s ID covers every spelling (one person, one Worker ID — the old 13 never appears)', out.people.length === 1 && lines.length > 0 && lines.every(l => l.split(',')[1] === '455'));
 }
@@ -250,18 +250,18 @@ const deptSection = (html, label) => { const i = html.indexOf('>' + label + '<')
   // worst case: the login row has money, hours AND somebody typed a Paychex ID onto it
   const w = world({
     people: { ...P('day party', 'Day Party', { pid: 'p9', department: 'server', paychex_id: '999' }),
-              ...P('mike fornero', 'Mike Fornero', { pid: 'p2', department: 'server', paychex_id: '321' }),
+              ...P('mike forrest', 'Mike Forrest', { pid: 'p2', department: 'server', paychex_id: '321' }),
               ...P('faraday partyka', 'Faraday Partyka', { pid: 'p3', department: 'server', paychex_id: '654' }) },
-    cells: { 'Day Party': { '11/3': { p: 400, u: 50 } }, 'Mike Fornero': { '11/3': { p: 80 } }, 'Faraday Partyka': { '11/3': { p: 20 } } },
-    hours: { 'Day Party': { Server: { h: 6, r: 9 } }, 'Mike Fornero': { Server: { h: 5, r: 9 } }, 'Faraday Partyka': { Server: { h: 4, r: 9 } } },
+    cells: { 'Day Party': { '11/3': { p: 400, u: 50 } }, 'Mike Forrest': { '11/3': { p: 80 } }, 'Faraday Partyka': { '11/3': { p: 20 } } },
+    hours: { 'Day Party': { Server: { h: 6, r: 9 } }, 'Mike Forrest': { Server: { h: 5, r: 9 } }, 'Faraday Partyka': { Server: { h: 4, r: 9 } } },
   });
   const out = w.csv();
   ok('⛔ "Day Party" never reaches the Paychex CSV — not even with an ID, tips and hours on it', !/,Day Party,|,999,/.test(out.csv) && !out.people.some(n => /^day party\b/i.test(String(n && n.name || n))));
   ok('…nor is it listed as "left off for no ID" — it is not a person at all', !(out.skipped || []).some(n => /\bday party\b/i.test(JSON.stringify(n))));
-  ok('…while the real servers beside it still export (incl. "Faraday Partyka" — whole-word match only)', /,321,/.test(out.csv) && /Mike Fornero/.test(out.csv) && /,654,/.test(out.csv));
+  ok('…while the real servers beside it still export (incl. "Faraday Partyka" — whole-word match only)', /,321,/.test(out.csv) && /Mike Forrest/.test(out.csv) && /,654,/.test(out.csv));
   const hh = w.hours();
   ok('⛔ the Hours sheet has no "Day Party" row', !/>Day Party</.test(hh) && rowsNamed(hh, 'Day Party') === 0);
-  ok('…but does have the real people beside it', rowsNamed(hh, 'Mike Fornero') === 1 && rowsNamed(hh, 'Faraday Partyka') === 1);
+  ok('…but does have the real people beside it', rowsNamed(hh, 'Mike Forrest') === 1 && rowsNamed(hh, 'Faraday Partyka') === 1);
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');

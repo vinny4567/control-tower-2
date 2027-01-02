@@ -80,7 +80,7 @@ w = world(failed());
 ok('⛔ the per-sheet moves have no saver at all any more (retired 11/20/26 — the dropdown sets the Staff department)', !/function tipsSaveMoves\(|kvPush\('ct_tips_moves'/.test(src));
 
 // ⛔ THE PAYCHEX ONE (retired 11/20/26, "lets finish this"): the old worker-ID list held MICROS
-// employee numbers (Ethan Browning's 13 vs Staff's 647). Nothing saves it any more — a Paychex ID
+// employee numbers (Evan Brownlee's 13 vs Staff's 647). Nothing saves it any more — a Paychex ID
 // comes only from Staff — so there is no saver left to guard.
 ok('⛔ the worker-ID saver is gone (tipsSaveEmpIds no longer exists)', !/function tipsSaveEmpIds\(/.test(src));
 
@@ -213,7 +213,7 @@ const imp = importRun({ bumpDuring: false });
 await imp.run();
 ok('a timesheet import on a sheet that did not move fills the grid', imp.seen.merged === 1);
 ok('…and saves the HOURS (only — the MICROS employee number never becomes a Paychex ID)', imp.seen.saved === 1);
-// ⛔ 11/20/26 (Jarvis/Vinny): the 11/2–11/15 CSV sent Ethan Browning as Worker 13 (his MICROS
+// ⛔ 11/20/26 (Jarvis/Vinny): the 11/2–11/15 CSV sent Evan Brownlee as Worker 13 (his MICROS
 // number) while Staff has 647. No importer may write a Paychex ID any more.
 {
   const strip = (t) => t.split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n');

@@ -2314,7 +2314,7 @@ function jarvisFirstName(m){
   // The display name only — never the address, or "info@venue.org" turns into "Infovenueorg".
   let disp=String((m&&m.from)||'').replace(/<[^>]*>/g,'').replace(/["']/g,'').trim();
   if(/@/.test(disp))disp='';
-  if(disp.includes(',')){                       // "Barnes, Chris" is surname first
+  if(disp.includes(',')){                       // "Sample, Chris" is surname first
     const after=disp.split(',').slice(1).join(' ').trim();
     if(after)disp=after;
   }
@@ -5103,7 +5103,7 @@ function wedShowMail(){wedFlush();wed.pane="mail";wed.sel=null;wed.mailView=null
 // Measured against the real inboxes before settling on this:
 //   "Danada" alone            → 40 hits, every wedding ever held at that venue. Useless.
 //   "July 10, 2026"           → 22–33 hits, the date turns up in quoted footers. Useless.
-//   "Natalie Danada" (AND)    → 7 hits, all the planner's thread for THIS wedding.
+//   "Nora Danada" (AND)       → 7 hits, all the planner's thread for THIS wedding.
 //   "7-10-2026" / "7/10/26"   → 1 hit each, exactly right.
 // So: never a lone word, always a pair or a numeric date — and see wedTermTooBroad below.
 function wedEventTerms(fe,provider){
@@ -6763,7 +6763,7 @@ const EVENTS_TIPS_URL='https://restaurant-scheduler-hh5e.onrender.com/api/events
 const TIP_SECTIONS=['Server','Bartender','Busser','Food Runner','Weddings','NoDept','Kitchen'];
 const TIP_SEC_LABEL={'Server':'Servers','Bartender':'Bartenders','Busser':'Bussers','Food Runner':'Food Runners','Weddings':'Weddings (event-only)','NoDept':'No department yet','Kitchen':'Kitchen'};
 function tipBusserSplit(name){return (tipsState.busserSplit&&tipsState.busserSplit[name])||0;}   // period-total busser pool share
-// busserSplitByDay is stored DATE first, then name — {"9/8":{"Anna Kinsella":20.93,…}} — which
+// busserSplitByDay is stored DATE first, then name — {"9/8":{"Bea Busserton":20.93,…}} — which
 // is what tipsComputeBusserSplit produces and what the rename/remove helpers already assume.
 // Two readers indexed it the other way round and quietly got nothing; go through these.
 function tipBusserDay(name,label){const d=(tipsState.busserSplitByDay||{})[label];return (d&&d[name])||0;}
@@ -6782,7 +6782,7 @@ function tipPoolSaved(label){const e=(tipsState.nights||{})[label];return Math.r
 function tipPoolNow(label){const t=tipPoolsTyped();return label in t?t[label]:((tipCell('Busser Pool',label)||{}).u||tipBusserPoolDay(label));}
 // Everyone the split pays, whether or not they are on the roster. A busser who worked the
 // period but isn't in the roster list had no row at all, so their share was invisible —
-// Connor Parkhurst was owed the largest share of all and simply wasn't on the sheet.
+// One busser was owed the largest share of all and simply wasn't on the sheet.
 function tipBusserSplitPeople(){return Object.keys(tipsState.busserSplit||{}).filter(n=>(tipsState.busserSplit[n]||0)>0);}
 // ── A NIGHT'S RUNNER POOL, SPLIT BY THE IMPORT (Vinny 1/1/27: "yes split the runner pool the same as the bussers") ──
 // The tip-out calculator shares the runner pool by the hours typed there. On a night when no runner has a share, the time sheet
@@ -6797,8 +6797,8 @@ function tipPoolShare(name){return tipBusserSplit(name)+Object.keys(tipsState.ru
 function tipPoolSharePeople(){return [...new Set(tipBusserSplitPeople().concat(tipRunnerPeople()))];}
 function tipHasTips(name){const t=tipRowTotals(name);return t.paid>0||t.upt>0||tipPoolShare(name)>0;}
 // Collapse name spelling/casing variants from the feeds to one canonical roster
-// name, so a pull never creates a duplicate person ("Priscilla Lagace" vs
-// "Priscilla La Gace", "Angelo notarangeli" vs "Angelo Notarangeli").
+// name, so a pull never creates a duplicate person ("Penelope Lamont" vs
+// "Penelope La Mont", "Aldo novello" vs "Aldo Novello").
 let TIP_NAME_ALIASES={};
 function tipNormKey(n){return String(n||'').trim().toLowerCase().replace(/[-'’]/g,' ').replace(/\s+/g,' ').trim();}
 let TIP_ROSTER_CANON={};
@@ -6815,8 +6815,8 @@ function tipCanon(name){const k=tipNormKey(name);if(!k)return String(name||'').t
 //
 // ⚠️ 11/20/26 — THE TIP ROSTER IS RETIRED AS A NAME/SECTION SOURCE (Vinny: "the staff
 // list in the back office trumps any other version of someones name and that version is
-// what should be displayed everywhere else"; on seeing "Mike Fornero" on Tips while Staff
-// has "Michael Fornero": "that is why i said wipe the other lists"). TIP_ROSTER_DATA,
+// what should be displayed everywhere else"; on seeing "Mike Forrest" on Tips while Staff
+// has "Michael Forrest": "that is why i said wipe the other lists"). TIP_ROSTER_DATA,
 // TIP_NAME_ALIASES's own roster-sourced half, TIP_ROSTER_CANON, TIP_ROSTER_COUNTS and
 // tipRosterValidate are GONE — tipsFetchRoster() (deleted) was the only thing that ever
 // populated them. TIP_NAME_ALIASES/TIP_ROSTER_CANON are kept as perpetually-empty `let`s
@@ -6825,8 +6825,8 @@ function tipCanon(name){const k=tipNormKey(name);if(!k)return String(name||'').t
 // for what the roster's canon map used to do automatically). ct_tips_roster the KV VALUE
 // is left untouched as history — and is now READ in exactly one place, READ-ONLY:
 // staffCarryBuild ("Carry over old spellings" on Staff) lifts its old alias map into Staff
-// aliases once, so MICROS spellings like "Priscill Lagace" keep landing on the right
-// person. Nothing writes it; tipRosterFixPriscilla (which used to) is retired.
+// aliases once, so MICROS spellings like "Penelop Lamont" keep landing on the right
+// person. Nothing writes it; the one-time spelling fix (which used to) is retired.
 const TIPS_ROSTER_KEY='ct_tips_roster';
 let tipsState={start:null,end:null,cells:{},adds:{},busserPools:{},nights:null,expanded:{},hours:{},hoursOut:{},empIds:{},busserSplit:{},busserSplitByDay:{},runnerSplitByDay:{},pullSaid:{},pullWarn:{},view:'tips',loaded:false,loading:false};
 let tipsGen=0;   // bumped on every (re)load; guards against two period-loads racing and crossing data
@@ -7120,7 +7120,7 @@ function tipsMergeMicros(people,split,byDay,opt){
       tipsState.hours[fname][job]=e;});
     // ⛔ NO LONGER WRITES A PAYCHEX ID (Jarvis/Vinny, 11/20/26). `eid` is the MICROS (or register)
     // EMPLOYEE NUMBER, not a Paychex Worker ID — writing it into ct_emp_ids is how the 11/2–11/15
-    // CSV paid Ethan Browning as Worker 13 while Staff has 647 (Lydia's 16 was the same). A
+    // CSV sent two people to Paychex under their MICROS number instead of the ID on Staff. A
     // Paychex ID comes only from Staff now; ct_emp_ids is left alone as history.
   });
   // A pull that carries no busser split must LEAVE ALONE the one already there —
@@ -7408,8 +7408,8 @@ function tipsImportBtnHTML(){return `<label title="Import the MICROS timesheet P
 function csvEsc(s){s=String(s==null?'':s);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
 // ⚠️ A PAYCHEX ID COMES ONLY FROM STAFF — Vinny, 11/20/26 ("lets finish this"). The old per-sheet
 // list (ct_emp_ids) is RETIRED: never read, never written, left alone as history. It was filled
-// with MICROS EMPLOYEE NUMBERS, not Paychex IDs — the 11/2–11/15 CSV paid Ethan Browning as
-// Worker 13 while Staff has 647, and Lydia's 16 was the same. With one source there is nothing
+// with MICROS EMPLOYEE NUMBERS, not Paychex IDs — the 11/2–11/15 CSV sent two people to Paychex
+// under their MICROS number instead of the ID on Staff. With one source there is nothing
 // to fall back to and nothing to conflict with: a person has Staff's ID, or none.
 function tipPaychexId(name){
   const p=staffResolveForTips(name);
@@ -7735,7 +7735,7 @@ function tipBaseSection(name){
   // not on Staff (or not yet linked — the ⚑ picker's "Same person as…" is the real fix).
   for(const s of TIP_SECTIONS){if(((tipsState.adds&&tipsState.adds[s])||[]).indexOf(name)>=0)return s;}
   // ⚠️ Jarvis's review catch, 11/20/26: MONEY MUST NEVER GO INVISIBLE. An unmatched raw
-  // name with real tips or hours this period (the exact "Mike Fornero" case — it didn't
+  // name with real tips or hours this period (the exact "Mike Forrest" case — it didn't
   // resolve, it isn't linked yet) used to be handed a section by the roster; now nothing
   // else will ever place it. Surface it in NoDept — with its ⚑, so Vinny can tap-link it
   // right there — rather than silently dropping the dollars off the grid.
@@ -7938,8 +7938,8 @@ function tipSectionPeople(sec){
     return tipStaffLive(n)||tipPersonHasTipsThisPeriod(n);
   }).sort((a,b)=>{const la=a.split(' ').pop(),lb=b.split(' ').pop();return la.localeCompare(lb)||a.localeCompare(b);});
 }
-// ── ONE ROW PER STAFF PERSON — Jarvis/Vinny, 11/20/26: "just delete la gace and keep lagace"
-// (one Priscilla, NOT deleting her money). Two stored spellings that resolve to the same Staff
+// ── ONE ROW PER STAFF PERSON — Jarvis/Vinny, 11/20/26: of two spellings, one goes and one stays
+// (one person, and NOT deleting any money). Two stored spellings that resolve to the same Staff
 // person (same pid) are shown, totalled and exported as ONE person. ⛔ Stored keys stay raw —
 // every edit still writes to a real stored spelling; this is display/export grouping only.
 // A name Staff can't resolve is its own group: there's nothing to merge it with until linked.
@@ -8457,7 +8457,7 @@ function tipsPartyName(x){
 
 // Pull per-person WEDDING/EVENT tip-outs from the scheduler (same Model-B math
 // the events screen uses) and drop them in as wedding tips: shown with a "W",
-// always counted as UPT. Restaurant regulars who also worked a wedding (Angelo)
+// always counted as UPT. Restaurant regulars who also worked a wedding
 // keep their row in their own section and just get a W on that date; wedding-only
 // people are added to the Weddings section.
 async function tipsPullWeddings(auto){
@@ -8493,8 +8493,8 @@ async function tipsPullWeddings(auto){
   });
   // THE SCHEDULE APP OWNS A WEDDING'S TIPS. This used to fill only blank cells, so a
   // tip-out re-worked in the schedule app after a first look never reached the grid:
-  // the 9/11 Danada event still read the original split days later, with Diego $137.40
-  // over and Jennifer $83.61 under — the same total, handed to the wrong people.
+  // the 9/11 Danada event still read the original split days later, with one busser $137.40
+  // over and another $83.61 under — the same total, handed to the wrong people.
   // So mirror the scheduler for every event date it returns: set what it says, and drop
   // anyone it no longer lists on that date. Only dates it actually returned are touched,
   // which is what keeps an empty or failed response from clearing anything.
@@ -8530,7 +8530,7 @@ function tipsToggleHTML(view){
 
 // ══ TIME SHEET CHECKS ════════════════════════════════════════════════════════
 // Hours are typed by people at the end of a long night, and a slip costs somebody real
-// money in both directions — Ashley's setup was entered as midnight→3pm and came out as a
+// money in both directions — one setup shift was entered as midnight→3pm and came out as a
 // 15-hour day. These are the mistakes worth catching, checked over the whole period every
 // time the sheet loads: a half a punch missing (which silently pays nothing), a clock-out
 // before the clock-in, an impossible length, somebody who forgot to clock out, the same
@@ -16940,7 +16940,7 @@ function staffKeyOf(name){
 // DISPLAY ONLY — resolves any name the Tips tab shows (sections, Hours, MICROS-sourced
 // rows, the Paychex CSV name column) to the Staff master's own spelling. 11/20/26, Vinny
 // with screenshots: "names and spelling has to come from the back office master list" —
-// the Tips roster had "Maria S Ruiz" where Staff has "Maria Ruiz" (keyOf drops the lone
+// the Tips roster had "Marta S Rios" where Staff has "Marta Rios" (keyOf drops the lone
 // middle initial, same as every other matcher in this file). Same staffKeyOf + alias
 // chain `staffPull` already follows to land on a record, so a merge in Staff resolves
 // here automatically, with no second lookup table to keep in step.
@@ -17126,10 +17126,10 @@ function staffTouch(p){if(p)p.at=Date.now();return p}
 // A PERSON'S PERMANENT ID.
 //
 // ⚠️ NOT DERIVED FROM ANYTHING A HUMAN CAN EDIT. The staff key is the lowercased name
-// ('adam tietje'), which is fine for looking somebody up and fatal as an identity: fix a
+// ('sam sample'), which is fine for looking somebody up and fatal as an identity: fix a
 // spelling and the key changes, and every hour already filed under the old one silently
-// stops reaching that person's pay. Priscilla Lagace is the standing case here — MICROS
-// exports her as "Priscill" and payroll rewrites it every period. Two Mike Smiths would
+// stops reaching that person's pay. The standing case here: MICROS cuts the last letter
+// off a first name, and payroll rewrites it every period. Two Mike Smiths would
 // share one key as well, and payroll would merge them without a word.
 //
 // So: minted once, stored, never regenerated, never reused, and meaningless by design —
@@ -17520,7 +17520,7 @@ const MICROS_COLS={
   last :['last','last name','lastname'],
   name :['name','full name','employee','employee name'],
 };
-// Quoted fields are handled because a MICROS export will happily emit "Lagace, Priscill".
+// Quoted fields are handled because a MICROS export will happily emit "Lamont, Penelop".
 function staffCsvRows(text){
   const rows=[];let row=[],cell='',q=false;
   const t=String(text||'').replace(/\r\n?/g,'\n');
@@ -17553,8 +17553,8 @@ function staffMicrosParse(text){
     let nm=at.name!=null?g('name'):(g('first')+' '+g('last'));
     nm=nm.trim().replace(/\s+/g,' ');
     // 11/20/26 — switched from the (now-retired) tips-roster alias map to Staff's own
-    // staffS.aliases, same resolution staffDisplayName uses: MICROS spells Priscilla
-    // "Priscill Lagace", and a second record for her is the failure to avoid. The target
+    // staffS.aliases, same resolution staffDisplayName uses: MICROS spells Penelope
+    // "Penelop Lamont", and a second record for her is the failure to avoid. The target
     // is a KEY, not a display name — resolve it to the person's own .name for the import.
     const aliasKey=(staffS.aliases||{})[staffKeyOf(nm)];
     const aliasTarget=aliasKey&&staffS.people&&staffS.people[aliasKey];
@@ -17571,8 +17571,8 @@ function staffMicrosParse(text){
 // across both. So an unmatched row is reported and nothing else.
 //
 // The near-misses are where a duplicate actually gets made, because they do not look like
-// duplicates — MICROS's spelling of a name need not be the roster's ("La Gace"/"Lagace",
-// "Priscill"/"Priscilla"). So a surname that matches once spacing is ignored, plus a first
+// duplicates — MICROS's spelling of a name need not be the roster's ("La Mont"/"Lamont",
+// "Penelop"/"Penelope"). So a surname that matches once spacing is ignored, plus a first
 // name that is a prefix of the other, is offered as a SUGGESTION Vinny confirms one at a
 // time. Never applied automatically: a wrong guess writes one person's employee number
 // onto another, and two people who share a surname are usually siblings, of whom this
@@ -17593,7 +17593,7 @@ function staffNearPeople(key){
     // Sam/Samantha — and those are exactly the near-misses that would otherwise become a
     // second record for one person. They are only ever SUGGESTED, so the cost of offering
     // one is a glance; the cost of not offering it is Vinny spotting it himself among the
-    // unmatched. Siblings still fail outright (Connor vs Katelyn, Frank vs Samantha), and
+    // unmatched. Siblings still fail outright (Colin vs Kate, Fred vs Sally), and
     // two candidates is refused as ambiguous rather than guessed.
     const same=pf===first;
     const pref=(first.startsWith(pf)||pf.startsWith(first))&&Math.min(first.length,pf.length)>=3;
@@ -18465,12 +18465,12 @@ async function staffRemove(k){
 // ── FINDING THE DUPLICATES ──────────────────────────────────────────────────
 //
 // "i cant see them" — which is the whole problem. 232 names, and the two halves
-// of a duplicate are rarely next to each other: Sophia and Sophie Evans are
-// adjacent, but "Vinny Angeli" and "Vincent Notarangeli" are nowhere near.
+// of a duplicate are rarely next to each other: Julia and Julie Ellis are
+// adjacent, but "Vic Bianco" and "Victor Delbianco" are nowhere near.
 // So the list comes to him rather than him scrolling for it.
 //
-// ⚠️ THIS SUGGESTS, IT NEVER ACTS. Every pair here is a question. Kamrin and
-// Kristina Mastrino match the surname-and-initial rule perfectly and are two
+// ⚠️ THIS SUGGESTS, IT NEVER ACTS. Every pair here is a question. Two people on
+// the list match the surname-and-initial rule perfectly and are two
 // real people with two Paychex IDs and two sign-ins — a scan cannot tell the
 // difference and must not try.
 function staffFirstLast(n){
@@ -18491,7 +18491,7 @@ function staffClose(a,b){
 }
 // ⚠️ SCANS THE RAW SCHEDULER FEED WHEN WE HAVE IT, not this screen's list.
 // The back office keys by staffKeyOf, which DROPS single-letter tokens — so
-// "Andrea S Brickner" and "Andrea Brickner" arrive as two scheduler rows and
+// "Andrea S Brook" and "Andrea Brook" arrive as two scheduler rows and
 // land on one row here. The back office looks clean while the schedule app
 // still has two. Vinny: "the staff list in the back office is clean they exist
 // somewhere else." This is the somewhere else.
@@ -18671,7 +18671,7 @@ async function staffFillDeptApply(){
 // ── CARRY OVER OLD SPELLINGS — Jarvis, 11/20/26 ──────────────────────────────────────
 // The retired tip roster's alias map (cloud KV ct_tips_roster → .aliases: old spelling, in
 // the roster's lower-case key form → the roster's name for that person) did the import-time
-// canonicalising — e.g. the MICROS spelling "priscill lagace" → Priscilla. Staff aliases do
+// canonicalising — e.g. the MICROS spelling "penelop lamont" → Penelope. Staff aliases do
 // that job now, but not every old spelling made it across, so until this runs a MICROS
 // import files those people under a SECOND name. One-time and read-only until Apply: every
 // old spelling that does not already reach the right Staff person is listed beside who it
@@ -18745,7 +18745,7 @@ function staffCarryHTML(){
     <span style="min-width:170px;font-family:ui-monospace,monospace;font-size:12.5px">${esc(r.spelling)}</span><span>${why[r.status](r)}</span></div>`;
   return `<div style="${posCardCss};margin-bottom:14px">
     ${head}
-    <div style="font-size:12px;color:var(--text-muted);margin-top:3px">One-time: spellings the old tip sheet knew (e.g. the MICROS "Priscill Lagace") that Staff doesn't yet. Apply adds each as an "other spelling" of the person beside it — nobody is renamed. ${st.done} already carried over.</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-top:3px">One-time: spellings the old tip sheet knew (e.g. a first name MICROS cuts short) that Staff doesn't yet. Apply adds each as an "other spelling" of the person beside it — nobody is renamed. ${st.done} already carried over.</div>
     <div style="font-size:12.5px;color:var(--text-dim);margin-top:6px">${n('todo')} to add${n('clash')?' · '+n('clash')+' clash':''}${n('short')?' · '+n('short')+' too short':''}${n('former')?' · '+n('former')+' former staff':''}${n('nostaff')?' · '+n('nostaff')+' not on Staff':''}</div>
     ${rows.map(row).join('')}
     ${n('todo')?`<div style="margin-top:9px"><button onclick="staffCarryApply()" ${st.applying?'disabled':''} style="${posBtn('#22c55e')};padding:6px 14px;font-size:13px">${st.applying?'Applying…':'Apply '+n('todo')}</button></div>`:''}
@@ -18828,7 +18828,7 @@ async function staffMergeInto(loserKey){
   const bothSignIn=!!(loser.register&&loser.register.emp_id)&&!!(keeper.register&&keeper.register.emp_id);
   if(bothSignIn){
     alert('Both of these can sign in at a register, with their own numbers.\n\n'
-      +'Two live sign-ins means two people until somebody says otherwise — exactly the Kamrin/Kristina case. Take the sign-in off the one you are merging away first, if it really is a duplicate.');
+      +'Two live sign-ins means two people until somebody says otherwise. Take the sign-in off the one you are merging away first, if it really is a duplicate.');
     return;
   }
   if(!confirm('Merge “'+loser.name+'” into “'+keeper.name+'”?\n\n'
@@ -18875,7 +18875,7 @@ async function staffPendingLoad(force){
   staffRefresh();
 }
 // Find the pid a "possible_match:<pid>" flag names, among people ALREADY on this
-// screen — so the suggestion can show a real name ("same phone as Ava Austin")
+// screen — so the suggestion can show a real name ("same phone as Ava Ames")
 // rather than a bare id, and so clicking it has a real local record to alias onto.
 function staffPidToPerson(pid){
   if(pid==null)return null;
@@ -19052,149 +19052,9 @@ function staffPendingCardHTML(){
   </div>`;
 }
 
-// ── ONE-TIME CLEANUP, approved by Vinny 11/19/26 on the shared board
-// (staff-cleanup-1-names: "yes and sophie evans is the same person") ──────────────────
-//
-// Everything that card asked for, applied in one write: 3 misspellings merged as
-// aliases, Sophia Evans aliased onto Sophie Evans (Sophia is a REMOVED tombstone —
-// stays removed, just points at the right person now, per Jarvis's instruction), 11
-// new hires added with positions, and positions filled for the 45 people who had none
-// — from the jobs they actually worked, same job-name mapping as staffJobRatesForMini's
-// neighbourhood (Servers→Server, Bussers→Busser, Bar→Bartender, Salad→Salads,
-// Runner→Food Runner; Training/Setup/wedding/rest/Day Party skipped — Day Party is
-// event work, not a register position, Jarvis's call).
-//
-// ⚠️ IDEMPOTENT ON PURPOSE. This is driven by one button on a keyed device, pressed by
-// hand — not something this screen can verify ran, or ran exactly once. So every piece
-// re-checks the CURRENT state before acting: a merge that already happened is skipped
-// (the alias is already there), a new person who already exists is skipped, a position
-// fill only ever touches somebody who currently has NONE (never overwrites a position
-// set since this list was written). Safe to press twice; the second press reports
-// "already done" for everything the first one finished.
-const STAFF_CLEANUP_1_MERGES=[
-  ['Fernado Armenta','Fernando Armenta'],
-  ['Heribert Ferrel','Heriberto Ferrel'],
-  ['Priscilla La Gace','Priscilla Lagace'],
-];
-const STAFF_CLEANUP_1_NEW=[
-  ['Agnieszka Kuc',['Bartender']],
-  ['Arsen Kronshtal',['Busser']],
-  ['Ashton Dwyer',['Busser']],
-  ['Caden Poss',['Server']],
-  ['Harper McDonald',['Busser']],
-  ['Jeana Koo',['Busser']],
-  ['Justyna Consuegra',['Bartender']],
-  ['Lydia Freeborn',['Busser']],
-  ['Ryanna Weiss',['Server']],
-  ['Terrence Mastrino',['Server']],
-  ['Vivian Lederer',['Busser']],
-];
-const STAFF_CLEANUP_1_POSITIONS=[
-  ['Maria Ruiz',['Server']],['Avery White',['Busser']],['Chris Dosch',['Server']],
-  ['Emily Stone',['Busser','Server']],['Lily Baxter',['Busser']],
-  ['Kevork Sevan',['Bartender','Server']],['Oakley White',['Busser','Server']],
-  ['Preston Rose',['Busser']],['Isaiah Watson',['Server']],['Ethan Browning',['Busser']],
-  ['Javier Carmona',['Dishwasher']],['Jennifer Dosch',['Server']],
-  ['Kimberly Davis',['Host','Server']],['Walter Johnson',['Dishwasher','Cook','Server']],
-  ['Gerardo Armenta',['Cook']],['Miguel Ferrel',['Cook']],['Robin Jaramillo',['Bartender']],
-  ['Samantha Drager',['Host','Busser']],['Charley Feldmann',['Dishwasher','Cook']],
-  ['Laurie Baldassano',['Server']],['Aiden Burke',[]],
-  ['Alicia Corrao',['Server','Bartender']],['Anthony Fornero',['Server']],
-  ['Christy Hatfield',['Server']],['Dimitar Stefanov',['Server']],['Elise Evans',['Server']],
-  ['Ethan Nauert',['Server','Busser','Dishwasher']],['Gianna Izzo',['Server']],
-  ['Guadalupe Martinez',['Server']],['Jared Carlson',['Server']],
-  ['Jillian Hatfield',['Busser']],['Natalie Kulczycki',['Server']],['Norma Garcia',['Server']],
-  ['Sarah Nelson',['Server']],['Tessa New',['Busser']],['Vincent Notarangeli',['Server']],
-  ['Wendy Campos',['Server']],['Wyatt Hunt',['Server']],['Angel Morales',['Busser','Dishwasher']],
-  ['Susan Hurwitz',['Busser']],['Michael Fornero',['Server']],['Rebecca Evans',['Server']],
-  ['Diego J Campos',['Busser','Server']],['Katia Morfin',['Server']],['Mauricio Gomez',['Dishwasher']],
-];
-// ⚠️ PLAN, THEN APPLY — NEVER THE OTHER WAY AROUND. A first draft of this built the
-// preview lines and the actual staffS mutations in the SAME pass, with confirm() only
-// gating the final staffSave(). Pressing Cancel would still have left every mutation
-// sitting in memory, ready to be persisted whole by the next unrelated save — the exact
-// half-applied shape this file's own culture warns about everywhere else. Caught before
-// ever reaching a browser. staffCleanup1Plan() only READS staffS and returns what it
-// would do, as closures; staffCleanup1Apply() shows that preview, and only on confirm
-// actually calls the closures.
-function staffCleanup1Plan(){
-  const lines=[],actions=[];
-  const note=(line,fn)=>{lines.push(line);if(fn)actions.push(fn);};
-
-  STAFF_CLEANUP_1_MERGES.forEach(([loserName,keeperName])=>{
-    const lk=staffKeyOf(loserName),kk=staffKeyOf(keeperName);
-    if((staffS.aliases||{})[lk]===kk){note('✓ already merged: '+loserName+' → '+keeperName);return}
-    const keeper=staffS.people[kk];
-    if(!keeper){note('⚠ SKIPPED (no "'+keeperName+'" row to merge into): '+loserName);return}
-    note('merge: '+loserName+' → '+keeperName,()=>{
-      const loser=staffS.people[lk];
-      if(loser&&!loser.removed){
-        const fill=(f)=>{if((keeper[f]==null||keeper[f]==='')&&loser[f]!=null&&loser[f]!=='')keeper[f]=loser[f]};
-        ['paychex_id','micros_num','micros_id','phone','since','nickname','role','empclass'].forEach(fill);
-        keeper.rates=Object.assign({},loser.rates||{},keeper.rates||{});
-        keeper.positions=(keeper.positions&&keeper.positions.length)?keeper.positions:(loser.positions||[]);
-        keeper.register=Object.assign({},loser.register||{},keeper.register||{});
-        keeper.sources=Object.assign({},loser.sources||{},keeper.sources||{});
-        delete staffS.people[lk];
-      }
-      staffS.aliases=staffS.aliases||{};
-      staffS.aliases[lk]=kk;
-      staffTouch(keeper);
-    });
-  });
-
-  // Sophia Evans — a REMOVED tombstone, not an active duplicate. Stays removed; only
-  // the alias is new, so her old spelling still finds Sophie's hours.
-  (()=>{
-    const lk=staffKeyOf('Sophia Evans'),kk=staffKeyOf('Sophie Evans');
-    if((staffS.aliases||{})[lk]===kk){note('✓ already aliased: Sophia Evans → Sophie Evans');return}
-    if(!staffS.people[kk]){note('⚠ SKIPPED (no "Sophie Evans" row): Sophia Evans');return}
-    note('alias (tombstone kept removed): Sophia Evans → Sophie Evans',()=>{
-      staffS.aliases=staffS.aliases||{};
-      staffS.aliases[lk]=kk;
-      // Deliberately NOT touching staffS.people[lk].removed — Jarvis: "keep it removed".
-    });
-  })();
-
-  STAFF_CLEANUP_1_NEW.forEach(([name,positions])=>{
-    const k=staffKeyOf(name);
-    const existing=staffS.people[k];
-    if(existing&&!existing.removed){note('✓ already on the list: '+name);return}
-    note(existing?'restore + add: '+name:'add: '+name+' ('+positions.join(', ')+')',()=>{
-      if(existing){
-        delete existing.removed;delete existing.removedAt;
-        existing.name=name;existing.positions=positions.slice();existing.at=Date.now();
-      }else{
-        staffS.people[k]={key:k,pid:staffNewPid(),name,positions:positions.slice(),sources:{},addedAt:Date.now(),at:Date.now()};
-      }
-    });
-  });
-
-  STAFF_CLEANUP_1_POSITIONS.forEach(([name,positions])=>{
-    const k=staffKeyOf(name);
-    const p=staffS.people[k];
-    if(!p){note('⚠ SKIPPED (not on the list): '+name);return}
-    if(p.positions&&p.positions.length){note('✓ already has positions, left alone: '+name);return}
-    if(!positions.length){note('no position to give (hours were all skip-listed types): '+name);return}
-    note('positions: '+name+' → '+positions.join(', '),()=>{p.positions=positions.slice();staffTouch(p);});
-  });
-
-  return {lines,actions};
-}
-function staffCleanup1Apply(){
-  const {lines,actions}=staffCleanup1Plan();
-  if(!actions.length){alert('Nothing left to do — every line already matches:\n\n'+lines.join('\n'));return}
-  if(!confirm('Apply the staff cleanup Vinny approved?\n\n'+actions.length+' change'+(actions.length===1?'':'s')+' of '+lines.length+' line items (the rest already match). Full list:\n\n'+lines.join('\n')+'\n\nThis writes to the shared staff list on this device.'))return;
-  actions.forEach(fn=>fn());
-  staffSave();
-  alert('Staff cleanup applied:\n\n'+lines.join('\n'));
-  staffS.regNote='Staff cleanup (11/19) applied. See the alert for the full line-by-line result.';
-  staffRefreshNotes();staffRedraw();
-}
-
 // "These two are NOT the same person." Worth storing as firmly as a merge:
 // a later pass runs the same surname-and-initial scan, finds the pair again,
-// and it looks just as suspicious the second time. Kamrin and Kristina Mastrino
+// and it looks just as suspicious the second time. Two people on the list
 // are the live example — two Paychex IDs, two register sign-ins, one surname.
 async function staffMarkDistinct(k){
   const p=staffS.people[k];if(!p)return;
@@ -19593,7 +19453,7 @@ function staffDetail(p){
 
     <!-- OTHER SPELLINGS. Vinny, 11/20/26 — the mini's aliases for this person: every
          spelling that resolves to them (a timesheet's "Gabby Chavez", the tip roster's
-         "Mike Fornero"), landed either here or through the ⚑ picker on a loose name.
+         "Mike Forrest"), landed either here or through the ⚑ picker on a loose name.
          Removing one isn't needed (Vinny's instruction) — an alias is additive and
          harmless to leave; there is no delete button here on purpose. -->
     <div style="${col}">
@@ -20186,20 +20046,11 @@ function posStaffHTML(){
         style="${posBtn('#3f3f46')};padding:7px 13px;font-size:13px">Assign a job</button>
       <button onclick="staffAddPerson()" title="Add somebody who is not in the schedule app yet"
         style="${posBtn('#22c55e')};padding:7px 13px;font-size:13px">+ Add person</button>
-      <!-- BUTTON REMOVED 11/19/26 — staff-cleanup-1-names is DONE. Vinny pressed it; Jarvis
-           verified on the mini's own copy: 11/11 new hires, all 4 aliases, 230 live rows, 125
-           with positions. Same treatment as the schedule-pull and MICROS-import buttons above:
-           staffCleanup1Plan()/staffCleanup1Apply() and the three STAFF_CLEANUP_1_* tables stay
-           in the file (idempotent, harmless to re-run, and a record of exactly what the batch
-           was) — only the button comes off the page. Put one back by calling
-           staffCleanup1Apply() from the console, or re-adding one <button> line, if it is ever
-           needed again. -->
-      <!-- was: <button onclick="staffCleanup1Apply()">Apply 11/19 cleanup</button> -->
     <button onclick="staffS.showDupes=!staffS.showDupes;staffRedraw()" title="Show names that might be the same person twice"
       style="background:var(--surface2);border:1px solid var(--border);color:var(--text-dim);border-radius:8px;padding:6px 12px;font-size:12.5px;cursor:pointer;font-family:inherit;white-space:nowrap">Find duplicates</button>
     <button onclick="staffS.showFillDept=!staffS.showFillDept;if(staffS.showFillDept&&!staffS.fillDept)staffFillDeptBuild();staffRedraw()" title="One-time: propose a department for everyone who doesn't have one yet"
       style="background:var(--surface2);border:1px solid var(--border);color:var(--text-dim);border-radius:8px;padding:6px 12px;font-size:12.5px;cursor:pointer;font-family:inherit;white-space:nowrap">Fill departments</button>
-    <button onclick="staffS.showCarry=!staffS.showCarry;if(staffS.showCarry&&!staffS.carry)staffCarryBuild();staffRedraw()" title="One-time: add the old tip sheet's spellings (e.g. MICROS 'Priscill Lagace') to Staff"
+    <button onclick="staffS.showCarry=!staffS.showCarry;if(staffS.showCarry&&!staffS.carry)staffCarryBuild();staffRedraw()" title="One-time: add the old tip sheet's spellings (e.g. a first name MICROS cuts short) to Staff"
       style="background:var(--surface2);border:1px solid var(--border);color:var(--text-dim);border-radius:8px;padding:6px 12px;font-size:12.5px;cursor:pointer;font-family:inherit;white-space:nowrap">Carry over old spellings</button>
     </div>
     ${staffMicrosHTML()}

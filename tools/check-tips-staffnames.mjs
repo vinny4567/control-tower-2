@@ -4,7 +4,7 @@
 //
 // Vinny, with screenshots: "names and spelling has to come from the back office master
 // list, for example maria has the wrong spelling on the tip sheet but the right on the
-// staff sheet." The Tips roster had "Maria S Ruiz"; Staff has "Maria Ruiz". Every name the
+// staff sheet." The Tips roster had "Marta S Rios"; Staff has "Marta Rios". Every name the
 // Tips tab DISPLAYS now resolves through staffKeyOf + staffS.aliases to the Staff record
 // and shows ITS name — a mismatch shows the raw name with a visible mark, never silently.
 //
@@ -43,22 +43,22 @@ try {
 
 if (R) {
   // THE WORKED EXAMPLE FROM THE REQUEST ITSELF.
-  R.setStaff({ 'maria ruiz': { key: 'maria ruiz', name: 'Maria Ruiz' } });
-  const maria = R.staffDisplayName('Maria S Ruiz');
-  ok('⛔ "Maria S Ruiz" (Tips\' own spelling, middle initial) resolves to Staff\'s "Maria Ruiz"',
-     maria.name === 'Maria Ruiz' && maria.matched === true);
+  R.setStaff({ 'marta rios': { key: 'marta rios', name: 'Marta Rios' } });
+  const maria = R.staffDisplayName('Marta S Rios');
+  ok('⛔ "Marta S Rios" (Tips\' own spelling, middle initial) resolves to Staff\'s "Marta Rios"',
+     maria.name === 'Marta Rios' && maria.matched === true);
   ok('…and the mark is empty for a real match', R.staffDisplayMark(maria.matched) === '');
 
   // A person whose Staff record carries a DIFFERENT spelling entirely (merged/renamed).
-  R.setStaff({ 'priscilla lagace': { key: 'priscilla lagace', name: 'Priscilla Lagace' } },
-             { 'priscilla la gace': 'priscilla lagace', 'priscill lagace': 'priscilla lagace' });
-  ok('a MICROS spelling ("Priscill Lagace") resolves through the alias chain to Staff\'s name',
-     R.staffDisplayName('Priscill Lagace').name === 'Priscilla Lagace');
-  ok('…and so does the Tips roster\'s own former spelling ("Priscilla La Gace")',
-     R.staffDisplayName('Priscilla La Gace').name === 'Priscilla Lagace');
+  R.setStaff({ 'penelope lamont': { key: 'penelope lamont', name: 'Penelope Lamont' } },
+             { 'penelope la mont': 'penelope lamont', 'penelop lamont': 'penelope lamont' });
+  ok('a MICROS spelling ("Penelop Lamont") resolves through the alias chain to Staff\'s name',
+     R.staffDisplayName('Penelop Lamont').name === 'Penelope Lamont');
+  ok('…and so does the Tips roster\'s own former spelling ("Penelope La Mont")',
+     R.staffDisplayName('Penelope La Mont').name === 'Penelope Lamont');
 
   // NO MATCH: shown as-is, flagged — never hidden, never guessed.
-  R.setStaff({ 'maria ruiz': { key: 'maria ruiz', name: 'Maria Ruiz' } });
+  R.setStaff({ 'marta rios': { key: 'marta rios', name: 'Marta Rios' } });
   const ghost = R.staffDisplayName('Totally Unknown Person');
   ok('⛔ a name with no Staff match is shown AS-IS, not blanked or substituted',
      ghost.name === 'Totally Unknown Person' && ghost.matched === false);

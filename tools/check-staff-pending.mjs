@@ -135,9 +135,9 @@ const pendingRow = (pid, name, extra = {}) => ({ pid, name, phone: '555-0100', d
 
 // ── POSSIBLE MATCHES: resolved to a real name, never a bare id ─────────────────────
 {
-  const w = world({ staffPeople: { 'ava austin': person('Ava Austin', { pid: 'abc' }) } });
+  const w = world({ staffPeople: { 'ava ames': person('Ava Ames', { pid: 'abc' }) } });
   const matches = w.matches(pendingRow('p1', 'A Sign-Up', { flags: ['possible_match:abc'] }));
-  ok('⛔ a possible_match flag resolves to the real Staff name, not the bare pid', matches.length === 1 && matches[0].person.name === 'Ava Austin');
+  ok('⛔ a possible_match flag resolves to the real Staff name, not the bare pid', matches.length === 1 && matches[0].person.name === 'Ava Ames');
 }
 {
   const w = world({});
@@ -305,13 +305,13 @@ const pendingRow = (pid, name, extra = {}) => ({ pid, name, phone: '555-0100', d
 // ── RENDER: every button present, possible matches shown, the card self-hides when empty ──
 {
   const w = world({
-    staffPeople: { 'ava austin': person('Ava Austin', { pid: 'abc' }) },
+    staffPeople: { 'ava ames': person('Ava Ames', { pid: 'abc' }) },
     pendingResponse: ok1({ pending: [pendingRow('p1', 'A Sign-Up', { flags: ['possible_match:abc'] })] }),
   });
   await w.load();
   const html = w.card();
   ok('New person / Same as (search) / Reject all appear', /New person/.test(html) && /search/.test(html) && /Reject/.test(html));
-  ok('a possible-match suggestion renders by NAME', /Same as Ava Austin/.test(html));
+  ok('a possible-match suggestion renders by NAME', /Same as Ava Ames/.test(html));
 }
 {
   const w = world({ pendingResponse: ok1({ pending: [] }) });

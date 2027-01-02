@@ -87,19 +87,19 @@ function world(people) {
 }
 const P = (key, extra = {}) => ({ [key]: { key, pid: 'pid-' + key.replace(/ /g, '-'), name: key.replace(/\b\w/g, (c) => c.toUpperCase()), positions: [], rates: {}, ...extra } });
 
-// ── THE CASE: bulk Assign Food Runner to Aiden Burke (positions []) ─────────────────────────
+// ── THE CASE: bulk Assign Food Runner to Aldo Burns (positions []) ─────────────────────────
 {
-  const w = world({ ...P('aiden burke'), ...P('carter bergholtz', { positions: ['Busser'] }) });
-  const sent = await w.bulkRun('Food Runner', { 'aiden burke': true, 'carter bergholtz': true });
+  const w = world({ ...P('aldo burns'), ...P('casey bergman', { positions: ['Busser'] }) });
+  const sent = await w.bulkRun('Food Runner', { 'aldo burns': true, 'casey bergman': true });
   ok('⛔ giving a job writes POSITIONS (current + the job), never a $0 rate', sent.length === 2 && sent.every((o) => o.patch.positions && !('rates' in o.patch)));
-  ok('…Carter keeps Busser and gains Food Runner', JSON.stringify(sent.find((o) => o.pid === 'pid-carter-bergholtz').patch.positions) === '["Busser","Food Runner"]');
-  ok('⛔ after the mini cleans it and the page re-pulls, Aiden HOLDS Food Runner (positions ["Food Runner"])', JSON.stringify(w.p('aiden burke').positions) === '["Food Runner"]' && w.holds(w.p('aiden burke'), 'Food Runner'));
-  ok('…so the tick is still there the next time the panel opens', w.holds(w.p('carter bergholtz'), 'Food Runner'));
+  ok('…Casey keeps Busser and gains Food Runner', JSON.stringify(sent.find((o) => o.pid === 'pid-casey-bergman').patch.positions) === '["Busser","Food Runner"]');
+  ok('⛔ after the mini cleans it and the page re-pulls, Aldo HOLDS Food Runner (positions ["Food Runner"])', JSON.stringify(w.p('aldo burns').positions) === '["Food Runner"]' && w.holds(w.p('aldo burns'), 'Food Runner'));
+  ok('…so the tick is still there the next time the panel opens', w.holds(w.p('casey bergman'), 'Food Runner'));
   ok('the panel ends by refreshing the Staff list in place (staffRefresh — the keep-scroll path), not a full redraw', w.refreshes >= 1);
   // …then take it off
-  const off = await w.bulkRun('Food Runner', { 'aiden burke': false });
+  const off = await w.bulkRun('Food Runner', { 'aldo burns': false });
   ok('⛔ unticking takes it off: positions without it, plus the full rates object', off.length === 1 && JSON.stringify(off[0].patch.positions) === '[]' && JSON.stringify(off[0].patch.rates) === '{}');
-  ok('…and after the re-pull Aiden no longer holds it', !w.holds(w.p('aiden burke'), 'Food Runner'));
+  ok('…and after the re-pull Aldo no longer holds it', !w.holds(w.p('aldo burns'), 'Food Runner'));
 }
 // ── the OLD way, for contrast: a $0 rate does not survive the mini ──────────────────────────
 {
@@ -108,14 +108,14 @@ const P = (key, extra = {}) => ({ [key]: { key, pid: 'pid-' + key.replace(/ /g, 
 }
 // ── the per-person "add a job… / Add" ────────────────────────────────────────────────────────
 {
-  const w = world({ ...P('drew murphy', { positions: ['Server'], rates: { Server: 16 } }) });
-  w.selects['staff-job-drew_murphy'] = { value: 'Food Runner' };
-  await w.add('drew murphy');
+  const w = world({ ...P('dana murray', { positions: ['Server'], rates: { Server: 16 } }) });
+  w.selects['staff-job-dana_murray'] = { value: 'Food Runner' };
+  await w.add('dana murray');
   const o = w.writes.at(-1);
   ok('⛔ per-person Add writes positions + the job, and leaves rates alone', JSON.stringify(o.patch) === JSON.stringify({ positions: ['Server', 'Food Runner'] }));
-  ok('…and after the re-pull it is held, the Server override untouched', w.holds(w.p('drew murphy'), 'Food Runner') && w.p('drew murphy').rates.Server === 16);
-  w.selects['staff-job-drew_murphy'] = { value: 'food runner' };
-  const n = w.writes.length; await w.add('drew murphy');
+  ok('…and after the re-pull it is held, the Server override untouched', w.holds(w.p('dana murray'), 'Food Runner') && w.p('dana murray').rates.Server === 16);
+  w.selects['staff-job-dana_murray'] = { value: 'food runner' };
+  const n = w.writes.length; await w.add('dana murray');
   ok('adding a job they already hold (any spelling) does not add a second copy', JSON.stringify(w.writes.at(-1).patch.positions) === '["Server","Food Runner"]' && w.writes.length === n + 1);
 }
 {
@@ -126,30 +126,30 @@ const P = (key, extra = {}) => ({ [key]: { key, pid: 'pid-' + key.replace(/ /g, 
 }
 // ── per-person × ─────────────────────────────────────────────────────────────────────────────
 {
-  const w = world({ ...P('ava austin', { positions: ['Food Runner', 'Busser'], rates: { 'Food Runner': 14, Busser: 13 } }) });
-  await w.del('ava austin', 'Food Runner');
+  const w = world({ ...P('ava ames', { positions: ['Food Runner', 'Busser'], rates: { 'Food Runner': 14, Busser: 13 } }) });
+  await w.del('ava ames', 'Food Runner');
   const o = w.writes.at(-1);
   ok('⛔ the × takes the job out of positions AND drops its override (full rates object sent)', JSON.stringify(o.patch.positions) === '["Busser"]' && JSON.stringify(o.patch.rates) === '{"Busser":13}');
   ok('…and asked first, naming the override', /Their \$14 override for it goes too/.test(w.confirms.at(-1)));
 }
 // ── typing an override ───────────────────────────────────────────────────────────────────────
 {
-  const w = world({ ...P('drew mastrino', { positions: ['Food Runner'] }) });
-  await w.edit('drew mastrino', 'rate:Food Runner', '15.5');
+  const w = world({ ...P('dana marchetti', { positions: ['Food Runner'] }) });
+  await w.edit('dana marchetti', 'rate:Food Runner', '15.5');
   ok('⛔ an override > 0 writes rates only — positions untouched when the job is already held', JSON.stringify(w.writes.at(-1).patch) === JSON.stringify({ rates: { 'Food Runner': 15.5 } }));
-  await w.edit('drew mastrino', 'rate:Food Runner', '');
-  ok('⛔ emptying the box drops the override and the job STAYS held (through positions)', JSON.stringify(w.writes.at(-1).patch) === JSON.stringify({ rates: {} }) && w.holds(w.p('drew mastrino'), 'Food Runner'));
+  await w.edit('dana marchetti', 'rate:Food Runner', '');
+  ok('⛔ emptying the box drops the override and the job STAYS held (through positions)', JSON.stringify(w.writes.at(-1).patch) === JSON.stringify({ rates: {} }) && w.holds(w.p('dana marchetti'), 'Food Runner'));
 }
 {
-  const w = world({ ...P('griffin fiore', { positions: [], rates: { Busser: 12 } }) });
-  await w.edit('griffin fiore', 'rate:Busser', '13');
+  const w = world({ ...P('glen fields', { positions: [], rates: { Busser: 12 } }) });
+  await w.edit('glen fields', 'rate:Busser', '13');
   ok('an override on a job held only by an old rate > 0 also adds the job to positions', JSON.stringify(w.writes.at(-1).patch) === JSON.stringify({ rates: { Busser: 13 }, positions: ['Busser'] }));
-  await w.edit('griffin fiore', 'rate:Busser', '');
-  ok('…so emptying it later can never make the job vanish', w.holds(w.p('griffin fiore'), 'Busser'));
+  await w.edit('glen fields', 'rate:Busser', '');
+  ok('…so emptying it later can never make the job vanish', w.holds(w.p('glen fields'), 'Busser'));
 }
 {
-  const w = world({ ...P('lexi allen', { positions: ['Server'], rates: { Server: 0, 'food runner ': 0, Busser: 11 } }) });
-  await w.edit('lexi allen', 'rate:Server', '17');
+  const w = world({ ...P('lena allard', { positions: ['Server'], rates: { Server: 0, 'food runner ': 0, Busser: 11 } }) });
+  await w.edit('lena allard', 'rate:Server', '17');
   ok('stale $0 entries are not sent back (the mini would drop them anyway) — only real overrides', JSON.stringify(w.writes.at(-1).patch.rates) === JSON.stringify({ Busser: 11, Server: 17 }));
 }
 // ── the panel lists who HOLDS the job first — Vinny 11/22/26 ──────────────────────────────────
@@ -178,8 +178,8 @@ const P = (key, extra = {}) => ({ [key]: { key, pid: 'pid-' + key.replace(/ /g, 
 
 // ── who HOLDS a job: positions OR a rate > 0 (older records) ─────────────────────────────────
 {
-  const w = world({ ...P('sean young', { positions: ['Server'], rates: { Busser: 12, Host: 0 } }) });
-  const p = w.p('sean young');
+  const w = world({ ...P('seth yorke', { positions: ['Server'], rates: { Busser: 12, Host: 0 } }) });
+  const p = w.p('seth yorke');
   ok('held through positions', w.holds(p, 'Server'));
   ok('held through an old override > 0 (older records)', w.holds(p, 'Busser'));
   ok('⛔ a $0 rate alone is NOT holding the job', !w.holds(p, 'Host'));

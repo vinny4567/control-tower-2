@@ -21,7 +21,7 @@ class DOMParser {
 }
 const api = new Function('DOMParser', grab(src, 'resvRunOnSplit') + grab(src, 'resvDecode') + grab(src, 'resvFallbackFields') + grab(src, 'parseReservationFields') + grab(src, 'resReplyPrefill') + '\nreturn { resReplyPrefill };')(DOMParser);
 
-const TABLE = '<table><tr><td>First Name:</td><td>Jen</td></tr><tr><td>Last Name:</td><td>Dosch</td></tr><tr><td>Reservation Date:</td><td>Saturday, December 19</td></tr><tr><td>Time:</td><td>6:30 PM</td></tr><tr><td>Guests:</td><td>4</td></tr></table>';
+const TABLE = '<table><tr><td>First Name:</td><td>Jen</td></tr><tr><td>Last Name:</td><td>Doe</td></tr><tr><td>Reservation Date:</td><td>Saturday, December 19</td></tr><tr><td>Time:</td><td>6:30 PM</td></tr><tr><td>Guests:</td><td>4</td></tr></table>';
 ok('⛔ the website form\'s table → "All set for Saturday, December 19 at 6:30 PM, Thank You!"', api.resReplyPrefill(TABLE) === 'All set for Saturday, December 19 at 6:30 PM, Thank You!', api.resReplyPrefill(TABLE));
 ok('plain "Label: value" lines work too', api.resReplyPrefill('Name: Bob<br>Date: 12/20/2026<br>Time: 7:00 PM') === 'All set for 12/20/2026 at 7:00 PM, Thank You!');
 ok('date only → "All set for <date>, Thank You!"', api.resReplyPrefill('Name: Bob<br>Date: 12/20/2026') === 'All set for 12/20/2026, Thank You!');
