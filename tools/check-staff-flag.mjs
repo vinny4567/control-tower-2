@@ -152,17 +152,17 @@ const person = (name, extra = {}) => ({ name, sources: {}, at: 0, ...extra });
 // ── staffFlagAlias: the real op, and the real refusal path ─────────────────────────
 {
   const w = world({ people: { k: person('Greta Chase', { pid: 'keeper-pid' }) } });
-  w.open('Gabby Chavez');
+  w.open('Gretl Chase');
   await w.alias('keeper-pid');
-  ok('⛔ exactly the alias op, with the raw spelling and the chosen pid', w.calls.writeOps.length === 1 && w.calls.writeOps[0].op === 'alias' && w.calls.writeOps[0].pid === 'keeper-pid' && w.calls.writeOps[0].spelling === 'Gabby Chavez');
+  ok('⛔ exactly the alias op, with the raw spelling and the chosen pid', w.calls.writeOps.length === 1 && w.calls.writeOps[0].op === 'alias' && w.calls.writeOps[0].pid === 'keeper-pid' && w.calls.writeOps[0].spelling === 'Gretl Chase');
   ok('panel closes on success', w.getState().name === null);
 }
 {
   // staffWriteOp returning falsy (refused, e.g. "spelling already taken") leaves the panel open
   const w = world({ people: { k: person('Someone', { pid: 'p1' }) }, writeOpResults: { 'p1:alias': null } });
-  w.open('Gabby Chavez');
+  w.open('Gretl Chase');
   await w.alias('p1');
-  ok('⛔ a refused alias leaves the panel open, not silently closed', w.getState().name === 'Gabby Chavez');
+  ok('⛔ a refused alias leaves the panel open, not silently closed', w.getState().name === 'Gretl Chase');
 }
 
 // ── staffFlagCreate: confirm-gated, the right op, refusal and cancel do nothing ────

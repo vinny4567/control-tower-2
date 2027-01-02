@@ -33,23 +33,23 @@ function liftNote() {
 }
 const note = liftNote();
 
-ok('⛔ no schedule_app in the reply at all (op not eligible) → nothing to say', note(undefined, 'rename', 'Diego Campos') === '');
-ok('rename: renamed:true → the bespoke confirmation line', note({ renamed: true, before: 'Diego', after: 'Diego Campos' }, 'rename', 'Diego Campos') === 'Renamed in the schedule app too.');
-ok('rename: no_account → the bespoke "no account" line, exactly as Jarvis wrote it', note({ renamed: false, reason: 'no_account', message: 'whatever the mini said' }, 'rename', 'Diego Campos') === 'Not in the schedule app — they don’t have an account.');
+ok('⛔ no schedule_app in the reply at all (op not eligible) → nothing to say', note(undefined, 'rename', 'Dee Sample') === '');
+ok('rename: renamed:true → the bespoke confirmation line', note({ renamed: true, before: 'Dee', after: 'Dee Sample' }, 'rename', 'Dee Sample') === 'Renamed in the schedule app too.');
+ok('rename: no_account → the bespoke "no account" line, exactly as Jarvis wrote it', note({ renamed: false, reason: 'no_account', message: 'whatever the mini said' }, 'rename', 'Dee Sample') === 'Not in the schedule app — they don’t have an account.');
 // ⚠️ 11/20/26, Jarvis's review catch: on a RENAME, "ambiguous" means the schedule app
 // found two accounts under the OLD name (still on file there) — `name` passed in here is
 // the NEW spelling, so building a sentence out of it named the wrong person entirely.
 // Fix: use the server's own `message`, which already says it correctly.
-ok('⛔ rename: ambiguous uses the server\'s own message, NEVER the (new) name this call was passed — that name is the wrong person for an ambiguous OLD-name match', note({ renamed: false, reason: 'ambiguous', message: 'The schedule app has two Diego accounts — nothing changed there.' }, 'rename', 'Diego Campos') === 'The schedule app has two Diego accounts — nothing changed there.');
-ok('…and never falls back to empty if the server message is missing', note({ renamed: false, reason: 'ambiguous' }, 'rename', 'Diego Campos') === 'The schedule app has two matching accounts — nothing changed there.');
-ok('⛔ rename: an unlisted reason (not_employee/unreachable/anything future) falls back to the server\'s own message, never silently blank', note({ renamed: false, reason: 'unreachable', message: 'Could not reach the schedule app.' }, 'rename', 'Diego Campos') === 'Could not reach the schedule app.');
-ok('…same for not_employee', note({ renamed: false, reason: 'not_employee', message: 'Not an employee record.' }, 'rename', 'Diego') === 'Not an employee record.');
+ok('⛔ rename: ambiguous uses the server\'s own message, NEVER the (new) name this call was passed — that name is the wrong person for an ambiguous OLD-name match', note({ renamed: false, reason: 'ambiguous', message: 'The schedule app has two Dee accounts — nothing changed there.' }, 'rename', 'Dee Sample') === 'The schedule app has two Dee accounts — nothing changed there.');
+ok('…and never falls back to empty if the server message is missing', note({ renamed: false, reason: 'ambiguous' }, 'rename', 'Dee Sample') === 'The schedule app has two matching accounts — nothing changed there.');
+ok('⛔ rename: an unlisted reason (not_employee/unreachable/anything future) falls back to the server\'s own message, never silently blank', note({ renamed: false, reason: 'unreachable', message: 'Could not reach the schedule app.' }, 'rename', 'Dee Sample') === 'Could not reach the schedule app.');
+ok('…same for not_employee', note({ renamed: false, reason: 'not_employee', message: 'Not an employee record.' }, 'rename', 'Dee') === 'Not an employee record.');
 
-ok('status: changed:true, active:false → "turned off"', note({ changed: true, active: false, name: 'Diego Campos' }, 'status', 'Diego Campos') === 'Their schedule app account is turned off.');
-ok('status: changed:true, active:true → "turned back on"', note({ changed: true, active: true, name: 'Diego Campos' }, 'status', 'Diego Campos') === 'Their schedule app account is turned back on.');
-ok('status: no_account uses the same bespoke line as rename', note({ changed: false, reason: 'no_account', message: 'x' }, 'status', 'Diego Campos') === 'Not in the schedule app — they don’t have an account.');
-ok('status: ambiguous names the person too', note({ changed: false, reason: 'ambiguous', message: 'x' }, 'status', 'Diego Campos') === 'The schedule app has two Diego Campos accounts — nothing changed there.');
-ok('⛔ status: an unlisted reason also falls back to the server message', note({ changed: false, reason: 'unreachable', message: 'Could not reach it.' }, 'status', 'Diego') === 'Could not reach it.');
+ok('status: changed:true, active:false → "turned off"', note({ changed: true, active: false, name: 'Dee Sample' }, 'status', 'Dee Sample') === 'Their schedule app account is turned off.');
+ok('status: changed:true, active:true → "turned back on"', note({ changed: true, active: true, name: 'Dee Sample' }, 'status', 'Dee Sample') === 'Their schedule app account is turned back on.');
+ok('status: no_account uses the same bespoke line as rename', note({ changed: false, reason: 'no_account', message: 'x' }, 'status', 'Dee Sample') === 'Not in the schedule app — they don’t have an account.');
+ok('status: ambiguous names the person too', note({ changed: false, reason: 'ambiguous', message: 'x' }, 'status', 'Dee Sample') === 'The schedule app has two Dee Sample accounts — nothing changed there.');
+ok('⛔ status: an unlisted reason also falls back to the server message', note({ changed: false, reason: 'unreachable', message: 'Could not reach it.' }, 'status', 'Dee') === 'Could not reach it.');
 
 // ── staffRename: the result is captured and surfaced, old false claim is gone ──────
 const renameFn = grab('staffRename');
