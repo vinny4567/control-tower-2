@@ -71,11 +71,13 @@ ok('running it again changes nothing', ctx.fold() === false);
 // more — staffWriteOp's own refresh (staffLoad(true)) already runs
 // staffReconcileJobNums(), which republishes ct_job_rates if the computed map
 // actually changed. The self-heal IS the republish path now.
+// 1/1/27: what a person has less one job is one function now (staffWithoutJob), used by all three ways to take a job off.
+const less = grab('staffWithoutJob');
 const del = grab('staffDelJobRow');
 ok('it knows a standard job cannot be removed', /STAFF_JOBS\.some/.test(del));
 ok('it counts who is actually on the job', /staffS\.people/.test(del));
 ok('removing a held job takes it off those people too',
-   /positions=\(p\.positions\|\|\[\]\)\.filter/.test(del) && /delete rates\[n\]/.test(del));
+   /patch:staffWithoutJob\(now,k\)/.test(del) && /positions=\(p\.positions\|\|\[\]\)\.filter/.test(less) && /delete rates\[n\]/.test(less));
 ok('it clears EVERY spelling, not just the one clicked', /spellings\.forEach/.test(del));
 ok('⛔ the removal reaches the mini via the jobs op — no local-only mutation left behind',
    /staffWriteOp\(\{op:'jobs',jobs\}\)/.test(del));
@@ -100,12 +102,12 @@ ok('emptying the box does not delete the job off the person',
 // an empty box drops the override and the job stays held through positions. RUN in
 // check-staff-positions.mjs; this just says the edit still goes that way.
 ok('it falls back to the default instead — the override goes, the job stays held through positions',
-   /else delete rates\[job\]/.test(edit) && /const positions=staffPositionsWith\(p,job\)/.test(edit));
+   /else delete rates\[job\]/.test(edit) && /staffHolds\(p,job\)\?staffPositionsWith\(p,job\)/.test(edit));
 ok('so there is a separate way to take a job away', src.includes('async function staffDelPersonJob('));
 const dpj = src.slice(src.indexOf('async function staffDelPersonJob('), src.indexOf('async function staffAddJob('));
 ok('⛔ which removes the override with it, reaching the mini through the update op',
-   /delete rates\[n\]/.test(dpj) && /staffWriteOp\(\{op:'update',pid:p\.pid,patch:\{rates,positions\}\}\)/.test(dpj));
-ok('and every spelling of that job, not just the one shown', /staffJobKey\(n\)===kk/.test(dpj));
+   /delete rates\[n\]/.test(less) && /staffWriteOp\(\{op:'update',pid:now\.pid,patch:staffWithoutJob\(now,kk\)\}\)/.test(dpj));
+ok('and every spelling of that job, not just the one shown', /staffJobKey\(n\)===kk/.test(less));
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

@@ -65,14 +65,16 @@ ok('⛔ nothing in this file still builds a bare patch:{register:{...}} — ever
    !/patch:\{register:\{(?!.*staffRegisterPatch)/.test(src.replace(/function staffRegisterPatch[\s\S]*?\n\}/, '')));
 
 const editFn = grab('staffEdit');
-ok('staffEdit\'s role branch uses staffRegisterPatch', /patch:\{register:staffRegisterPatch\(p,\{role:p\.register\.role\}\)\}/.test(editFn));
-ok('staffEdit\'s drawer branch uses staffRegisterPatch', /patch:\{register:staffRegisterPatch\(p,\{drawer:p\.register\.drawer\}\)\}/.test(editFn));
+// 1/1/27: the settings are taken from the person as the register has them now (`now`), not from the copy on the page;
+// RUN in check-staff-fresh.mjs, which changes them on a second device while the page is open.
+ok('staffEdit\'s role branch uses staffRegisterPatch', /patch:\{register:staffRegisterPatch\(now,\{role:v\|\|null\}\)\}/.test(editFn));
+ok('staffEdit\'s drawer branch uses staffRegisterPatch', /patch:\{register:staffRegisterPatch\(now,\{drawer:v===null\?null:!!v\}\)\}/.test(editFn));
 
 const restoreFn = grab('staffRestore');
-ok('staffRestore\'s class-clear uses staffRegisterPatch', /patch:\{register:staffRegisterPatch\(p,\{role:null\}\)\}/.test(restoreFn));
+ok('staffRestore\'s class-clear uses staffRegisterPatch', /patch:\{register:staffRegisterPatch\(now,\{role:null\}\)\}/.test(restoreFn));
 
 const retireFn = grab('staffRetireRoles');
-ok('staffRetireRoles uses staffRegisterPatch for its bulk role move', /patch:\{register:staffRegisterPatch\(p,\{role:to\}\)\}/.test(retireFn));
+ok('staffRetireRoles uses staffRegisterPatch for its bulk role move', /patch:\{register:staffRegisterPatch\(now,\{role:to\}\)\}/.test(retireFn));
 
 const pinFn = grab('staffSetPin');
 ok('⛔ staffSetPin ALSO writes patch.register (pin_set) to the mini, not just /api/employees/pin',

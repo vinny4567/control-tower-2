@@ -15016,11 +15016,13 @@ async function staffRetireRoles(){
     +`Their JOB does not change: they still clock in as bussers and are still paid as bussers.`))return;
   list.forEach(p=>{p.register.role=to;staffTouch(p)});
   staffRefresh();
+  if(!await staffAskNow())return;
   let sent=0,failed=0;
   for(const p of list){
     const ok=await staffPushRegister(p,'role');
     if(ok)sent++; else failed++;
-    await staffWriteOp({op:'update',pid:p.pid,patch:{register:staffRegisterPatch(p,{role:to})}});
+    const now=staffPidToPerson(p.pid)||p;   // as the register has them: every save here brings the newest list
+    await staffWriteOp({op:'update',pid:p.pid,patch:{register:staffRegisterPatch(now,{role:to})}});
   }
   staffS.regNote=failed
     ? `Moved ${list.length} to ${label} here. ${sent} reached the register, ${failed} did not — they will need pushing again.`
@@ -17119,7 +17121,8 @@ function staffFlagHTML(){
 // The merge rule that matters is the counter-intuitive one — WHEN IN DOUBT, KEEP THE
 // RECORD WITH CONTENT. The screen that missed somebody's work usually has the LATER
 // timestamp, because it saved after doing nothing to that person.
-function staffTouch(p){if(p)p.at=Date.now();return p}
+// (staffDrawn: the next look then shows what the register has, whether it took this change or not)
+function staffTouch(p){if(p)p.at=Date.now();staffDrawn='';return p}
 
 // One person, from two places. Field-by-field rather than record-by-record, so a rate
 // typed here and a Paychex ID typed there both survive.
@@ -17243,6 +17246,9 @@ function staffMergeJobs(mine,theirs){
   return out;
 }
 
+// Every question to the register for its list has a number (staffAsked); staffHave is the newest one whose answer
+// is in staffS. staffDrawn is the answer the screen was last drawn from, '' when it shows anything else.
+let staffAsked=0,staffHave=0,staffDrawn='';
 // 11/20/26 — THE MINI IS THE WRITER NOW. Vinny: "Back office saves to mini." Staff used to
 // be a store in its own right (this device's localStorage merged against a cloud KV blob,
 // last-content-wins). It is now a WINDOW: the mini owns every person record, every edit goes
@@ -17262,11 +17268,11 @@ async function staffLoad(force){
   if(!force)try{const local=localStorage.getItem(STAFF_KEY);if(local){const j=JSON.parse(local);
     if(j&&j.people){staffS.people=j.people;staffS.jobs=j.jobs||{};staffS.aliases=j.aliases||{};staffS.at=j.at||0}}}catch(e){}
   if(posS.srv){
+    const n=++staffAsked;
     try{
       const r=await posSrv('/api/people/projection');
       if(r.ok&&r.body&&r.body.staff&&r.body.staff.people){
-        const s=r.body.staff;
-        staffS.people=s.people||{};staffS.jobs=s.jobs||{};staffS.aliases=s.aliases||{};staffS.at=s.at||0;
+        staffDrawn=staffPut(n,r.body.staff);
         // ⚠️ SCOPED REFRESH, NEVER renderViewport() HERE. Vinny, 11/20/26: "deleting someone
         // from the staff list snaps me back up to the top of the page." renderViewport()
         // replaces the whole #viewport — including the POS content pane that actually holds
@@ -17294,13 +17300,7 @@ async function staffLoad(force){
   staffS.readOnlyNote='⚠ Could not reach the register — showing the last-known copy. Changes can be made at the restaurant.';
   try{
     const r=await kvGet(STAFF_KEY);
-    if(r&&r.v&&r.v.people){
-      staffS.people=r.v.people;staffS.jobs=r.v.jobs||{};staffS.aliases=r.v.aliases||{};staffS.at=r.v.at||0;
-      // Defensive only, this branch reads an externally-sourced blob this device does not
-      // control — the mini is trusted not to carry the retired register.signin field in its
-      // own answers, but a stale pre-11/20 cloud copy still might.
-      staffStripSignin(staffS.people);
-    }
+    if(r&&r.v&&r.v.people)staffPutCopy(r.v);
   }catch(e){ /* keep whatever the instant-paint above already showed */ }
   // Full rebuild here, deliberately — this is the path where the mini just dropped
   // (answered the write, then failed the immediate re-pull), and the read-only banner at
@@ -17310,6 +17310,104 @@ async function staffLoad(force){
   // path above, which is every ordinary write and is what Vinny actually hit.
   if(activeTab===POS&&(posS.sec==='staff'||posS.sec==='jobrates'))staffRedrawAll();
   if(tipsActive())tipsRedraw();
+}
+function staffPutCopy(v){
+  staffS.people=v.people;staffS.jobs=v.jobs||{};staffS.aliases=v.aliases||{};staffS.at=v.at||0;staffDrawn='';
+  // Defensive only, this reads an externally-sourced blob this device does not
+  // control — the mini is trusted not to carry the retired register.signin field in its
+  // own answers, but a stale pre-11/20 cloud copy still might.
+  staffStripSignin(staffS.people);
+}
+// ── THE REGISTERS CHANGE THIS LIST TOO ──────────────────────────────────────────────────────────
+// Vinny 1/1/27: "when i add jobs from the register i need those to be reflected on the staff sheet." Jobs are
+// given on the registers (since 11/24/26), and this page read the list once per page load: a sheet left open
+// showed the old jobs, and its next change put them back. Jobs, pay and register settings are saved WHOLE,
+// and the one being sent was built from that old copy. So now:
+//   • a change like that asks first and is built from the answer (staffFresh, staffAskNow)
+//   • Staff and Job rates ask when they come on the screen and every 15 seconds while they are (staffLook)
+const staffSays=(s)=>JSON.stringify([s.people,s.jobs,s.aliases]);   // without `at`, which is only the moment of the answer
+function staffPut(n,s){
+  if(n<staffHave)return '';     // an answer that took long never lands over a newer one
+  staffHave=n;
+  staffS.people=s.people||{};staffS.jobs=s.jobs||{};staffS.aliases=s.aliases||{};staffS.at=s.at||0;
+  return staffSays(s);
+}
+// The register's list as it is right now: {n,s}, or {why} in words. Draws nothing, keeps nothing. Not through
+// posSrv: when the mini is away that one looks for a register on this computer, and would switch the page to it.
+async function staffAsk(){
+  const n=++staffAsked,stop=new AbortController(),t=setTimeout(()=>stop.abort(),10000);
+  let r;
+  try{r=await posFetch(posS.srv,'/api/people/projection',{signal:stop.signal});}
+  catch(e){return {why:'Could not reach the register.'};}
+  finally{clearTimeout(t);}
+  if(r.status===401)return {why:posAuthNote().replace(/^⚠ /,'')};
+  const s=r.ok&&r.body.staff;
+  return s&&s.people?{n,s}:{why:'The register did not send its staff list ('+(r.body.error||'HTTP '+r.status)+').'};
+}
+// Before a change: true = staffS is what the register holds this second. Read-only or no register set: staffWriteOp
+// refuses those itself, in its own words.
+async function staffAskNow(){
+  if(!posS.srv||staffS.readOnly)return true;
+  const a=await staffAsk();
+  if(a.why){alert(a.why+'\n\nNothing was changed.');return false;}
+  staffPut(a.n,a.s);
+  return true;
+}
+// …and this person as the register has them now, or null when there is nothing to change.
+async function staffFresh(p){
+  if(!await staffAskNow())return null;
+  const now=staffPidToPerson(p.pid);
+  if(now&&(!now.removed||p.removed))return now;
+  alert((p.name||'This person')+' is not on the staff list any more.\n\nNothing was changed.');
+  staffRefresh();
+  return null;
+}
+// A redraw would take away what somebody is doing: a box they are in, one they put something in that is not
+// saved yet (a picked job before "Add", half an address), or the list for giving a job to several people.
+function staffBusy(){
+  if(document.getElementById('sbj-list'))return true;
+  const at=document.activeElement;
+  const touched=(e)=>e.tagName==='SELECT'?e.selectedIndex!==Math.max(0,[...e.options].findIndex(o=>o.defaultSelected))
+    :(e.type==='checkbox'||e.type==='radio')?e.checked!==e.defaultChecked:e.value!==e.defaultValue;
+  return ['staff-body','staff-dupes','staff-pending','staff-filldept','staff-carry','jobrates-body','jobrates-new'].some(id=>{
+    const box=document.getElementById(id);
+    return !!box&&[...box.querySelectorAll('input,select,textarea')].some(e=>e===at||touched(e));
+  });
+}
+const staffShowing=()=>activeTab===POS&&(posS.sec==='staff'||posS.sec==='jobrates')&&!document.hidden;
+const STAFF_LOOK_MS=15*1000;
+let staffLookAt=0,staffLooking=false;
+// Runs every second, so it does not matter how the page was opened: a tab, the POS menu, or this window coming back.
+function staffLookTick(){
+  if(!staffShowing()){staffLookAt=0;return;}
+  const opened=!staffLookAt;
+  if(staffLooking||!posS.srv||(!opened&&Date.now()-staffLookAt<STAFF_LOOK_MS)||staffBusy())return;
+  staffLookAt=Date.now();
+  staffLook(opened);
+}
+async function staffLook(opened){
+  staffLooking=true;
+  try{
+    const a=await staffAsk(),away=staffS.readOnly;
+    if(!staffShowing()||staffBusy())return;   // they left, or began typing, while the answer was on its way
+    if(a.why){if(opened&&away)staffLookCopy();return;}   // no answer: what is on the screen stays
+    if(!away&&staffSays(a.s)===staffDrawn)return;
+    staffDrawn=staffPut(a.n,a.s);
+    staffS.readOnly=false;staffS.readOnlyNote='';
+    if(away){                                 // both "could not reach the register" lines go too
+      staffRedrawAll();
+      if(staffPendingS.err)staffPendingLoad(true);
+    }else if(posS.sec==='staff')staffRefresh();
+    else posJobRatesRefresh();
+  }finally{staffLooking=false;}
+}
+// Away from the restaurant, opening the page reads the last-known copy again: the mini keeps that one up to date.
+async function staffLookCopy(){
+  const r=await kvGet(STAFF_KEY);
+  if(!r||!r.v||!r.v.people||!staffS.readOnly||!staffShowing()||staffBusy())return;   // readOnly: the register may have answered since
+  const was=staffSays(staffS);
+  staffPutCopy(r.v);
+  if(staffSays(staffS)!==was)staffRedrawAll();
 }
 // ⛔ REMOVED 11/20/26 (Jarvis, urgent): staffMirrorToCloud() used to copy every post-read
 // projection into the cloud KV ct_staff — but staffS now holds the LIVE projection, which
@@ -18159,16 +18257,22 @@ async function staffEdit(k,f,v){
     // (11/22/26: "holds the job" is positions now — an empty box drops the override from
     // rates, and the job stays held through positions, which this makes sure of.)
     const job=f.slice(5);
-    const n=parseFloat(v);
-    const rates=staffRealRates(p),kk=staffJobKey(job);
-    Object.keys(rates).forEach(o=>{if(o!==job&&staffJobKey(o)===kk)delete rates[o];});   // one spelling per job
-    if(isFinite(n)&&n>0)rates[job]=n;else delete rates[job];
-    const positions=staffPositionsWith(p,job);
-    const patch={rates};
-    if(positions.length!==(p.positions||[]).length)patch.positions=positions;   // positions untouched unless the job was missing
-    p.rates=rates;if(patch.positions)p.positions=positions;
+    const n=parseFloat(v),typed=isFinite(n)&&n>0;
+    // Worked out twice: for the screen at once, and from the register's own list for the save.
+    const patchFor=(p)=>{
+      const rates=staffRealRates(p),kk=staffJobKey(job);
+      Object.keys(rates).forEach(o=>{if(o!==job&&staffJobKey(o)===kk)delete rates[o];});   // one spelling per job
+      if(typed)rates[job]=n;else delete rates[job];
+      const patch={rates};
+      // positions untouched unless the job was missing — and an emptied box gives nobody back a job a register took off
+      const positions=typed||staffHolds(p,job)?staffPositionsWith(p,job):(p.positions||[]);
+      if(positions.length!==(p.positions||[]).length)patch.positions=positions;
+      return patch;
+    };
+    Object.assign(p,patchFor(p));
     staffTouch(p);staffRefresh();
-    await staffWriteOp({op:'update',pid:p.pid,patch});
+    const now=await staffFresh(p);if(!now)return;
+    await staffWriteOp({op:'update',pid:now.pid,patch:patchFor(now)});
     return;
   }
   if(f==='paychex'){
@@ -18194,7 +18298,8 @@ async function staffEdit(k,f,v){
     // was locked out when they were not. Fire-and-report: the panel shows the register's
     // own answer, and says so loudly if the change did not land.
     staffPushRegister(p,'role').then(()=>staffRefresh());
-    await staffWriteOp({op:'update',pid:p.pid,patch:{register:staffRegisterPatch(p,{role:p.register.role})}});
+    const now=await staffFresh(p);if(!now)return;
+    await staffWriteOp({op:'update',pid:now.pid,patch:{register:staffRegisterPatch(now,{role:v||null})}});
     return;
   }
   // ⚠️ STORED AS A REAL true/false, never deleted back to "unset". Un-ticking a manager
@@ -18209,7 +18314,8 @@ async function staffEdit(k,f,v){
     p.register=p.register||{};p.register.drawer=(v===null?null:!!v);
     staffTouch(p);staffRefresh();
     staffPushRegister(p,'drawer').then(()=>staffRefresh());
-    await staffWriteOp({op:'update',pid:p.pid,patch:{register:staffRegisterPatch(p,{drawer:p.register.drawer})}});
+    const now=await staffFresh(p);if(!now)return;
+    await staffWriteOp({op:'update',pid:now.pid,patch:{register:staffRegisterPatch(now,{drawer:v===null?null:!!v})}});
     return;
   }
   // Which Tips sheet section this person belongs in. Only a value the mini still
@@ -18239,9 +18345,14 @@ async function staffDelPersonJob(k,job){
   const kk=staffJobKey(job);
   const own=(p.rates||{})[job];
   if(!confirm('Take "'+job+'" off '+p.name+'?'+(own>0?('\n\nTheir $'+own+' override for it goes too.'):'')))return;
+  const now=await staffFresh(p);if(!now)return;
+  await staffWriteOp({op:'update',pid:now.pid,patch:staffWithoutJob(now,kk)});
+}
+// Everything a person has, less one job (by its key): the job, and their own pay for it.
+function staffWithoutJob(p,kk){
   const rates=Object.assign({},p.rates||{});Object.keys(rates).forEach(n=>{if(staffJobKey(n)===kk)delete rates[n];});
   const positions=(p.positions||[]).filter(j=>staffJobKey(j)!==kk);
-  await staffWriteOp({op:'update',pid:p.pid,patch:{rates,positions}});
+  return {rates,positions};
 }
 
 // ⛔ HOLDING A JOB IS people.positions ON THE MINI — Jarvis/Vinny 11/22/26 ("the assign a job
@@ -18267,8 +18378,9 @@ function staffRealRates(p){const out={};Object.keys(p.rates||{}).forEach(n=>{if(
 async function staffAddJob(k){
   const sel=document.getElementById('staff-job-'+k.replace(/[^a-z0-9]/gi,'_'));
   if(!sel||!sel.value)return;
-  const p=staffS.people[k];if(!p)return;
-  await staffWriteOp({op:'update',pid:p.pid,patch:{positions:staffPositionsWith(p,sel.value)}});
+  const job=sel.value,p=staffS.people[k];if(!p)return;
+  const now=await staffFresh(p);if(!now)return;
+  await staffWriteOp({op:'update',pid:now.pid,patch:{positions:staffPositionsWith(now,job)}});
 }
 
 // REMOVING SOMEBODY IS A TOMBSTONE, not an erase. The next scheduler pull would
@@ -18374,14 +18486,16 @@ function staffBulkJob(){
     // nobody has load-tested yet, and this is a manager-speed action, not a hot path.
     close();
     (async()=>{
+      if(!await staffAskNow())return;
       let done=0;
+      // Each one looked up as the register has them: every save here brings the newest list.
       for(const x of add){
-        if(await staffWriteOp({op:'update',pid:x.pid,patch:{positions:staffPositionsWith(x,job)}}))done++;
+        const now=staffPidToPerson(x.pid);
+        if(now&&await staffWriteOp({op:'update',pid:now.pid,patch:{positions:staffPositionsWith(now,job)}}))done++;
       }
       for(const x of rm){
-        const rates=Object.assign({},x.rates||{});Object.keys(rates).forEach(n=>{if(staffJobKey(n)===kk)delete rates[n]});
-        const positions=(x.positions||[]).filter(j=>staffJobKey(j)!==kk);
-        if(await staffWriteOp({op:'update',pid:x.pid,patch:{rates,positions}}))done++;
+        const now=staffPidToPerson(x.pid);
+        if(now&&await staffWriteOp({op:'update',pid:now.pid,patch:staffWithoutJob(now,kk)}))done++;
       }
       staffRefresh();
       alert(job+': '+add.length+' given, '+rm.length+' removed.'+(done<add.length+rm.length?' ('+(add.length+rm.length-done)+' refused — check the notes.)':''));
@@ -19115,7 +19229,8 @@ async function staffRestore(k){
   if(!r)return;
   const sa=staffScheduleAppNote(r.schedule_app,'status',p.name);
   if(needsClassClear){
-    await staffWriteOp({op:'update',pid:p.pid,patch:{register:staffRegisterPatch(p,{role:null})}});   // put back WITHOUT a class, so they cannot sign in until somebody classifies them again
+    const now=staffPidToPerson(p.pid)||p;   // the save above brought the newest list
+    await staffWriteOp({op:'update',pid:p.pid,patch:{register:staffRegisterPatch(now,{role:null})}});   // put back WITHOUT a class, so they cannot sign in until somebody classifies them again
     staffS.regNote='Put back — no employee class, so they cannot sign in until you give them one.'+(sa?' '+sa:'');
   }else{
     staffS.regNote='Put back.'+(sa?' '+sa:'');
@@ -19134,7 +19249,7 @@ async function staffRestore(k){
 // live every time, so there is no local copy to go stale, leak in a cloud KV dump, or
 // drift from whatever the mini actually has hashed.
 async function staffSetPin(k,given){
-  const p=staffS.people[k];if(!p)return;
+  let p=staffS.people[k];if(!p)return;
   if(!posS.srv)return alert('No register server set — POS tab → Connections.');
   // 3–8 DIGITS. Vinny's call (four on 9/19, three on 10/21) — the floor tracks the numbers
   // people are already punching, and he moved it to 3 so the register can reuse each person's
@@ -19144,6 +19259,7 @@ async function staffSetPin(k,given){
   if(!code)return;
   const pin=String(code).trim();
   if(!/^\d{3,8}$/.test(pin))return alert('A sign-in code must be 3 to 8 digits.\n\nThe register\'s keypad has no letters on it.');
+  p=await staffFresh(p);if(!p)return;   // their class goes with the code, and every register setting is saved after it
   try{
     const r=await posSrv('/api/employees/pin',{method:'POST',body:JSON.stringify({
       name:p.name, paychex_id:p.paychex_id||null, role:(p.register&&p.register.role)||'server', pin})});
@@ -19666,6 +19782,7 @@ function staffJobRate(job){
 
 async function staffSetJobRate(job,v){
   const n=parseFloat(v);
+  if(!await staffAskNow()){posJobRatesRefresh();return;}
   const jobs=Object.assign({},staffJobs());
   const k=staffJobKey(job);
   // Every other spelling of this job loses its rate, or the old one would keep being
@@ -19681,7 +19798,7 @@ async function staffSetJobRate(job,v){
 async function staffAddJobRow(){
   const el=document.getElementById('jobrate-new');
   const name=(el&&el.value||'').trim();
-  if(!name)return;
+  if(!name||!await staffAskNow())return;
   const jobs=Object.assign({},staffJobs());
   if(!jobs[name])jobs[name]={};
   el.value='';
@@ -19694,33 +19811,35 @@ async function staffAddJobRow(){
 // of the three it is and does what it says.
 async function staffDelJobRow(job){
   const k=staffJobKey(job);
-  const jobs=Object.assign({},staffJobs());
-  const spellings=Object.keys(jobs).filter(n=>staffJobKey(n)===k);
-  const std=STAFF_JOBS.some(j=>staffJobKey(j)===k);
-  const held=Object.values(staffS.people||{}).filter(p=>!p.removed&&(
+  // Asked first, so the question below counts who holds it now; and again after it, for what is saved.
+  if(!await staffAskNow())return;
+  const holders=()=>Object.values(staffS.people||{}).filter(p=>!p.removed&&(
     (p.positions||[]).some(j=>staffJobKey(j)===k)||
     Object.keys(p.rates||{}).some(j=>staffJobKey(j)===k)));
+  const std=STAFF_JOBS.some(j=>staffJobKey(j)===k),held=holders();
+  const saveJobs=(each)=>{
+    const jobs=Object.assign({},staffJobs());
+    const spellings=Object.keys(jobs).filter(n=>staffJobKey(n)===k);
+    spellings.forEach(n=>each(jobs,n));
+    return staffWriteOp({op:'jobs',jobs});
+  };
 
   if(std){
-    if(!confirm('"'+job+'" is one of the standard jobs, so the row itself stays.\n\nClear its default rate?'))return;
-    spellings.forEach(n=>{jobs[n]=Object.assign({},jobs[n]);delete jobs[n].rate;});
-    await staffWriteOp({op:'jobs',jobs});
+    if(!confirm('"'+job+'" is one of the standard jobs, so the row itself stays.\n\nClear its default rate?')||!await staffAskNow())return;
+    await saveJobs((jobs,n)=>{jobs[n]=Object.assign({},jobs[n]);delete jobs[n].rate;});
   }else if(held.length){
     const who=held.length===1?'1 person is':held.length+' people are';
-    if(!confirm(who+' on "'+job+'".\n\nRemoving the job takes it off them as well, including any rate they have for it. Clearing only the default would leave the row exactly where it is.\n\nRemove it from everybody?'))return;
+    if(!confirm(who+' on "'+job+'".\n\nRemoving the job takes it off them as well, including any rate they have for it. Clearing only the default would leave the row exactly where it is.\n\nRemove it from everybody?')||!await staffAskNow())return;
     // ⛔ ONE update OP PER PERSON, THEN the jobs op — same shape as staffBulkJob's removal
     // half; the write contract has no compound "jobs + everyone who held it" op.
-    for(const p of held){
-      const rates=Object.assign({},p.rates||{});Object.keys(rates).forEach(n=>{if(staffJobKey(n)===k)delete rates[n];});
-      const positions=(p.positions||[]).filter(j=>staffJobKey(j)!==k);
-      await staffWriteOp({op:'update',pid:p.pid,patch:{rates,positions}});
+    for(const x of holders()){
+      const now=staffPidToPerson(x.pid);   // every save here brings the newest list
+      if(now)await staffWriteOp({op:'update',pid:now.pid,patch:staffWithoutJob(now,k)});
     }
-    spellings.forEach(n=>delete jobs[n]);
-    await staffWriteOp({op:'jobs',jobs});
+    await saveJobs((jobs,n)=>{delete jobs[n];});
   }else{
-    if(!confirm('Remove the "'+job+'" job rate?\n\nNobody is on it, so nothing else changes.'))return;
-    spellings.forEach(n=>delete jobs[n]);
-    await staffWriteOp({op:'jobs',jobs});
+    if(!confirm('Remove the "'+job+'" job rate?\n\nNobody is on it, so nothing else changes.')||!await staffAskNow())return;
+    await saveJobs((jobs,n)=>{delete jobs[n];});
   }
   staffRedrawAll();
 }
@@ -19786,7 +19905,7 @@ function posJobRatesHTML(){
       <span style="font-size:12px;color:var(--text-muted);margin-left:auto">a person's own rate always wins</span>
     </div>
     <div id="jobrates-body">${posJobRatesBody()}</div>
-    <div style="display:flex;gap:8px;align-items:center;margin-top:9px">
+    <div id="jobrates-new" style="display:flex;gap:8px;align-items:center;margin-top:9px">
       <input id="jobrate-new" placeholder="add a job…" style="${inp};flex:1;max-width:200px">
       <button onclick="staffAddJobRow()" style="${posBtn('#3f3f46')};padding:7px 13px;font-size:13px">Add</button>
     </div>
@@ -20030,7 +20149,7 @@ function posStaffHTML(){
            are deliberately still here and still work — the pull is how all 232 people
            got into this list in the first place, and dropping the button is not the same
            decision as dropping the importer. Put a button back by calling one. -->
-      <input value="${esc(staffS.q||'')}" oninput="staffSearch(this.value)" placeholder="Search name, position, ID"
+      <input value="${esc(staffS.q||'')}" data-pf="staff-q" oninput="staffSearch(this.value)" placeholder="Search name, position, ID"
         style="${posInput};flex:1;min-width:180px">
       <!-- The "MICROS ids…" button came off this row at Vinny's call 10/28 — the import is
            done, every MICROS id that was coming is on a row. Same treatment as the three
@@ -24095,6 +24214,7 @@ setInterval(()=>{if(activeTab===SPEC&&!document.hidden)spPull(false)},60000);   
 setInterval(()=>{if(activeTab===XMAS&&!document.hidden)xmLoadOrders()},60000);
 // The registers' reports, while that screen is showing, and at once when it comes back into view
 setInterval(()=>{if(posStationsShowing())posLoadStations(true)},STATION_ASK_MS);
+setInterval(staffLookTick,1000);   // Staff and Job rates: what a register changed shows up by itself
 document.addEventListener('visibilitychange',()=>{if(posStationsShowing())posLoadStations(true)});
 // Keep catering orders fresh while the dashboard is open
 setInterval(()=>{if(activeTab===DASH)loadCateringOrders()},60000);

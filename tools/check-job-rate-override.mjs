@@ -98,7 +98,8 @@ ok('…and the per-person override still publishes alongside it, under its OWN k
 const editFn = grab('staffEdit');
 const rateBranch = editFn.slice(editFn.indexOf("f.startsWith('rate:')"), editFn.indexOf("if(f==='paychex')"));
 ok('⛔ the rate:<job> branch actually persists — writes the FULL rates object (overrides > 0) through staffWriteOp',
-   /const rates=staffRealRates\(p\)/.test(rateBranch) && /const patch=\{rates\};/.test(rateBranch) && /staffWriteOp\(\{op:'update',pid:p\.pid,patch\}\)/.test(rateBranch));
+   // 1/1/27: patchFor(now), worked out from the person as the register has them now; RUN in check-staff-fresh.mjs
+   /const rates=staffRealRates\(p\)/.test(rateBranch) && /const patch=\{rates\};/.test(rateBranch) && /staffWriteOp\(\{op:'update',pid:now\.pid,patch:patchFor\(now\)\}\)/.test(rateBranch));
 ok('⛔ staffPushMerged is gone — nothing in this file still calls it', !/staffPushMerged/.test(src));
 
 // ── ONE WRITER, SAME SHAPE AS THE JOB LOOP ──────────────────────────────────────────────

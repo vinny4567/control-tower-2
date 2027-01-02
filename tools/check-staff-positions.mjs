@@ -61,6 +61,10 @@ function world(people) {
       return true;
     }
     ${grab('staffStdJob')}${grab('staffHolds')}${grab('staffPositionsWith')}${grab('staffRealRates')}
+    // 1/1/27: a change asks the register first (staffAskNow/staffFresh; RUN with a second device in check-staff-fresh.mjs)
+    async function staffAskNow(){staffS.people=JSON.parse(JSON.stringify(ctx.mini));return true;}
+    async function staffFresh(p){await staffAskNow();return staffPidToPerson(p.pid);}
+    ${grab('staffPidToPerson')}${grab('staffWithoutJob')}
     ${grab('staffAddJob')}${grab('staffDelPersonJob')}${grab('staffEdit')}${grab('staffBulkJob')}
     ctx.add=staffAddJob;ctx.del=staffDelPersonJob;ctx.edit=staffEdit;ctx.bulk=staffBulkJob;ctx.holds=staffHolds;
     ctx.p=(k)=>staffS.people[k];
